@@ -16,6 +16,9 @@ export interface HappyJumpInput {
   candyExtraMultiplier?: number;
   otherHappyBonus?: number;
   boosterCooldownReduction?: number;
+  cashBudget?: number;
+  additionalCost?: number;
+  additionalCostKnown?: boolean;
   items: HappyItemOption[];
 }
 export interface HappyJumpLine {
@@ -35,6 +38,10 @@ export interface HappyJumpPlan {
   projectedHappyBeforeEcstasy: number;
   projectedHappyAfterEcstasy: number;
   totalCost: number;
+  estimatedTotalCost: number;
+  budgetConfigured: boolean;
+  withinBudget: boolean;
+  budgetShortfall: number;
   otherHappyBonus: number;
   boosterCooldownMinutes: number;
   lines: HappyJumpLine[];
@@ -146,6 +153,12 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const plannedHappyGain = lines.reduce((sum, line) => sum + (line.quantityOwnedUsed + line.quantityToBuy) * line.happyPerItem, 0);
   const projectedHappyBeforeEcstasy = currentHappy + plannedHappyGain;
   const totalCost = lines.reduce((sum, line) => sum + line.subtotal, 0);
+  const additionalCost = safe(input.additionalCost ?? 0);
+  const estimatedTotalCost = totalCost + additionalCost;
+  const cashBudget = safe(input.cashBudget ?? 0);
+  const budgetConfigured = cashBudget > 0;
+  const withinBudget = !budgetConfigured || estimatedTotalCost <= cashBudget;
+  const budgetShortfall = budgetConfigured ? Math.max(0, estimatedTotalCost - cashBudget) : 0;
   const cooldownReduction = Number.isFinite(input.boosterCooldownReduction) ? Math.min(0.25, Math.max(0, input.boosterCooldownReduction ?? 0)) : 0;
   const rawCandyCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category === "candy" ? (items.find(item => item.itemId === line.itemId)?.cooldownMinutes ?? 0) * (line.quantityOwnedUsed + line.quantityToBuy) : 0), 0);
   const rawOtherCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category !== "candy" ? (items.find(item => item.itemId === line.itemId)?.cooldownMinutes ?? 0) * (line.quantityOwnedUsed + line.quantityToBuy) : 0), 0);
@@ -160,7 +173,9 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   return {
     targetBeforeEcstasy, happyRequiredBeforeEcstasy, plannedHappyGain,
     projectedHappyBeforeEcstasy: projectedHappyBeforeEcstasy + otherHappyBonus, projectedHappyAfterEcstasy: input.ecstasyEnabled ? Math.min(99999, (projectedHappyBeforeEcstasy + otherHappyBonus) * 2) : projectedHappyBeforeEcstasy + otherHappyBonus,
-    totalCost, otherHappyBonus, boosterCooldownMinutes,
-    lines, warnings, feasible: remaining <= 0 && !hasUnpricedPurchases
+    totalCost, estimatedTotalCost, budgetConfigured, withinBudget, budgetShortfall,
+    otherHappyBonus, boosterCooldownMinutes,
+    lines, warnings: [...warnings, ...(budgetShortfall > 0 ? ["Estimated preparation cost exceeds the configured cash budget."] : [])],
+    feasible: remaining <= 0 && !hasUnpricedPurchases && (input.additionalCostKnown !== false) && withinBudget
   };
 }
