@@ -1,4 +1,5 @@
 import { body, num, rec, type Sections } from "./account-sync";
+import { buildDashboardSnapshot } from "./dashboard";
 import { summarizeInventory } from "./inventory";
 import type { ReadResult } from "./request-governor";
 export type PlannerCategory = "education"|"mission"|"organized"|"virus"|"stock"|"status"|"museum"|"calendar"|"refill";
@@ -75,6 +76,8 @@ export function derivePlannerTasks(core:Sections,extra:Sections,now=Date.now()):
   const add=(category:PlannerCategory,id:string,title:string,detail:string,priority:number,url:string,obs:number,dueAt?:number,event?:string)=>out.push({id:category+":"+id,category,title,detail,priority,url:T+url,observedAt:obs,dueAt,event:event??category+":"+id+":"+(dueAt??"current")});
   const b=core.basic, status=rec(rec(rec(body(b))?.profile)?.status);
   const statusState=text(status?.state), statusUntil=stamp(status?.until);
+  const travel=rec(rec(body(core.travel))?.travel);
+  const playable=fresh(b,now,6*60_000)&&statusState?.toLowerCase()==="okay"&&fresh(core.travel,now,2*60_000)&&travel?.destination==="Torn"&&travel.time_left===0;
   const restricted=statusState==="Hospital"||statusState==="Jail"||statusState==="Traveling"||statusState==="Abroad"||statusState==="Federal";
   if(fresh(b,now,10*60_000)&&statusUntil!==undefined&&(statusState==="Hospital"||statusState==="Jail")){
     add("status","release",statusState+" release",statusUntil<=now?"Check your current status":"Expected release time from Torn",98,statusState==="Hospital"?"hospitalview.php":"jailview.php",b.updatedAt,statusUntil,"status:"+statusState+":"+statusUntil);
@@ -82,8 +85,8 @@ export function derivePlannerTasks(core:Sections,extra:Sections,now=Date.now()):
   const edu=extra.education, ep=educationPlan(body(edu),body(extra.educationCatalogue));
   if(fresh(edu,now)&&ep){
     if(ep.currentUntil!==undefined) add("education","completion","Education: "+(ep.currentName??"Current course"),ep.currentUntil<=now?"Course expected complete — verify in Torn":"Current course completion",ep.currentUntil<=now?99:56,"education.php",edu.updatedAt,ep.currentUntil,"edu:"+ep.currentId+":"+ep.currentUntil);
-    else if(ep.idle&&!restricted){const wallet=num(rec(rec(body(core.money))?.money)?.wallet), eligible=ep.eligible.filter(c=>wallet===undefined||c.cost<=wallet);
-      const next=eligible[0];add("education","idle","Education slot idle",next?"Eligible: "+next.name+" · "+dollars(next.cost)+" base enrollment cost":ep.courses.length?"Check prerequisites and affordability":"Check available courses in Torn",84,"education.php",edu.updatedAt,undefined,"edu:idle");}
+    else if(ep.idle&&!restricted){const wallet=fresh(core.money,now,6*60_000)?num(rec(rec(body(core.money))?.money)?.wallet):undefined, eligible=ep.eligible.filter(c=>wallet!==undefined&&c.cost<=wallet);
+      const next=eligible[0];add("education","idle","Education slot idle",next?"Eligible: "+next.name+" · "+dollars(next.cost)+" base enrollment cost":ep.courses.length?"Check prerequisites and affordability":"Check available courses in Torn",next&&playable?84:25,"education.php",edu.updatedAt,undefined,"edu:idle");}
   }
   const missions=extra.missions;
   if(fresh(missions,now)){
@@ -109,9 +112,13 @@ export function derivePlannerTasks(core:Sections,extra:Sections,now=Date.now()):
   const virus=extra.virus, v=rec(rec(body(virus))?.virus), until=stamp(v?.until);
   if(fresh(virus,now)&&until!==undefined)add("virus","completion",text(rec(v?.item)?.name)??"Virus programming",until<=now?"Expected complete — verify in Torn":"Programming completion",until<=now?81:45,"pc.php",virus.updatedAt,until,"virus:"+until);
   const stocks=extra.stocks;
-  if(fresh(stocks,now,15*60_000))for(const s of stockBenefits(stocks.data,body(extra.stockCatalogue)))if(s.available&&s.passive===false)add("stock",String(s.id),"Claim "+s.name+" benefit",s.description??"Torn reports that the benefit is available.",90,"page.php?sid=stocks",stocks.updatedAt,undefined,"stock:"+s.id+":available");
+  if(fresh(stocks,now,15*60_000)&&fresh(extra.stockCatalogue,now,15*60_000))for(const s of stockBenefits(stocks.data,body(extra.stockCatalogue)))if(s.available&&s.passive===false)add("stock",String(s.id),"Claim "+s.name+" benefit",s.description??"Torn reports that the benefit is available.",90,"page.php?sid=stocks",stocks.updatedAt,undefined,"stock:"+s.id+":available");
   const ref=extra.refills, refills=rec(rec(body(ref))?.refills);
-  if(fresh(ref,now,15*60_000)&&refills&&!restricted)for(const k of ["energy","nerve","token"] as const)if(refills[k]===false)add("refill",k,"Review "+k+" refill","API reports unused today; check points, cap and current need.",k==="energy"?58:44,"points.php",ref.updatedAt,undefined,"refill:"+k+":"+new Date(now).toISOString().slice(0,10));
+  const snap=buildDashboardSnapshot(body(core.basic),body(core.bars),body(core.cooldowns));
+  const points=fresh(core.money,now,6*60_000)?num(rec(rec(body(core.money))?.money)?.points):undefined;
+  if(fresh(ref,now,15*60_000)&&refills&&playable&&fresh(core.bars,now,95_000)&&points!==undefined&&points>=30)
+    for(const k of ["energy","nerve"] as const){const bar=snap.bars[k];if(refills[k]===false&&bar&&bar.current<bar.maximum&&bar.current<=bar.maximum*.25)
+      add("refill",k,"Review "+k+" refill","Unused today · "+bar.current+"/"+bar.maximum+" · at least 30 points available; confirm current cost.",k==="energy"?58:44,"points.php",ref.updatedAt,undefined,"refill:"+k+":"+new Date(now).toISOString().slice(0,10));}
   if(fresh(extra.museumCatalogue,now,48*3600_000)&&!restricted)for(const s of museumSets(extra,now))if(s.completeSets!==undefined&&s.completeSets>0)add("museum",s.name,"Complete "+s.name+" set",s.completeSets+" complete sets · "+(s.completeSets*s.points).toLocaleString()+" catalogue points (check museum eligibility)",65,"museum.php",now,undefined,"museum:"+s.name+":"+s.completeSets);
   const calendar=extra.calendarCatalogue;
   if(fresh(calendar,now,48*3600_000)){const c=rec(rec(calendar.data)?.calendar);for(const event of [...array(c?.events),...array(c?.competitions)]){

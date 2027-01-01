@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.6 — Action-first UX and correctness
+
+- Replaced the 11-section HUD with compact Home, guided jump, alert inbox and Settings. Grouped the full workspace, added single-scroll navigation and configurable HUD docking.
+- Separated Now / Next / Upcoming / Blocked / Completed; suppressed full energy refills and reserved stacked jump energy.
+- Added strictly bounded supply-cost and booster-room search, clear blockers, funded lower-target alternatives and reset-window checks. No infeasible fallback shopping list.
+- Consolidated wallet, bank, SYM, inventory and stock scenarios; protected collectibles and other nonreviewable assets from sales advice.
+- Fixed incomplete merit rounding, effort-first ranking and partial-log coverage. Stored verified gym-window energy evidence without inventing gains/spending.
+- Unified sync and notification controls, disclosures, and redacted diagnostics; reproduced user-reported RC5 observations with synthetic regression fixtures.
+
 ## 1.0.0-rc.5 — Proactive guided Happy Jump
 
 - Replaced routine Happy Jump planning forms with an account-driven next action, conditional readiness forecast, automatic checklist and direct manual navigation in the HUD and workspace.

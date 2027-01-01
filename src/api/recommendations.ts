@@ -38,7 +38,7 @@ function paceMetric(x:HonorEntry):string|undefined{
    if(Number((m[1]??m[2]??"").replaceAll(",",""))===x.requirement)return metric;
  }
 }
-export function rankTrackedHonors(rows: HonorEntry[],sections:Sections={},now=Date.now(),sort:"completion"|"pace"="completion") {
+export function rankTrackedHonors(rows: HonorEntry[],sections:Sections={},now=Date.now(),sort:"completion"|"pace"|"effort"="completion") {
   const historic=fresh(sections.progressCurrent,now,60*60_000)&&fresh(sections.progress30,now,24*3600_000)?compareProgress(sections,30,now):[];
   return rows.filter(x=>!x.unlocked&&x.progress!==undefined&&x.requirement!==undefined&&x.requirement>0&&x.progress>=0&&x.progress<x.requirement)
     .map(x=>{
@@ -46,9 +46,9 @@ export function rankTrackedHonors(rows: HonorEntry[],sections:Sections={},now=Da
       const energy=metric==="attackswon"||/^win [\d,]+ attacks?$/i.test(desc.trim().replace(/[.!]$/,""))?remaining*25:undefined;
       const pace=historic.find(p=>p.name===metric&&p.current===x.progress&&p.days!==undefined&&p.days>=7&&p.days<=45&&p.change!==undefined&&p.change>0&&p.latestAt!==undefined&&now-p.latestAt*1000<=48*3600_000);
       const estimatedDays=pace?remaining/(pace.change!/pace.days!):undefined;
-      return {...x,percent:Math.min(100,Math.round(x.progress!/x.requirement!*100)),remaining,estimatedDays,paceInterval:pace?.days,
+      return {...x,percent:Math.min(99,Math.floor(x.progress!/x.requirement!*100)),remaining,minimumEnergy:energy,estimatedDays,paceInterval:pace?.days,
         effort:energy!==undefined?energy.toLocaleString()+" energy minimum (25 per attack; retries excluded)":"Time/energy cost not verified"};
-    }).sort((a,b)=>sort==="pace"?((a.estimatedDays??Infinity)-(b.estimatedDays??Infinity)||b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)):(b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)));
+    }).sort((a,b)=>sort==="effort"?((a.minimumEnergy??Infinity)-(b.minimumEnergy??Infinity)||b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)):sort==="pace"?((a.estimatedDays??Infinity)-(b.estimatedDays??Infinity)||b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)):(b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)));
 }
 export interface CompanyModifiers { confirmed: boolean; company?:string; rating?:number; points?:number; grocery:boolean; dvd:boolean; reduction:number; specialGain:number; specialCost?:number; }
 export function companyModifiers(job:unknown, points:unknown, catalogue:unknown):CompanyModifiers {
@@ -79,9 +79,9 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advi
   const m=core.money, bankroll=summarizeFinance(body(m),body(extra.networth),now);
   const bank=rec(rec(rec(body(m))?.money)?.city_bank);
   const bankUntil=num(bank?.until), profit=num(bank?.profit), amount=num(bank?.amount);
-  if(m?.ok&&bankUntil!==undefined&&profit!==undefined&&amount!==undefined) {
+  if(fresh(m,now,10*60_000)&&bankUntil!==undefined&&profit!==undefined&&amount!==undefined) {
     const hours=Math.max(0,(bankUntil*1000-now)/3600000);
-    out.push({id:"bank",title:hours?"Review current bank investment":"Collect matured investment",detail:hours?Math.ceil(hours)+"h until maturity":"Matured according to last observation",value:profit,valueLabel:"Profit",note:(m.stale?"Stale account data. ":"")+"Projected profit on existing locked funds; not a new yield estimate.",url:torn+"bank.php",priority:hours?60:100});
+    out.push({id:"bank",title:hours?"Review current bank investment":"Collect matured investment",detail:hours?Math.ceil(hours)+"h until maturity":"Matured according to last observation",value:profit,valueLabel:"Profit",note:(m.stale?"Stale account data. ":"")+"Projected profit on existing locked funds; not a new yield estimate.",url:torn+"bank.php",priority:hours>24?15:hours?45:100});
   }
   if(m?.ok&&bank===undefined&&rec(rec(body(m))?.money)?.city_bank===null) {
     const rates=rec(body(extra.bankRates))?.bank;
@@ -100,14 +100,14 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advi
     const pack=Array.isArray(rec(body(extra.itemCatalogue))?.items)?(rec(body(extra.itemCatalogue))!.items as unknown[]).map(rec).find(i=>i?.name==="Drug Pack"):undefined;
     const q=pack?body(extra["quote:"+pack.id]) as MarketPriceSummary|undefined:undefined;
     const gross=q?.lowestListingPrice;const priceAge=q?.cacheTimestamp!==undefined?now-q.cacheTimestamp*1000:Infinity;
-    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(bankroll.wallet===undefined?"wallet unknown":bankroll.wallet>=cost?"within wallet (before fees)":"wallet shortfall $"+Math.ceil(cost-bankroll.wallet).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(sym.frequencyDays&&cost>0?" · "+(gross*.95/cost*365/sym.frequencyDays*100).toFixed(2)+"% annualized incremental income (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:55});
+    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(bankroll.wallet===undefined?"wallet unknown":bankroll.wallet>=cost?"within wallet (before fees)":"wallet shortfall $"+Math.ceil(cost-bankroll.wallet).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(sym.frequencyDays&&cost>0?" · "+(gross*.95/cost*365/sym.frequencyDays*100).toFixed(2)+"% annualized incremental income (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:fresh(m,now,10*60_000)&&fresh(stock,now,15*60_000)&&fresh(market,now,15*60_000)&&bankroll.wallet!==undefined&&bankroll.wallet>=cost?55:10});
   }
   for(const h of summarizeStockPortfolio(body(stock),body(market)).slice(0,3)) if(h.marketValue!==undefined)out.push({id:"stock:"+h.id,title:h.name,detail:h.shares.toLocaleString()+" shares held",value:Math.floor(h.marketValue*.999),valueLabel:"Est. sale proceeds",note:"After 0.1% stock sale fee; before any share-price change. Excludes unrealized gain/loss. Trading is restricted while abroad, jailed or hospitalized.",url:torn+"page.php?sid=stocks",priority:25});
   const travel=rec(rec(body(core.travel))?.travel), dest=travel?.destination;
   const items=rec(body(extra.itemCatalogue))?.items;
   const capacity=rec(rec(rec(body(extra.travelinventory))?.travelinventory)?.capacity), slots=rec(rec(body(extra.travelinventory))?.travelinventory)?.inventory;
   const free=typeof capacity?.base==="number"&&typeof capacity?.special==="number"&&Array.isArray(slots)?Math.max(0,capacity.base+capacity.special-slots.filter(s=>rec(s)?.item!=null).length):undefined;
-  if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"travelagency.php",priority:dest==="Torn"?35:70});
+  if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"travelagency.php",priority:35});
   // Wiki reference standard flight times and prices as of 2027-01-01; use the
   // last observed flight method only as a conditional scenario, never as eligibility.
   const refs:Record<string,[number,number,number,number]>={"Mexico":[24,17,12,6500],"Cayman Islands":[33,23,17,10000],"Canada":[39,27,19,9000],"Hawaii":[127,89,63,11000],"United Kingdom":[151,106,75,18000],"Argentina":[158,111,79,21000],"Switzerland":[166,116,83,27000],"Japan":[213,149,107,32000],"China":[229,160,114,35000],"UAE":[257,180,128,32000]};

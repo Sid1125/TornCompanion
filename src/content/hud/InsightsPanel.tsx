@@ -19,7 +19,7 @@ function stateLabel(section:ReadResult|undefined,enabled:boolean){
 }
 function Coverage({d}:{d:ActivityDay}){
  const missing=ACTIVITY_KINDS.filter(k=>!d.coverage.some(c=>c.kind===k&&c.available));
- return <div className="tc-observation-note"><span className={d.complete?"tc-tag tc-tag-good":"tc-tag tc-tag-warn"}>{d.complete?"Complete page scan":"Partial scan"}</span><small>Through {tct(d.observedThrough)}{missing.length?" · scope incomplete: "+missing.map(k=>ACTIVITY_LABELS[k]).join(", "):" · selected types covered"}</small></div>
+ return <div className="tc-observation-note"><span className={d.complete&&!missing.length?"tc-tag tc-tag-good":"tc-tag tc-tag-warn"}>{d.complete&&!missing.length?"Complete selected coverage":"Partial coverage"}</span><small>Through {tct(d.observedThrough)}{missing.length?" · scope incomplete: "+missing.map(k=>ACTIVITY_LABELS[k]).join(", "):" · selected types covered"}</small></div>
 }
 function DailyJournal({d,stale}:{d:ActivityDay;stale:boolean}){
  const known=d.coverage.some(c=>c.kind==="gym"&&c.available)&&d.complete&&!stale&&d.unknownGymEnergy===0;
@@ -49,7 +49,7 @@ export function personalGymBaseline(history:ActivityObservation[],today:string){
  const target=values.length%2?values[mid]:Math.round((values[mid-1]+values[mid])/2);
  return {target,days:rows.length,rows:[...rows].reverse()};
 }
-export function InsightsPanel({extra,settings,history,now}:{extra:Sections;settings:CompanionSettings;history:ActivityObservation[];now:number}){
+export function InsightsPanel({extra,settings,history,now,mode="all"}:{extra:Sections;settings:CompanionSettings;history:ActivityObservation[];now:number;mode?:"all"|"training"|"progress"}){
  const [range,setRange]=useState<7|30>(7),[selected,setSelected]=useState<"today"|"yesterday">("today");
  const selectedSection=selected==="today"?extra.activityToday:extra.activityYesterday,day=dayOf(selectedSection);
  const today=dayOf(extra.activityToday),base=useMemo(()=>personalGymBaseline(history,utcDay(now)),[history,utcDay(now)]);
@@ -57,8 +57,8 @@ export function InsightsPanel({extra,settings,history,now}:{extra:Sections;setti
  const section=selected==="today"?extra.activityToday:extra.activityYesterday;
  const progress=base&&today?.day===utcDay(now)&&today.gymEnergy>=0?Math.min(100,today.gymEnergy/Math.max(1,base.target)*100):undefined;
  return <div className="tc-module tc-insights"><div className="tc-intel-heading"><strong>Activity & insights</strong><span>Account-driven · UTC game days</span></div>
- <div className="tc-planner-grid">
- <div className="tc-planner-col">
+ <div className={mode==="all"?"tc-planner-grid":"tc-module"}>
+ {mode!=="progress"&&<div className="tc-planner-col">
  <section className="tc-intel-card"><div className="tc-intel-heading"><strong>Automatic activity journal</strong><span>{stateLabel(section,settings.activityLogs)}</span></div>
  <div className="tc-segmented" aria-label="Journal date"><button className={selected==="today"?"tc-tab-active":""} onClick={()=>setSelected("today")}>Today</button><button className={selected==="yesterday"?"tc-tab-active":""} onClick={()=>setSelected("yesterday")}>Yesterday</button></div>
  {settings.activityLogs&&day&&day.day===utcDay(now-(selected==="yesterday"?86_400_000:0))?<DailyJournal d={day} stale={section?.ok?section.stale:true}/>:<p className="tc-muted">{!settings.activityLogs?"Activity reads are disabled.":section&&!section.ok?section.error:"Waiting for the current game's day to sync."} Log access is optional; account progress works without it.</p>}
@@ -69,13 +69,13 @@ export function InsightsPanel({extra,settings,history,now}:{extra:Sections;setti
  {base.target>0&&progress!==undefined&&<><div className="tc-health-row"><span>Today's observed gym energy</span><small>{number(today?.gymEnergy)} / {number(base.target)} E</small></div><div className="tc-progress-track"><div style={{width:progress+"%"}}/></div></>}
  <figure className="tc-trend"><figcaption>Recent complete days · energy used at gym</figcaption><div className="tc-trend-bars">{base.rows.map(d=><div key={d.day} title={d.day+" · "+number(d.gymEnergy)+" E"} style={{height:Math.max(2,d.gymEnergy/Math.max(1,...base.rows.map(x=>x.gymEnergy))*100)+"%"}}/>)}</div><div className="tc-trend-labels"><small>{base.rows[0]?.day}</small><small>{base.rows.at(-1)?.day}</small></div></figure><p className="tc-muted">Median of up to seven complete observed days in the last 30 days, not a target you must meet. Missing days are excluded.</p></>:<p className="tc-muted">The personal reference appears after three fully observed past days with complete gym energy. No guessed target.</p>}
  </section>
- </div>
- <div className="tc-planner-col">
+ </div>}
+ {mode!=="training"&&<div className="tc-planner-col">
  <section className="tc-intel-card"><div className="tc-intel-heading"><strong>Progress over time</strong><span>{settings.progressSync?available+" comparable counters":"Paused in settings"}</span></div>
  <div className="tc-segmented" aria-label="Historical comparison window"><button className={range===7?"tc-tab-active":""} onClick={()=>setRange(7)}>7 days</button><button className={range===30?"tc-tab-active":""} onClick={()=>setRange(30)}>30 days</button></div>
  {settings.progressSync?<>{rows.map(row=><ChangeRow row={row} key={row.name}/>)}<p className="tc-muted">{stateLabel(extra.progressCurrent,true)} · {stateLabel(extra["progress"+range],true)}. Actual server timestamps are used for each interval; unavailable values remain blank. Profit counters are Torn's cumulative stats and not reconciled cash flow.</p></>:<p className="tc-muted">Historical statistics can be disabled separately in Settings.</p>}
  </section>
- </div>
+ </div>}
  </div>
  </div>
 }
@@ -83,20 +83,21 @@ export function InsightsPanel({extra,settings,history,now}:{extra:Sections;setti
 export function PortfolioIntelligencePanel({core,extra,now}:{core:Sections;extra:Sections;now:number}){
  const [showProtected,setShowProtected]=useState(false),[allStocks,setAllStocks]=useState(false);
  const items=useMemo(()=>ownedInventoryValues(extra,now),[extra,Math.floor(now/60_000)]),stocks=useMemo(()=>stockPayoutCandidates(extra,core,now),[extra,core,Math.floor(now/60_000)]);
- const eligible=items.filter(x=>!x.protected),visible=showProtected?items:eligible;
+ const eligible=items.filter(x=>!x.protected&&(x.quotedNet!==undefined||x.shopNet!==undefined)),visible=showProtected?items:eligible;
+ const affordable=stocks.filter(s=>s.walletGap===0),longTerm=stocks.filter(s=>s.walletGap!==0),shown=allStocks?[...affordable,...longTerm]:affordable.slice(0,6);
  const observedValue=items.reduce((s,x)=>s+(x.catalogueValue??0),0);
  return <div className="tc-portfolio tc-planner-grid">
  <div className="tc-planner-col"><section className="tc-intel-card"><div className="tc-intel-heading"><strong>Inventory value & sale review</strong><span>{eligible.length} reviewable items</span></div>
  <div className="tc-mini-grid"><div><small>Observed catalogue subtotal</small><strong>{items.some(x=>x.catalogueValue!==undefined)?money(observedValue):"—"}</strong></div><div><small>Protected item types</small><strong>{items.filter(x=>x.protected).length}</strong></div></div>
  <label className="tc-step"><input type="checkbox" checked={showProtected} onChange={e=>setShowProtected(e.target.checked)}/>Show protected items too</label>
- {visible.slice(0,8).map(x=><div key={x.id} className="tc-task"><div className="tc-task-main"><strong>{x.name} × {number(x.quantity)}</strong><small>{x.reason}</small><small>{x.shopNet!==undefined?"Torn shop payout "+money(x.shopNet):"No documented local shop payout"}</small></div><div className="tc-task-side"><strong>{money(x.quotedNet??x.catalogueValue??x.shopNet)}</strong><small>{x.quotedNet!==undefined?"Listing proxy net":x.catalogueValue!==undefined?"Catalogue value":"Shop payout"}</small></div></div>)}
+ {visible.slice(0,8).map(x=><div key={x.id} className="tc-task"><div className="tc-task-main"><strong>{x.name} × {number(x.quantity)}</strong><small>{x.reason}{x.quoteTime?" · quoted "+new Date(x.quoteTime).toLocaleTimeString():""}</small><small>{x.shopNet!==undefined?"Torn shop payout "+money(x.shopNet):"No documented local shop payout"}</small></div><div className="tc-task-side"><strong>{money(x.quotedNet??x.catalogueValue??x.shopNet)}</strong><small>{x.quotedNet!==undefined?"Listing proxy net":x.catalogueValue!==undefined?"Catalogue value":"Shop payout"}</small></div></div>)}
  {!visible.length&&<p className="tc-muted">No fresh unprotected tradable personal items with verified category coverage yet.</p>}
  <p className="tc-muted">Subtotal covers only observed tradable items, not total inventory or cash available. Museum materials and consumables are protected from sale suggestions. Market estimate uses 5% sale tax; listing prices are not guaranteed sales.</p><a href="https://www.torn.com/item.php" target="_blank" rel="noreferrer">Review inventory in Torn ↗</a>
  </section></div>
  <div className="tc-planner-col"><section className="tc-intel-card"><div className="tc-intel-heading"><strong>Stock benefit opportunities</strong><span>{stocks.filter(x=>x.annualYield!==undefined).length} priced payouts</span></div>
- {stocks.slice(0,allStocks?30:6).map(s=><div key={s.id} className="tc-task"><div className="tc-task-main"><strong>{s.name} · {s.benefit}</strong><small>{number(s.remainingShares)} additional shares · {s.days}d payout cycle</small><small>{s.walletGap===undefined?"Wallet unavailable":s.walletGap?money(s.walletGap)+" wallet shortfall":"Within observed wallet, before other needs"}</small></div><div className="tc-task-side"><strong>{money(s.capital)}</strong><small>{s.annualYield!==undefined?s.annualYield.toFixed(2)+"% est. annual payout / full block":"Payout value unverified"}</small>{s.cycleNet!==undefined&&<small>{money(s.cycleNet)} est./cycle</small>}</div></div>)}
+ {shown.map(s=><div key={s.id} className="tc-task"><div className="tc-task-main"><strong>{s.name} · {s.benefit}</strong><small>Price observed {new Date(s.priceAt).toLocaleTimeString()} · {number(s.remainingShares)} additional shares · {s.days}d payout cycle</small><small>{s.walletGap===undefined?"Wallet unavailable":s.walletGap?money(s.walletGap)+" wallet shortfall":"Within observed wallet, before other needs"}</small></div><div className="tc-task-side"><strong>{money(s.capital)}</strong><small>{s.annualYield!==undefined?s.annualYield.toFixed(2)+"% est. annual payout / full block":"Payout value unverified"}</small>{s.cycleNet!==undefined&&<small>{money(s.cycleNet)} est./cycle</small>}</div></div>)}
  {!stocks.length&&<p className="tc-muted">Waiting for fresh holdings and public stock catalogue.</p>}
- {stocks.length>6&&<button className="tc-secondary" onClick={()=>setAllStocks(v=>!v)}>{allStocks?"Show top 6":"Show all "+stocks.length+" candidates"}</button>}
+ {stocks.length>0&&!affordable.length&&<p className="tc-muted">No verified affordable stock blocks. Long-term goals are not immediate actions.</p>}{stocks.length>0&&<button className="tc-secondary" onClick={()=>setAllStocks(v=>!v)}>{allStocks?"Hide long-term goals":"Show long-term stock goals ("+longTerm.length+")"}</button>}
  <p className="tc-muted">Only clearly matched cash/item payouts are priced. Annual payout divided by the full additional block value, not just remaining cash; share price changes, trade fees, and payout timing may affect returns. Passive bonuses are not monetized.</p><a href="https://www.torn.com/page.php?sid=stocks" target="_blank" rel="noreferrer">Review stocks in Torn ↗</a>
  </section></div>
  </div>

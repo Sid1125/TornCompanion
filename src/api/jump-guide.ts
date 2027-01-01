@@ -3,7 +3,8 @@ import { buildDashboardSnapshot, remainingCooldownSeconds } from "./dashboard";
 import { summarizeInventory } from "./inventory";
 import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES as JUMP_CATEGORIES } from "./happy-items";
-import { calculateHappyJump, type HappyItemOption } from "./happy-jump";
+import type { HappyItemOption } from "./happy-jump";
+import { guidedMix } from "./guided-mix";
 import { companyModifiers } from "./recommendations";
 import { fresh } from "./life-planner";
 import type { MarketPriceSummary } from "./market";
@@ -16,12 +17,12 @@ export function jumpPreferences(raw:unknown):JumpPreferences{
  return {target:bound(p?.target,10000,1000,99999),energyTarget:bound(p?.energyTarget,1000,250,1000),ecstasy:p?.ecstasy!==false,multiplier:Math.max(1,Math.min(10,num(p?.multiplier)??1)),enabled:p?.enabled!==false,cashLimit:num(p?.cashLimit)!>0?Math.floor(num(p?.cashLimit)!):undefined};
 }
 export type JumpStage="paused"|"syncing"|"blocked"|"buy"|"stack"|"wait"|"prepare"|"ecstasy"|"train"|"complete"|"review";
-export interface JumpSupply {name:string;owned:number;needed:number;buy:number;price?:number;id?:number}
+export interface JumpSupply {name:string;owned:number;needed:number;buy:number;price?:number;id?:number;quoteAt?:number;quoteQuantity?:number}
 export interface JumpGuide {
  stage:JumpStage; title:string; detail:string; url?:string; ready:boolean; energy?:number; happy?:number;
  energyTarget:number;happyTarget:number; drugSeconds?:number; boosterSeconds?:number; supplies:JumpSupply[];
  cost?:number; wallet?:number; warnings:string[]; forecast?:{earliest:number;latest:number}; nextCheckAt?:number;
- resetAt?:number; observedAt?:number; inventoryAt?:number; steps:{label:string;detail:string;done:boolean}[];
+ alternative?:{target:number;ecstasy:boolean;cost:number;minutes:number}; shortfall?:number; resetAt?:number; observedAt?:number; inventoryAt?:number; steps:{label:string;detail:string;done:boolean}[];
 }
 export interface JumpRun {readyAt:number;resetAt:number;energy:number;happy:number;target:number;energyTarget:number;status:"active"|"complete"|"review"; gymEnergy?:number}
 export function observedJumpRun(previous:JumpRun|undefined, guide:JumpGuide, extra:Sections, now:number):JumpRun|undefined{
@@ -44,14 +45,14 @@ export function observedJumpRun(previous:JumpRun|undefined, guide:JumpGuide, ext
    const spent=[...events.values()].reduce((sum,e)=>sum+(e.energy??0),0);
    if(spent>=p.energy)return {...p,status:"complete",gymEnergy:spent};
    if(guide.energy!==undefined&&guide.energy<p.energy&&guide.observedAt!==undefined&&guide.observedAt>p.readyAt)return {...p,status:"review",gymEnergy:spent||undefined};
-   if(now>=p.resetAt&&p.status==="active")return undefined;
+   if(now>=p.resetAt&&p.status==="active")return now<=p.resetAt+30*MIN?{...p,status:"review",gymEnergy:spent||undefined}:undefined;
  }
  if(p.status!=="active"&&guide.energy!==undefined&&guide.energy>=p.energyTarget&&guide.observedAt!==undefined&&guide.observedAt>p.readyAt)return undefined;
  return p;
 }
 export function withJumpRun(guide:JumpGuide,run:JumpRun|undefined):JumpGuide{
  if(!run||run.target!==guide.happyTarget||run.energyTarget!==guide.energyTarget||guide.stage==="train"||guide.stage==="paused"||guide.stage==="syncing"||run.status==="active")return guide;
- return {...guide,stage:run.status==="complete"?"complete":"review",title:run.status==="complete"?"Jump training logged":"Energy spent — review jump",detail:run.status==="complete"?`${run.gymEnergy?.toLocaleString()} energy recorded in gym logs during the jump window. Start the next cycle when you choose.`:"Energy decreased after training readiness. Gym logs have not yet verified the full jump.",ready:false,url:T+"gym.php",forecast:undefined,steps:guide.steps.map((s,i)=>i===4?{...s,done:run.status==="complete",detail:run.status==="complete"?"Verified gym log":"Check your gym results"}:{...s,done:true}),nextCheckAt:undefined};
+ return {...guide,stage:run.status==="complete"?"complete":"review",title:run.status==="complete"?"Jump training logged":"Energy spent — review jump",detail:run.status==="complete"?`${run.gymEnergy?.toLocaleString()} energy recorded in gym logs during the jump window. Start the next cycle when you choose.`:"Energy decreased after training readiness. Gym logs have not yet verified the full jump.",ready:false,url:T+"gym.php",forecast:undefined,steps:guide.steps.map((s,i)=>i===4?{...s,done:run.status==="complete",detail:run.status==="complete"?"Verified gym log":"Check your gym results"}:i===1||i===3?{...s,done:true,detail:"Observed at jump readiness"}:s),nextCheckAt:undefined};
 }
 export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Date.now()):JumpGuide{
  const p=jumpPreferences(raw);
@@ -82,7 +83,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    const arrival=num(travel.arrival_at),until=num(rec(rec(rec(body(core.basic))?.profile)?.status)?.until);
    const at=Math.max(arrival??0,until??0)*1000;
    if(at>now)g.nextCheckAt=at+5000;
-   return finish("blocked","Happy Jump on hold","Return to Torn and become available before preparing or training.",T+"travelagency.php");
+   return finish("blocked","Happy Jump on hold","Player status: "+status+" · "+travel.destination+". Return to Torn and become available before preparing or training.",T+"travelagency.php");
  }
  if(!sameQuarter&&h.current>h.maximum)return finish("syncing","Checking happiness after reset","A fresh happiness observation is needed after the quarter-hour reset.");
  if(finalHappy){
@@ -91,7 +92,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    // Don't claim an expired temporary happy value. A short window is urgent.
    if(resetAt-now<60_000&&h.current>h.maximum)g.warnings.push("Less than one minute before excess happiness resets. Check your current happy before any training.");
    const result=finish("train","Happy Jump Ready — train now","Energy and target happiness observed. Open the gym and train manually before excess happy resets.",T+"gym.php");
-   if(resetAt-now<20_000&&h.current>h.maximum)return {...result,title:"Train only if time remains",ready:false};
+   if(resetAt-now<60_000&&h.current>h.maximum)return {...result,title:"Train only if time remains",ready:false};
    return result;
  }
  const rows=JUMP_CATEGORIES.flatMap(c=>summarizeInventory(body(extra["inventory:"+c])));
@@ -107,7 +108,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    const id=owned[0]?.id??catalogue.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
    const r=id===undefined?undefined:extra["quote:"+id], q=fresh(r,now,16*MIN)?r.data as MarketPriceSummary:undefined;
    const valid=!!q?.cacheTimestamp&&q.cacheTimestamp*1000<=now+5000&&now-q.cacheTimestamp*1000<=75*MIN&&!!q.lowestListingPrice&&!!q.lowestListingQuantity;
-   return {id,owned:owned.reduce((sum,r)=>sum+(r.quantity??0),0),price:valid?q!.lowestListingPrice:undefined,quantity:valid?q!.lowestListingQuantity:0};
+   return {id,quoteAt:valid?q!.cacheTimestamp!*1000:undefined,owned:owned.reduce((sum,r)=>sum+(r.quantity??0),0),price:valid?q!.lowestListingPrice:undefined,quantity:valid?q!.lowestListingQuantity:0};
  };
  const company=companyModifiers(fresh(extra.job,now,35*MIN)?body(extra.job):undefined,fresh(extra.jobpoints,now,20*MIN)?body(extra.jobpoints):undefined,fresh(extra.companies,now,26*HOUR)?body(extra.companies):undefined);
  // Do not rely on manually overridden candy multipliers or spend company
@@ -120,22 +121,40 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  const base=n>0||p.ecstasy&&g.drugSeconds!*1000>=resetAt-now?Math.min(effectiveHappy,h.maximum):effectiveHappy;
  const needsEcstasy=p.ecstasy&&base<p.target;
  const requirement=(name:string,needed:number):JumpSupply=>{
-   const l=lookup(name);return {name,owned:l.owned,needed,buy:Math.max(0,needed-l.owned),id:l.id,price:l.price&&l.quantity!>=Math.max(0,needed-l.owned)?l.price:undefined};
+   const l=lookup(name);return {name,owned:l.owned,needed,buy:Math.max(0,needed-l.owned),id:l.id,quoteAt:l.quoteAt,quoteQuantity:l.quantity,price:l.price&&l.quantity!>=Math.max(0,needed-l.owned)?l.price:undefined};
  };
  const drugs=[requirement("Xanax",n),requirement("Ecstasy",needsEcstasy?1:0)].filter(x=>x.needed>0);
  const room=Math.max(0,1440-Math.ceil(b.seconds/60));
- const input={currentHappy:base,targetHappy:p.target,ecstasyEnabled:needsEcstasy,happyMultiplier:1,boosterCooldownReduction:company.reduction,items};
- const planNow=calculateHappyJump({...input,boosterRoomMinutes:room});
- const planFuture=n===0&&planNow.feasible?planNow:calculateHappyJump({...input,currentHappy:Math.min(base,h.maximum),boosterRoomMinutes:1440});
- const plan=n>0?planFuture:planNow.feasible?planNow:planFuture;
- g.supplies=[...drugs,...plan.lines.map(l=>({...requirement(l.name,l.quantityOwnedUsed+l.quantityToBuy),buy:l.quantityToBuy,price:l.priceKnown&&l.quantityToBuy>0?l.unitPrice:undefined}))];
- const missing=g.supplies.filter(x=>x.buy>0);
- g.cost=missing.every(x=>x.price!==undefined)&&plan.feasible?missing.reduce((sum,x)=>sum+x.buy*x.price!,0):undefined;
+ const required=(happy:number,ecstasy:boolean)=>Math.max(0,(ecstasy?Math.ceil(p.target/2):p.target)-happy);
+ const planNow=guidedMix(items,required(base,needsEcstasy),room,company.reduction);
+ const futureBase=Math.min(base,h.maximum);
+ const planFuture=guidedMix(items,required(futureBase,needsEcstasy),1440,company.reduction);
+ // Long waits cross the reset. Do not carry temporary happiness forward.
+ const instant=n===0&&(!needsEcstasy||d.seconds===0)&&planNow.feasible&&resetAt-now>=Math.min(12*MIN,Math.max(3*MIN,(120+planNow.count*3)*1000));
+ const plan=instant?planNow:planFuture;
  const wallet=fresh(core.money,now,6*MIN)?num(rec(rec(body(core.money))?.money)?.wallet):undefined;g.wallet=wallet;
- g.steps[0]={label:"Supplies",detail:missing.length?missing.map(x=>`${x.buy}× ${x.name} missing`).join(" · "):plan.feasible?"Required supplies in last complete inventory":"No verified feasible supply mix",done:!missing.length&&plan.feasible};
- if(!plan.feasible)return finish("blocked","No verified preparation yet","Available inventory and quoted quantities cannot establish a valid happiness mix within the base booster limit. Quotes refresh automatically.");
- if(g.cost===undefined)return finish("blocked","Waiting for verified prices","Missing supplies do not have enough quantity at a recent quoted price. No cost or readiness is assumed.",T+"page.php?sid=ItemMarket");
- if(g.cost>0&&(wallet===undefined||g.cost>Math.min(wallet,p.cashLimit??Infinity)))return finish("blocked","Jump supplies not funded",wallet===undefined?"Current wallet is unavailable.":"Available wallet or saved spending limit is below the quoted preparation cost.",T+"page.php?sid=ItemMarket");
+ const budget=Math.min(wallet??0,p.cashLimit??Infinity);
+ const missingDrugs=drugs.filter(x=>x.buy>0),drugCost=missingDrugs.every(x=>x.price!==undefined)?missingDrugs.reduce((a,x)=>a+x.buy*x.price!,0):undefined;
+ const alternative=()=>{
+   const ec=requirement("Ecstasy",1),xan=requirement("Xanax",n);
+   for(const useEcstasy of [false,true]){
+     if(useEcstasy&&!p.ecstasy)continue;
+     const reqs=[xan,...(useEcstasy?[ec]:[])].filter(x=>x.buy>0);
+     if(reqs.some(x=>x.price===undefined))continue;
+     const fixed=reqs.reduce((a,x)=>a+x.buy*x.price!,0);
+     if(fixed>budget)continue;
+     const mix=guidedMix(items,Math.max(0,Math.ceil(p.target/(useEcstasy?2:1))-futureBase),1440,company.reduction,budget-fixed);
+     const target=Math.min(99999,(futureBase+mix.gain)*(useEcstasy?2:1));
+     if(target>=1000&&target<p.target&&(!g.alternative||target>g.alternative.target))g.alternative={target,ecstasy:useEcstasy,cost:mix.cost+fixed,minutes:mix.boosterCooldownMinutes};
+   }
+ };
+ if(!plan.feasible){alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Target cannot fit verified supplies","Target needs "+required(instant?base:futureBase,needsEcstasy).toLocaleString()+" additional happy; verified supplies can provide only "+plan.gain.toLocaleString()+" within the conservative 24-hour booster limit."+ (drugCost===undefined?" Missing verified drug supply: "+missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+".":"")+" Compare fresh quotes or lower the target.",T+"page.php?sid=ItemMarket");}
+ if(drugCost===undefined){alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Missing verified drug supply",missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+" missing or lacking a recent quote with sufficient quantity. Wait for sync or compare in Torn.",T+"page.php?sid=ItemMarket");}
+ g.cost=plan.cost+drugCost;
+ if(g.cost>budget){alternative();g.shortfall=wallet===undefined?undefined:g.cost-budget;return finish("blocked","Jump supplies not funded",wallet===undefined?"Current wallet is unavailable.":("Quoted preparation costs $"+g.cost.toLocaleString()+"; available budget $"+budget.toLocaleString()+"; shortfall $"+(g.cost-budget).toLocaleString()+"."),T+"page.php?sid=ItemMarket");}
+ g.supplies=[...drugs,...plan.amounts.map(a=>({...requirement(a.item.name,a.owned+a.buy),buy:a.buy,price:a.buy?a.item.unitPrice:undefined}))];
+ const missing=g.supplies.filter(x=>x.buy>0);
+ g.steps[0]={label:"Supplies",detail:missing.length?missing.map(x=>x.buy+"× "+x.name+" missing").join(" · "):"Required supplies in last complete inventory",done:!missing.length};
  // A conservative future window: 6–8 h per successful Xanax dose; the final
  // wait only applies when another drug (Ecstasy) is required. No OD forecast.
  const waits=Math.max(0,n-(needsEcstasy?0:1));
@@ -147,7 +166,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  g.forecast={earliest,latest};
  g.nextCheckAt=Math.min(earliest>now?earliest:now+5*MIN,g.drugSeconds!>0?now+g.drugSeconds!*1000+5000:d.seconds>0?now+35_000:Infinity);
  if(n>0)g.warnings.push("Forecast assumes successful manual Xanax doses as soon as each cooldown clears; excess energy stops natural regeneration. Overdose or delays change the window.");
- if(missing.length)return finish("buy","Buy missing jump supplies","Estimated minimum cash from the available quoted quantities. Buy manually, then wait for inventory sync.",T+"page.php?sid=ItemMarket");
+ if(missing.length){const first=missing[0];return finish("buy","Prepare "+first.name,"Review "+first.buy+"× "+first.name+" manually at the quoted quantity and price; wait for inventory sync before progressing.",T+"page.php?sid=ItemMarket");}
  if(n>0){
    if(d.seconds>0)return finish("wait","Stacking — wait for drug cooldown","Next Xanax dose when the API confirms drug cooldown is clear.",T+"item.php");
    return finish("stack","Stack energy — Xanax available",`Use one Xanax manually if appropriate. ${n} successful dose${n===1?"":"s"} estimated from observed energy.`,T+"item.php");
@@ -161,5 +180,5 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    return finish("ecstasy","Happy Jump Ready","Pre-Ecstasy happiness, energy and cooldowns are ready. Use Ecstasy manually if appropriate; if Torn shows your target happy, train promptly. The guide will catch up on its next API observation.",T+"item.php");
  }
  const boosters=g.supplies.filter(s=>s.name!=="Xanax"&&s.name!=="Ecstasy").map(s=>`${s.needed}× ${s.name}`);
- return finish("prepare","Happy Jump Ready",`Use ${boosters.join(" + ")||"the required happiness items"} manually first. ${needsEcstasy?"Wait for the pre-Ecstasy happy target to be observed before using Ecstasy.":"Wait for target happy to be observed, then train."}`,T+"item.php");
+ return finish("prepare","Happy Jump Ready",`Use ${boosters[0]||"the required happiness items"} manually first. ${needsEcstasy?"Wait for the pre-Ecstasy happy target to be observed before using Ecstasy.":"Wait for target happy to be observed, then train."}`,T+"item.php");
 }

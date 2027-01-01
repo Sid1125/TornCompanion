@@ -33,8 +33,9 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
  }
  if(kind==="jump"){
    const energyBefore=finite(r.energyBefore),happyBefore=finite(r.happyBefore),targetHappy=finite(r.targetHappy),projectedHappy=finite(r.projectedHappy),estimatedSpend=finite(r.estimatedSpend);
-   if([energyBefore,happyBefore,targetHappy,projectedHappy,estimatedSpend].some(v=>v===undefined))return;
-   return {id:i,createdAt:time,presetName:text(r.presetName),energyBefore:energyBefore!,energyAfter:finite(r.energyAfter),happyBefore:happyBefore!,targetHappy:targetHappy!,projectedHappy:projectedHappy!,estimatedSpend:estimatedSpend!,notes:text(r.notes,1000)};
+   const evidence=r.evidence==="gym-log"&&finite(r.verifiedGymEnergy)!>0?"gym-log" as const:undefined;
+   if([energyBefore,happyBefore,targetHappy,projectedHappy].some(v=>v===undefined)||!evidence&&estimatedSpend===undefined)return;
+   return {id:i,createdAt:time,presetName:text(r.presetName),energyBefore:energyBefore!,energyAfter:finite(r.energyAfter),happyBefore:happyBefore!,targetHappy:targetHappy!,projectedHappy:projectedHappy!,estimatedSpend,evidence,verifiedGymEnergy:evidence?finite(r.verifiedGymEnergy):undefined,notes:text(r.notes,1000)};
  }
  if(kind==="sym"){
    const current=finite(r.current),target=finite(r.target);if(current===undefined||target===undefined)return;

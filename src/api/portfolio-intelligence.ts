@@ -5,7 +5,7 @@ import type { MarketPriceSummary } from "./market";
 import { fresh } from "./life-planner";
 export interface InventoryValue {id:number;name:string;category:string;quantity:number;catalogueValue?:number;quotedNet?:number;shopNet?:number;protected:boolean;reason:string;quoteTime?:number}
 const tax=.05;
-const LIQUID_CATEGORIES=["Flower","Plushie","Artifact","Collectible","Other"] as const;
+const LIQUID_CATEGORIES=["Flower","Plushie","Artifact","Other"] as const;
 const safeCategories=new Set<string>(LIQUID_CATEGORIES);
 function catalogueRows(extra:Sections){const rows=rec(body(extra.itemCatalogue))?.items;return Array.isArray(rows)?rows.map(rec):[];}
 function museumIds(extra:Sections){
@@ -14,8 +14,7 @@ function museumIds(extra:Sections){
  return new Set(sets.flatMap(s=>rec(s)!.items as number[]));
 }
 export function ownedInventoryValues(extra:Sections,now=Date.now()):InventoryValue[]{
- if(!fresh(extra.itemCatalogue,now,48*3600_000))return [];
- const catalog=new Map(catalogueRows(extra).flatMap(r=>typeof r?.id==="number"?[[r.id,r]] as const:[])), museum=fresh(extra.museumCatalogue,now,48*3600_000)?museumIds(extra):undefined;
+ const catalog=new Map((fresh(extra.itemCatalogue,now,48*3600_000)?catalogueRows(extra):[]).flatMap(r=>typeof r?.id==="number"?[[r.id,r]] as const:[])), museum=fresh(extra.museumCatalogue,now,48*3600_000)?museumIds(extra):undefined;
  const inventory=new Map<number,{name:string;category:string;quantity:number}>();
  for(const [key,section] of Object.entries(extra)){
    if(!key.startsWith("inventory:")||!fresh(section,now,30*60_000)||rec(section.data)?.schemaRecognised!==true||rec(section.data)?.truncated===true)continue;
@@ -26,16 +25,16 @@ export function ownedInventoryValues(extra:Sections,now=Date.now()):InventoryVal
    }
  }
  return [...inventory].flatMap(([id,item])=>{
-   const c=catalog.get(id);if(!c||c.is_tradable!==true||c.is_masked===true)return [];
-   const val=rec(c.value), price=num(val?.market_price),q=extra["quote:"+id],quote=body(q) as MarketPriceSummary|undefined;
+   const c=catalog.get(id);const tradable=c?.is_tradable===true&&c?.is_masked!==true;
+   const val=rec(c?.value), price=num(val?.market_price),q=extra["quote:"+id],quote=body(q) as MarketPriceSummary|undefined;
    const quoteTime=quote?.cacheTimestamp!==undefined?quote.cacheTimestamp*1000:undefined;
    const validQuote=fresh(q,now,30*60_000)&&quoteTime!==undefined&&quoteTime<=now&&now-quoteTime<=75*60_000&&(quote?.lowestListingPrice??0)>0;
    const shop=Array.isArray(val?.shops)?Math.max(0,...val.shops.map(s=>{const o=rec(s);return o?.country==="Torn"?(num(o.sell_price)??0):0;})):0;
-   const protection=!safeCategories.has(item.category)||!!findVerifiedHappyItem(item.name)||!museum||museum.has(id);
-   const reason=!safeCategories.has(item.category)||findVerifiedHappyItem(item.name)?"Consumable or non-trade category":!museum?"Museum catalogue unavailable":museum.has(id)?"Collection material":"Reviewable personal stock";
+   const protection=!tradable||!safeCategories.has(item.category)||!!findVerifiedHappyItem(item.name)||!museum||museum.has(id);
+   const reason=!tradable?"Tradeability unavailable or restricted":!safeCategories.has(item.category)||findVerifiedHappyItem(item.name)?"Consumable or non-trade category":!museum?"Museum catalogue unavailable":museum.has(id)?"Collection material":"Reviewable personal stock";
    return [{id,...item,catalogueValue:price!==undefined&&price>0?price*item.quantity:undefined,
-     quotedNet:validQuote?Math.floor(quote!.lowestListingPrice!*item.quantity*(1-tax)):undefined,
-     shopNet:shop>0?shop*item.quantity:undefined,protected:protection,reason,quoteTime:validQuote?quoteTime:undefined}];
+     quotedNet:tradable&&validQuote?Math.floor(quote!.lowestListingPrice!*item.quantity*(1-tax)):undefined,
+     shopNet:tradable&&shop>0?shop*item.quantity:undefined,protected:protection,reason,quoteTime:validQuote?quoteTime:undefined}];
  }).sort((a,b)=>(b.quotedNet??b.catalogueValue??b.shopNet??0)-(a.quotedNet??a.catalogueValue??a.shopNet??0));
 }
 export function liquidationQuoteCandidates(extra:Sections,now=Date.now()):number[]{

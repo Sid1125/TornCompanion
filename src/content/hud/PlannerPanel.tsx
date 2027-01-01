@@ -26,16 +26,20 @@ export function HealthPanel({health,now}:{health?:Health;now:number}){
   <details className="tc-advanced"><summary>Endpoint observations</summary>{records.map(([k,v])=><div className="tc-health-row" key={k}><span>{k}</span><small>{v.ok?(v.stale?"Cached · ":"Observed · ")+observed(v.updatedAt):v.errorCode===16?"Permission unavailable":v.errorCode===5?"Deferred by budget":"Unavailable"}</small></div>)}</details>
  </section>
 }
-export function AlertPanel({reminders,settings,now,onAction}:{reminders:Record<string,ReminderRecord>;settings:CompanionSettings;now:number;onAction:(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number)=>void}){
- const [showDelivered,setShowDelivered]=React.useState(false);
- const all=Object.values(reminders).sort((a,b)=>(a.snoozeUntil??a.dueAt)-(b.snoozeUntil??b.dueAt));
- const visible=all.filter(r=>showDelivered||!r.delivered);
- return <section className="tc-intel-card tc-order-alert"><div className="tc-intel-heading"><strong>Notification inbox</strong><span>{settings.notifications?all.filter(r=>!r.delivered).length+" pending":"Paused"}</span></div>
-  {visible.length===0&&<p className="tc-muted">No pending reminders. New alerts appear as account observations change.</p>}
-  {visible.slice(0,25).map(r=><div className="tc-task" key={r.id}><div className="tc-task-main"><strong>{r.label}</strong><small>{r.delivered?"Delivered / dismissed":r.snoozeUntil?"Snoozed until "+observed(r.snoozeUntil):"Scheduled "+observed(r.dueAt)} · {r.delivered?"":due(r.snoozeUntil??r.dueAt,now)}</small><Link url={r.url} label="Review"/></div>
-    <div className="tc-task-side">{r.delivered?<button className="tc-secondary" disabled={!settings.notifications} onClick={()=>onAction(r.id,"resume")}>Resume</button>:<><button className="tc-secondary" disabled={!settings.notifications} onClick={()=>onAction(r.id,"snooze",15)}>Snooze 15m</button><button className="tc-secondary" onClick={()=>onAction(r.id,"dismiss")}>Dismiss</button></>}</div></div>)}
-    {all.some(r=>r.delivered)&&<button className="tc-secondary" onClick={()=>setShowDelivered(x=>!x)}>{showDelivered?"Hide":"Show"} delivered</button>}
- </section>
+export function AlertPanel({reminders,settings,now,onAction,onJump}:{reminders:Record<string,ReminderRecord>;settings:CompanionSettings;now:number;onAction:(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number)=>void;onJump?:()=>void}){
+ const all=Object.values(reminders).sort((a,b)=>Number(b.id==="jump")-Number(a.id==="jump")||(a.snoozeUntil??a.dueAt)-(b.snoozeUntil??b.dueAt));
+ const groups=[
+  {name:"Due & soon",rows:all.filter(r=>!r.delivered&&(!r.snoozeUntil||r.snoozeUntil<=now)&&r.dueAt<=now+3600_000)},
+  {name:"Upcoming",rows:all.filter(r=>!r.delivered&&!r.snoozeUntil&&r.dueAt>now+3600_000)},
+  {name:"Snoozed",rows:all.filter(r=>!r.delivered&&!!r.snoozeUntil&&r.snoozeUntil>now)},
+  {name:"Delivered / dismissed",rows:all.filter(r=>r.delivered)}
+ ];
+ const row=(r:ReminderRecord)=><div className="tc-task" key={r.id}><div className="tc-task-main"><strong>{r.label}</strong><small>{r.dismissed?"Dismissed":r.delivered?"Delivered":r.snoozeUntil&&r.snoozeUntil>now?"Snoozed until "+observed(r.snoozeUntil):r.dueAt<=now?"Due · "+observed(r.dueAt):"Scheduled · "+observed(r.dueAt)}</small>{r.id==="jump"&&onJump?<button className="tc-secondary" onClick={onJump}>View guided jump</button>:<Link url={r.url} label="Review in Torn"/>}</div><div className="tc-task-side">{r.delivered?<button className="tc-secondary" disabled={!settings.notifications} onClick={()=>onAction(r.id,"resume")}>Resume</button>:<><button className="tc-secondary" disabled={!settings.notifications} onClick={()=>onAction(r.id,"snooze",15)}>Snooze 15m</button><button className="tc-secondary" onClick={()=>onAction(r.id,"dismiss")}>Dismiss</button></>}</div></div>;
+ return <section className="tc-intel-card"><div className="tc-intel-heading"><strong>Notification inbox</strong><span>{settings.notifications?groups[0].rows.length+" due / soon":"Paused"}</span></div>
+ <p className="tc-muted">{settings.quietEnabled?"Quiet hours "+settings.quietStart+"–"+settings.quietEnd+" (device time)":"Quiet hours off"} · {settings.notifications?"Notifications on":"Notifications off"}</p>
+ {groups[0].rows.length?groups[0].rows.map(row):<p className="tc-muted">No near-term reminders.</p>}
+ {groups.slice(1).map(g=><details className="tc-advanced" key={g.name}><summary>{g.name} · {g.rows.length}</summary>{g.rows.length?g.rows.map(row):<p className="tc-muted">None.</p>}</details>)}
+ </section>;
 }
 export function MarketWatch({extra,history,now}:{extra:Sections;history:QuoteObservation[];now:number}){
  const [showAll,setShowAll]=React.useState(false);
@@ -68,12 +72,6 @@ export function PlannerPanel({core,extra,now,quotes,skills,reminders,settings,he
  return <div className="tc-module tc-planner"><div className="tc-intel-heading"><strong>Account planner</strong><span>Verified API observations</span></div>
  <div className="tc-planner-grid">
   <div className="tc-planner-col">
-  <section className="tc-intel-card tc-order-queue"><div className="tc-intel-heading"><strong>Action queue</strong><span>{tasks.length} account opportunities</span></div>
-    <label className="tc-label">Filter<select className="tc-input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All tasks</option>{categories.map(c=><option key={c} value={c}>{c[0].toUpperCase()+c.slice(1)}</option>)}</select></label>
-    {filteredTasks.slice(0,showAll?20:5).map(t=><Task key={t.id} task={t} now={now}/>)}
-    {filteredTasks.length>5&&<button className="tc-secondary" onClick={()=>setShowAll(v=>!v)}>{showAll?"Show top 5":"Show all "+filteredTasks.length+" tasks"}</button>}
-    {!tasks.length&&<p className="tc-muted">No verified opportunities yet. Wait for account sync or check permissions in Sync health.</p>}
-  </section>
   <section className="tc-intel-card tc-order-education"><div className="tc-intel-heading"><strong>Education planner</strong><Link url="https://www.torn.com/education.php" label="Education"/></div>
    {!ep?<p className="tc-muted">Education data unavailable.</p>:<><div className="tc-mini-grid"><div><small>Completed</small><strong>{ep.completed}</strong></div><div><small>Eligible courses</small><strong>{ep.courses.length?ep.eligible.length:"Unavailable"}</strong></div><div><small>Status</small><strong>{!eduFresh?"Cached":ep.idle?"Idle":ep.currentName??"In progress"}</strong></div></div>
    {ep.currentUntil!==undefined&&<p className="tc-muted">Completion: {due(ep.currentUntil,now)} · {observed(ep.currentUntil)}</p>}
@@ -83,15 +81,10 @@ export function PlannerPanel({core,extra,now,quotes,skills,reminders,settings,he
    {!museum.length&&<p className="tc-muted">Collection catalogue not loaded.</p>}{museum.slice(0,8).map(s=><details key={s.name} className="tc-advanced"><summary>{s.name} · {s.completeSets===undefined?"Coverage incomplete":s.completeSets+" complete · "+s.missing+" missing"} · {s.points} pts/set</summary>{s.items.map((i,n)=><div className="tc-health-row" key={i.id+":"+n}><span>{i.name}</span><small>{i.quantity===undefined?"Unknown":"×"+i.quantity}</small></div>)}</details>)}
    <p className="tc-muted">Items counted only from complete, fresh personal inventory categories; museum access is not assumed.</p>
   </section>
-  <MarketWatch extra={extra} history={quotes} now={now}/>
+
   </div>
   <div className="tc-planner-col">
-  <AlertPanel reminders={reminders} settings={settings} now={now} onAction={onAlert}/>
-  <section className="tc-intel-card tc-order-stock"><div className="tc-intel-heading"><strong>Stock benefits & holdings</strong><Link url="https://www.torn.com/page.php?sid=stocks" label="Stocks"/></div>
-   {!stock.length&&<p className="tc-muted">No verified holdings loaded.</p>}
-   {stock.slice(0,12).map(s=><div className="tc-task" key={s.id}><div className="tc-task-main"><strong>{s.name}</strong><small>{s.shares.toLocaleString()} shares · {s.description??"Benefit details unavailable"}</small><small>{fresh(extra.stocks,now,15*60_000)?s.passive?"Passive benefit":s.available?"Claim available":"Not currently claimable":"Cached holding"}</small></div><div className="tc-task-side"><strong>{money(s.net)}</strong><small>{s.unrealized===undefined?"Cost basis unverified":money(s.unrealized)+" est. net gain/loss"}</small></div></div>)}
-   <p className="tc-muted">Sale estimate after 0.1% fee; gain/loss only when transaction shares reconcile exactly. Stock prices are catalogue observations, not executable quotes.</p>
-  </section>
+
   <section className="tc-intel-card tc-order-skill"><div className="tc-intel-heading"><strong>Skill & training intelligence</strong><span>{fresh(extra.skills,now)?"Observed":"Awaiting fresh data"}</span></div>
    {crime&&<p className="tc-muted">Criminal record · {String(crime.version??"")} · {num(crime.total)?.toLocaleString()??"Unavailable"} total</p>}
    {skill.slice(0,17).map(s=><div key={s.slug} className="tc-skill-row"><div className="tc-health-row"><span>{s.name}</span><strong>{s.level.toFixed(2)}{previous?.skills[s.slug]!==undefined&&<small> · {s.level-previous.skills[s.slug]>=0?"+":""}{(s.level-previous.skills[s.slug]).toFixed(2)}</small>}</strong></div><div className="tc-progress-track"><div style={{width:Math.min(100,Math.max(0,s.level))+"%"}}/></div></div>)}
@@ -99,7 +92,7 @@ export function PlannerPanel({core,extra,now,quotes,skills,reminders,settings,he
    {work&&<div className="tc-mini-grid">{["manual_labor","intelligence","endurance"].map(k=><div key={k}><small>{k.replace("_"," ")}</small><strong>{num(work[k])?.toLocaleString()??"—"}</strong></div>)}</div>}
    {property&&<details className="tc-advanced"><summary>Property · {String(rec(property.property)?.name??"Current")}</summary><div className="tc-mini-grid"><div><small>Happy</small><strong>{num(property.happy)?.toLocaleString()??"—"}</strong></div><div><small>Property upkeep</small><strong>{money(num(rec(property.upkeep)?.property))}</strong></div><div><small>Staff upkeep</small><strong>{money(num(rec(property.upkeep)?.staff))}</strong></div></div><p className="tc-muted">Published property details; check actual balance and payment terms.</p></details>}
   </section>
-  <HealthPanel health={health} now={now}/>
+
   </div>
  </div></div>;
 }

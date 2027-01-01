@@ -1,8 +1,10 @@
-# Live-account acceptance gate — 1.0.0-rc.5
+# Live-account acceptance gate — 1.0.0-rc.6
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
 - [ ] Chrome MV3: extension loads without service-worker errors, HUD opens/closes on Torn, toolbar workspace works at desktop and narrow widths.
+- [ ] RC6 UX: at ordinary desktop size with TornTools/CAT present, the HUD Home shows the next action, jump card and near-term alert preview. Verify keyboard navigation, return to Home and wheel containment; switch dock edges in Settings if your extension setup overlaps. Narrow screens intentionally allow scroll.
+- [ ] RC6 regressions: stacked energy never recommends refill; distant education, OC and bank events appear Upcoming; incomplete Soldier (2,498/2,500) does not read 100%; low cash and a large SYM shortfall are separate. Missing supplies, stale prices and an impossible candy mix must produce a specific blocker, not a shopping checklist.
 - [ ] Key: connect scoped key in workspace; verify successful/forbidden selections independently. Optional remembered key survives browser restart, session-only key does not. Disconnect, confirm requests stop, reconnect. Do not report key.
 - [ ] Sync: open two Torn tabs and workspace; verify shared budget, freshness and no repeated manual refresh. Check after a cold-cache minute and subsequent five-minute cycle. Test offline/reconnect and reduced permissions.
 - [ ] Inventory: compare Candy/Booster/Drug/Special quantities against Torn after Torn's documented cache delay. Check equipped and faction-owned items are not treated as free personal jump stock. Compare current market listing quantities and timestamps.

@@ -141,20 +141,6 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
       remaining = Math.max(0, remaining - purchasedHappy);
     }
   }
-  // Items without a current market quote are never treated as free.
-  if (remaining > 0) {
-    for (const item of [...items].sort((a, b) => b.happyPerItem - a.happyPerItem)) {
-      if (remaining <= 0) break;
-      const alreadyUsed = quantities.get(item.itemId)?.owned ?? 0;
-      const needed = Math.ceil(remaining / item.happyPerItem);
-      const buy = Math.max(0, needed);
-      if (buy > 0) {
-        unpriced.set(item.itemId, buy);
-        quantities.set(item.itemId, { owned: alreadyUsed, buy: quantities.get(item.itemId)?.buy ?? 0, item });
-        remaining = Math.max(0, remaining - buy * item.happyPerItem);
-      }
-    }
-  }
   for (const { owned, buy, item } of quantities.values()) {
     const unpricedQuantity = unpriced.get(item.itemId) ?? 0;
     const quantityToBuy = buy + unpricedQuantity;
@@ -229,7 +215,7 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   if (multiplier !== 1 || candyExtraMultiplier !== 1) warnings.push("Candy modifiers are user-confirmed. Verify faction, book, event and Grocery Store effects before relying on them.");
   if (otherHappyBonus > 0) warnings.push("Xanax and company bonuses are included separately from item purchases; verify the planned Xanax doses, company star level and available job points.");
   if (hasUnpricedPurchases) warnings.push("Some required items have no market quote. They are not treated as free; fetch a quote before relying on the total.");
-  if (remaining > 0) warnings.push("Available configured items cannot reach the requested target.");
+  if (remaining > 0) warnings.push("Available owned and quoted quantities cannot reach the requested target; missing or unpriced items are excluded.");
   if (targetHappy >= 99999) warnings.push("99,999 is the temporary happiness cap; excess happiness can be lost at the next quarter-hour reset.");
   return {
     targetBeforeEcstasy, happyRequiredBeforeEcstasy, plannedHappyGain,

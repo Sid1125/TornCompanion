@@ -9,7 +9,9 @@ export interface JumpHistoryRecord {
   happyBefore: number;
   targetHappy: number;
   projectedHappy: number;
-  estimatedSpend: number;
+  estimatedSpend?: number;
+  evidence?: "gym-log";
+  verifiedGymEnergy?: number;
   notes: string;
 }
 export interface SymGoalRecord {

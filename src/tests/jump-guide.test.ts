@@ -55,13 +55,13 @@ describe("account-derived guided happy jump",()=>{
   const a=account(125);a.core.money=success({money:{wallet:100}});
   expect(guide(a).title).toBe("Jump supplies not funded");
   a.extra["quote:206"]=success({cacheTimestamp:NOW/1000,lowestListingPrice:840000,lowestListingQuantity:0});
-  expect(guide(a).title).toBe("Waiting for verified prices");
+  expect(guide(a).title).toBe("Missing verified drug supply");
  });
  it("requires fresh, complete and timestamped inventory; stale market prices do not count",()=>{
   const a=account();inv(a,"Drug",[],NOW/1000-21*60);
   expect(guide(a).stage).toBe("syncing");
   inv(a,"Drug",[]);a.extra["quote:197"]=success({cacheTimestamp:NOW/1000-76*60,lowestListingPrice:65000,lowestListingQuantity:10});
-  expect(guide(a).title).toBe("Waiting for verified prices");
+  expect(guide(a).title).toBe("Missing verified drug supply");
   a.extra["inventory:Candy"]=success({inventory:[],schemaRecognised:true,truncated:true,timestamp:NOW/1000});
   expect(guide(a).stage).toBe("syncing");
  });

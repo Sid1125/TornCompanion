@@ -14,9 +14,9 @@ describe("account-backed portfolio opportunities",()=>{
    "inventory:Drug":inv("Drug",[{id:206,name:"Xanax",quantity:2}]),
    "quote:503":good({lowestListingPrice:1400000,cacheTimestamp:now/1000})};
   const vals=ownedInventoryValues(extra,now);
-  expect(vals.find(x=>x.id===503)).toMatchObject({quantity:3,protected:false,quotedNet:3990000,shopNet:2400000});
+  expect(vals.find(x=>x.id===503)).toMatchObject({quantity:3,protected:true,quotedNet:3990000,shopNet:2400000});
   expect(vals.find(x=>x.id===501)?.protected).toBe(true);expect(vals.find(x=>x.id===206)?.protected).toBe(true);
-  expect(vals.some(x=>x.id===504)).toBe(false);expect(liquidationQuoteCandidates(extra,now)).toEqual([503]);
+  expect(vals.find(x=>x.id===504)?.protected).toBe(true);expect(liquidationQuoteCandidates(extra,now)).toEqual([]);
   expect(ownedInventoryValues({...extra,museumCatalogue:{...extra.museumCatalogue,stale:true}},now).every(x=>x.protected)).toBe(true);
   expect(ownedInventoryValues(extra,now+80*60_000)).toEqual([]);
  });

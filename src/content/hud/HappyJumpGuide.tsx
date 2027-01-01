@@ -9,7 +9,7 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
  const remaining=guide.resetAt===undefined?undefined:Math.max(0,Math.ceil((guide.resetAt-now)/1000));
  const ready=guide.ready;
  const nextLabel=guide.stage==="buy"?"Open item market":guide.stage==="train"?"Open gym":guide.stage==="stack"?"Open items · Xanax":guide.stage==="ecstasy"?"Open items · Ecstasy":guide.stage==="prepare"?"Open items":guide.stage==="complete"||guide.stage==="review"?"Open gym":undefined;
- return <section className={"tc-jump-guide"+(ready?" tc-jump-guide-ready":"")+(guide.stage==="blocked"?" tc-jump-guide-blocked":"")} aria-label="Guided Happy Jump">
+ return <section className={"tc-jump-guide"+(compact?" tc-jump-compact":"")+(ready?" tc-jump-guide-ready":"")+(guide.stage==="blocked"?" tc-jump-guide-blocked":"")} aria-label="Guided Happy Jump">
    <div className="tc-jg-heading"><span className="tc-jg-kicker">HAPPY JUMP</span><span className="tc-jg-status">{ready?"Ready":guide.stage==="paused"?"Paused":guide.stage==="syncing"?"Checking":guide.stage==="blocked"?"On hold":"Guided"}</span></div>
    <h3>{guide.title}</h3><p className="tc-jg-detail">{guide.detail}</p>
    {guide.energy!==undefined&&guide.happy!==undefined&&<div className="tc-jg-metrics">
@@ -17,20 +17,24 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
      <div><small>Happiness</small><strong>{guide.happy.toLocaleString()} <small>/ {guide.happyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter tc-jg-happy"><i style={{width:Math.min(100,guide.happy/guide.happyTarget*100)+"%"}}/></div></div>
    </div>}
    {ready&&remaining!==undefined&&<div className="tc-jg-timer"><strong>{formatDuration(remaining)}</strong><span>until quarter-hour happy reset</span></div>}
-   {!ready&&forecast&&<div className="tc-jg-forecast"><small>Estimated viable jump start</small><strong>{when(Math.max(forecast.earliest,now))}{forecast.latest-forecast.earliest>=MINUTE?" – "+when(Math.max(forecast.latest,now)):""}</strong><small>Conditional on successful manual preparation and fresh checks.</small></div>}
+   {!ready&&!forecast&&guide.stage==="blocked"&&<small className="tc-muted">Next viable window not verified{guide.nextCheckAt?" · reassess on next supply sync":""}.</small>}
+   {!ready&&forecast&&<div className="tc-jg-forecast"><small>Estimated viable jump start</small><strong>{when(Math.max(forecast.earliest,now))}{forecast.latest-forecast.earliest>=MINUTE?" – "+when(Math.max(forecast.latest,now)):""}</strong>{!compact&&<small>Conditional on successful manual preparation and fresh checks.</small>}</div>}
+   {!compact&&<div className="tc-jump-timing"><small>Drug: {guide.drugSeconds===undefined?"unknown":formatDuration(guide.drugSeconds)} · Booster: {guide.boosterSeconds===undefined?"unknown":formatDuration(guide.boosterSeconds)}</small></div>}
+   {guide.alternative&&!compact&&<div className="tc-jg-alternative"><strong>Lower target available: {guide.alternative.target.toLocaleString()} happy</strong><small>{money(guide.alternative.cost)} estimated purchases · {guide.alternative.minutes}m booster · {guide.alternative.ecstasy?"with Ecstasy":"without Ecstasy"}. Requires fresh checks before execution.</small>{!compact&&<button className="tc-secondary" onClick={()=>change({...prefs,target:guide.alternative!.target,ecstasy:guide.alternative!.ecstasy})}>Use lower target</button>}</div>}
+   {compact&&guide.alternative&&<small className="tc-muted">Lower target available: {guide.alternative.target.toLocaleString()} happy · {money(guide.alternative.cost)} estimated.</small>}
    <div className="tc-jg-buttons">
-      {guide.url&&nextLabel&&<a className="tc-jg-action" href={guide.url} target="_blank" rel="noreferrer">{nextLabel} ↗</a>}
+      {!compact&&guide.url&&(nextLabel||guide.stage==="blocked")&&<a className="tc-jg-action" href={guide.url} target="_blank" rel="noreferrer">{nextLabel??"Review blocker in Torn"} ↗</a>}
       {compact&&<button className="tc-secondary" onClick={open}>View guided jump →</button>}
       {!compact&&(guide.stage==="complete"||guide.stage==="review")&&<button className="tc-secondary" onClick={next}>Start next cycle</button>}
    </div>
    {!compact&&<>
      <div className="tc-jg-content">
-     {guide.steps.length>0&&<ol className="tc-jg-steps">{guide.steps.map((step,i)=><li className={step.done?"tc-jg-done":""} key={step.label}><span className="tc-jg-step-number">{step.done?"✓":i+1}</span><div><strong>{step.label}</strong><small>{step.detail}</small></div></li>)}</ol>}
-     {guide.supplies.length>0&&<div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Preparation supplies</strong><strong>{guide.cost===undefined?"Price unverified":guide.cost===0?"No purchase needed":money(guide.cost)+" est."}</strong></div>
-      {guide.supplies.map(s=><div className="tc-jg-supply" key={s.name}><div><strong>{s.name}</strong><small>{s.owned.toLocaleString()} observed · {s.needed} needed</small></div><span className={s.buy?"tc-jg-missing":"tc-jg-owned"}>{s.buy?("Buy "+s.buy+(s.price!==undefined?" · "+money(s.price*s.buy):" · quote pending")):"In stock"}</span></div>)}
+     {guide.steps.length>0&&<details className="tc-advanced"><summary>Verified step progress</summary><ol className="tc-jg-steps">{guide.steps.map((step,i)=><li className={step.done?"tc-jg-done":""} key={step.label}><span className="tc-jg-step-number">{step.done?"✓":i+1}</span><div><strong>{step.label}</strong><small>{step.detail}</small></div></li>)}</ol></details>}
+     {guide.supplies.length>0&&<details className="tc-advanced"><summary>Verified preparation supplies</summary><div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Preparation supplies</strong><strong>{guide.cost===undefined?"Price unverified":guide.cost===0?"No purchase needed":money(guide.cost)+" est."}</strong></div>
+      {guide.supplies.map(s=><div className="tc-jg-supply" key={s.name}><div><strong>{s.name}</strong><small>{s.owned.toLocaleString()} observed · {s.needed} needed{s.buy&&s.quoteAt?" · "+s.quoteQuantity+" quoted at "+new Date(s.quoteAt).toLocaleTimeString():""}</small></div><span className={s.buy?"tc-jg-missing":"tc-jg-owned"}>{s.buy?("Buy "+s.buy+(s.price!==undefined?" · "+money(s.price*s.buy):" · quote pending")):"In stock"}</span></div>)}
       {guide.inventoryAt!==undefined&&<small className="tc-muted">Inventory observed {new Date(guide.inventoryAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}; Torn may cache it for 15 minutes.</small>}
       {guide.wallet!==undefined&&<small className="tc-muted">Observed wallet {money(guide.wallet)}</small>}
-     </div>}
+     </div></details>}
      </div>
      {guide.warnings.map(w=><p key={w} className="tc-jg-warning">{w}</p>)}
      <details className="tc-advanced tc-jg-prefs"><summary>Jump preferences & monitoring</summary>

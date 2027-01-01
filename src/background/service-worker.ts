@@ -92,6 +92,9 @@ function syncReminders() {
     const run=observedJumpRun(previousRun,rawGuide,settings.activityLogs?extras:{},Date.now());
     if(epoch!==generation)return;
     if(run)await session.set({[JUMP_RUN]:run});else if(previousRun)await session.remove(JUMP_RUN);
+    if(run?.status==="complete"&&ownerId!==undefined&&run.gymEnergy!==undefined){
+      await historyPut(ownerId,"jump",{id:"observed-jump:"+run.readyAt,createdAt:run.readyAt,presetName:"Verified jump training",energyBefore:run.energy,happyBefore:run.happy,targetHappy:run.target,projectedHappy:run.happy,evidence:"gym-log",verifiedGymEnergy:run.gymEnergy,notes:"Gym energy logged in observed ready window; spending and stat gains not attributed."}).catch(()=>undefined);
+    }
     const guided=withJumpRun(rawGuide,run);
     if(!settings.notifications) {await cancelAlerts(true);return;}
     const previous=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
@@ -164,7 +167,7 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     const id=await verifiedOwner(a);
     if(epoch!==generation)return {};
     if(id!==undefined)await captureHistory(id,core,extras).catch(()=>undefined);
-    await syncReminders();return data;
+    await syncReminders();return extras;
   })();
   extraPending=p;try{return await p;}finally{if(extraPending===p)extraPending=undefined;}
 }
@@ -263,7 +266,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   void (async()=>{
     await initialized;
     const type=message?.type;
-    if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")});return {ok:true};}
+    if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")+(typeof message.view==="string"&&["home","jump","training","finance","inventory","advisor","merits","progress","planner","daily","settings"].includes(message.view)?"?view="+message.view:"")});return {ok:true};}
     if(type==="COMPANION_GET_STATUS"){
       const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
       return {ok:true,connected:!!await storedKey(),settings,jumpRun:(await session.get(JUMP_RUN))[JUMP_RUN],reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
@@ -299,10 +302,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const records=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
       const r=records?.[id];
       if(!r||!records)return {ok:false,error:"Reminder no longer exists."};
-      if(message.action==="dismiss"){r.delivered=true;r.snoozeUntil=undefined;}
+      if(message.action==="dismiss"){r.delivered=true;r.dismissed=true;r.snoozeUntil=undefined;}
       else if(message.action==="snooze"&&settings.notifications&&!r.delivered){
         const minutes=[15,60,240].includes(message.minutes)?message.minutes:15;r.snoozeUntil=Date.now()+minutes*60_000;
-      }else if(message.action==="resume"&&settings.notifications){r.delivered=false;r.snoozeUntil=undefined;}
+      }else if(message.action==="resume"&&settings.notifications){r.delivered=false;r.dismissed=false;r.snoozeUntil=undefined;}
       else return {ok:false,error:"Invalid reminder action."};
       await schedule(records);await chrome.notifications.clear("tc-auto:"+id);return {ok:true,reminders:records};
     }
@@ -350,8 +353,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     }
     if(type==="COMPANION_SELECTION")return checkResult(await a.user(String(message.selection??""),typeof message.category==="string"?message.category:undefined),requestEpoch);
     if(type==="COMPANION_TORN_SELECTION")return checkResult(await a.public(String(message.selection??"")),requestEpoch);
-    if(type==="COMPANION_INVENTORY")return checkResult(await a.inventory(String(message.category??"")),requestEpoch);
-    if(type==="COMPANION_MARKET_PRICE")return checkResult(await a.quote(Number(message.itemId)),requestEpoch);
+    if(type==="COMPANION_INVENTORY"){const category=String(message.category??"");const result=await a.inventory(category);if(requestEpoch===generation&&result.ok)extras["inventory:"+category]=result;return checkResult(result,requestEpoch);}
+    if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id);if(requestEpoch===generation&&result.ok)extras["quote:"+id]=result;return checkResult(result,requestEpoch);}
     return {ok:false,error:"Unknown companion message."};
   })().then(respond,()=>respond({ok:false,error:"Companion could not complete the request safely."}));
   return true;

@@ -1,4 +1,4 @@
-# Torn Companion — Intelligent Companion v1.0 RC5
+# Torn Companion — Intelligent Companion v1.0 RC6
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -6,7 +6,16 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.5**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.6**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC6
+
+- Action-first compact Home: a single recommended next action, guided Happy Jump and a small near-term alert preview. The HUD has Home, jump, inbox and Settings. The workspace groups Training, Money, Merits & progress, Activities and Settings, with sticky navigation and a single scrolling content area.
+- Separate Now, Next, Upcoming, Blocked and Completed queues. Full or stacked energy never produces an energy-refill suggestion; an active stacked jump is prioritized over unrelated tasks. Only verified completed actions are shown as completed.
+- Happy Jump now computes a constrained mix of actual owned and freshly quoted supplies, the conservative booster room and available cash. Infeasible mixes never appear as a preparation checklist. Lower-happiness alternatives are explicitly optional and verified-by-quantity within the observed budget. No automatic game action.
+- Money starts with wallet cash, locked balances, maturity and SYM progress. Unaffordable stock blocks are long-term scenarios. Protected collection/equipment/consumable items are never suggested as cash.
+- Merit Hunter defaults to five verified progress/effort results; full remaining, unknown and completed lists are searchable. Incomplete merits cannot be rounded to 100%.
+- Consolidated sync status, global retry, alert inbox, quiet hours, snooze and dismiss/resume. Diagnostics are behind an advanced redacted local Settings disclosure.
 
 ## Automatic intelligence
 
@@ -16,11 +25,11 @@ This is **1.0.0-rc.5**, pending live-account acceptance, not a general productio
 - Money Advisor adds personal inventory sale review (with museum and consumable protection), bounded quotes for high-value reviewable holdings, local shop payout comparison and stock benefit-block scenarios with known cash or exact item payouts.
 - The Account Planner surfaces education eligibility, mission and organized-crime deadlines, virus completion, hospital/jail release, claimable stock benefits, daily refills, museum collections, available gym modifiers, crime skill and property/work stats. The notification inbox and per-endpoint sync health explain what needs attention.
 - Private automatically captured training, finance, skill and distinct market-cache observations are shared between the HUD and workspace.
-- **Guided Happy Jump:** Overview and the Happy Jump tab automatically show the next action: acquire missing supplies, stack energy, wait for cooldown/booster room, prepare happy, manually use Ecstasy (when needed), train, or review the observed result. A conditional 6–8 hour-per-dose forecast and quarter-hour timing guard prevent premature readiness. Missing purchases use recent bounded item-market quantities and a wallet/optional saved spend cap. The guide honors saved targets and Ecstasy preference; the default for a new setup is 1,000 energy, 10,000 happy and Ecstasy enabled. The old calculator, custom presets and manual history remain available under Advanced.
+- **Guided Happy Jump:** Home and Training → Happy Jump automatically show the next action: acquire missing supplies, stack energy, wait for cooldown/booster room, prepare happy, manually use Ecstasy (when needed), train, or review the observed result. A conditional 6–8 hour-per-dose forecast and quarter-hour timing guard prevent premature readiness. Missing purchases use recent bounded item-market quantities and a wallet/optional saved spend cap. The guide honors saved targets and Ecstasy preference; the default for a new setup is 1,000 energy, 10,000 happy and Ecstasy enabled. The old calculator, custom presets and manual history remain available under Advanced.
 - The dedicated jump watcher checks documented account and supply selections every five minutes even with Torn tabs closed while Chrome is running. It schedules a narrower transition check for cooldown/booster/reset deadlines, revalidates before any Ready notification, and follows the global API budget, notification settings, quiet hours and category controls. The guide correlates a previously observed training-ready state with selected gym energy logs when permitted; an energy drop alone is not proof of training. No automatic purchases, item use, training or other gameplay.
-- Honor Hunter loads the official honor and medal detail categories, ranks verified remaining progress and provides minimum energy effort where supported. Untracked honors and medals are not assigned invented numbers; pace is estimated only for exact supported requirements reconciled with historical counters.
+- Merit Hunter loads the official honor and medal detail categories, ranks verified remaining progress and provides minimum energy effort where supported. Untracked honors and medals are not assigned invented numbers; pace is estimated only for exact supported requirements reconciled with historical counters.
 - Money Advisor shows existing bank maturity and profit, illustrative public bank-term estimates where eligible, SYM incremental capital/benefit scenarios, current stock holdings and shop/listing comparisons. Travel estimates explicitly depend on observed capacity and last travel method; stock, sale timing and individualized bonuses remain uncertain.
-- Daily Command Center prioritizes current urgency, near-complete tracked honors and finance actions. Training and net-worth history use actual separate observations; no fabricated trend data.
+- Home prioritizes current urgency and separates distant events from actions. Training and net-worth history use actual separate observations; no fabricated trend data.
 - Notifications cover energy/nerve, drug/booster/medical, bank, travel, SYM milestones, guided jump readiness/preparation, education, missions, organized crime, virus, stock claim and release; optional museum, calendar and refill alerts. Automatically reconcile reminders, deduplicate, allow local quiet hours, 15-minute snooze, per-category switches and a global kill switch. Opening a notification only navigates; it never performs gameplay.
 
 ## Privacy and rules

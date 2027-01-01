@@ -7,7 +7,7 @@ import { alertEnabled, type CompanionSettings } from "./account-settings";
 import { derivePlannerTasks, fresh } from "./life-planner";
 import { deriveJumpGuide, type JumpGuide } from "./jump-guide";
 export interface ReminderSignal { id: string; label: string; dueAt: number; event: string; ready: boolean; url: string }
-export interface ReminderRecord extends ReminderSignal { delivered?: boolean; snoozeUntil?: number }
+export interface ReminderRecord extends ReminderSignal { delivered?: boolean; dismissed?: boolean; snoozeUntil?: number }
 const torn = "https://www.torn.com/";
 export function deriveSignals(core: Sections, extra: Sections, settings: CompanionSettings, preferences?:unknown, guided?:JumpGuide): ReminderSignal[] {
   const out: ReminderSignal[]=[];
@@ -48,16 +48,14 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
     const phase=(jump.energy??0)<jump.energyTarget?"stack":"prepare";
     out.push({id:"jump",label:"Check Happy Jump readiness",dueAt:jump.nextCheckAt,event:"jump:"+phase+(phase==="stack"?":"+jump.energy:""),ready:false,url:torn+"item.php"});
   }
-  const refills=rec(rec(body(extra.refills))?.refills);
-  if(extra.refills?.ok&&!extra.refills.stale&&refills && (refills.energy===false||refills.nerve===false)) {
-    const date=new Date(extra.refills.updatedAt).toISOString().slice(0,10);
-    out.push({id:"daily",label:"Check today’s refill status and goals",event:"daily:"+date,dueAt:extra.refills.updatedAt,ready:true,url:torn+"points.php"});
-  }
   // Timed events alert near their deadlines (not each periodic sync). Ready
   // tasks are category-controlled; optional low-priority museum/calendar off.
   const now=Math.max(Date.now(), bars?.ok?bars.updatedAt:0);
-  for(const task of derivePlannerTasks(core,extra,now)) {
-    if(!alertEnabled(task.id,settings))continue;
+  const tasks=derivePlannerTasks(core,extra,now).filter(t=>t.id!=="refill:energy"||["paused","complete","review"].includes(jump.stage));
+  const daily=tasks.find(t=>t.category==="refill");
+  if(daily&&settings.alerts.daily!==false&&settings.alerts.refill===false)out.push({id:"daily",label:daily.title,event:daily.event,dueAt:daily.observedAt,ready:true,url:daily.url});
+  for(const task of tasks) {
+    if(!alertEnabled(task.id,settings)||task.id==="refill:energy"&&jump.stage!=="paused"&&jump.stage!=="complete"&&jump.stage!=="review"||task.id==="education:idle"&&task.priority<60)continue;
     if(task.category==="mission"&&task.dueAt===undefined)continue;
     if(task.category==="organized"&&task.dueAt===undefined&&!task.id.startsWith("organized:item:"))continue;
     if(task.category==="calendar"&&task.dueAt!==undefined&&task.dueAt<now-30*60_000)continue;
@@ -82,13 +80,13 @@ export function reconcileReminders(previous: Record<string,ReminderRecord>, sign
     if((cooldown||signal.id==="travel")&&signal.ready&&!old) continue;
     if(relative&&old&&old.event===signal.event) {
       const rearmed=signal.id!=="jump"&&old.delivered&& !signal.ready && signal.dueAt>now+120_000;
-      if(!rearmed&&old.delivered) { next[signal.id]={...signal,delivered:true}; continue; }
+      if(!rearmed&&old.delivered) { next[signal.id]={...signal,delivered:true,dismissed:old.dismissed}; continue; }
       if(!rearmed&&Math.abs(old.dueAt-signal.dueAt)<90_000) {
-        next[signal.id]={...signal,dueAt:old.dueAt,snoozeUntil:old.snoozeUntil,delivered:old.delivered}; continue;
+        next[signal.id]={...signal,dueAt:old.dueAt,snoozeUntil:old.snoozeUntil,delivered:old.delivered,dismissed:old.dismissed}; continue;
       }
       if(!rearmed&&(signal.ready||signal.id==="jump")&&old.snoozeUntil) {next[signal.id]={...signal,snoozeUntil:old.snoozeUntil};continue;}
     }
-    if(!relative&&old?.event===signal.event) { next[signal.id]={...signal,delivered:old.delivered,snoozeUntil:old.snoozeUntil}; continue; }
+    if(!relative&&old?.event===signal.event) { next[signal.id]={...signal,delivered:old.delivered,dismissed:old.dismissed,snoozeUntil:old.snoozeUntil}; continue; }
     // First observation of already owned stock is baseline, not a new milestone.
     next[signal.id]={...signal,delivered:signal.id==="sym"&&!old?true:undefined};
   }
