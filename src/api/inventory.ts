@@ -37,11 +37,11 @@ export function summarizeInventory(payload: unknown): InventoryItem[] {
   if (!rows) return [];
   return rows.flatMap(row => {
     const item = asRecord(row);
-    if (!item || item.equipped === true) return [];
+    if (!item || item.equipped === true || item.faction_owned === true) return [];
     const name = typeof item.name === "string" ? item.name.trim() : "";
     if (!name) return [];
     const id = finite(item.id) ?? finite(item.ID) ?? finite(item.item_id);
-    const quantity = finite(item.quantity) ?? finite(item.amount) ?? finite(item.qty) ?? 1;
+    const quantity = finite(item.quantity) ?? finite(item.amount) ?? finite(item.qty);
     const category = typeof item.category === "string" ? item.category : typeof item.type === "string" ? item.type : undefined;
     return [{ id, name, quantity, category }];
   });
