@@ -59,24 +59,12 @@
 - Local reminders are based on user-requested snapshots and never poll Torn in the background.
 
 
-## Post-v1.0 expansion modules (prototype)
+## Integrated expansion modules
 
-- Daily Command Center: ranks actions from the latest energy/nerve snapshot, the locally tracked SYM cash goal and user-created reminders. Displays source freshness and confidence; no background Torn polling.
-- Merit Hunter: ranks remaining honor candidates by user-entered effort estimates. The current implementation deliberately labels these as user-entered because no verified honors/merit feed has been integrated yet.
-- Money-Making Advisor: compares entered opportunities after fees and time, calculates net return, ROI and profit/hour, and flags stale inputs and uncertainty. The current UI accepts manual estimates; bank/stock/travel/trading live opportunity ingestion remains future work.
-- Merit candidates and money opportunities are stored in Chrome local storage. All actions remain informational or user-triggered; no gameplay action is automated.
-
-
-## Integrated expansion prototypes (2027-01-01)
-
-- Daily Command Center tab: ranks energy/nerve opportunities, local SYM cash-goal progress and local reminder scheduling. Uses the most recent dashboard snapshot and shows its age; no background Torn polling.
-- Merit Hunter tab: fetches the public Torn honor catalogue, the user's unlocked honors and the public merit catalogue, plus the user's merit selection. It joins honors by ID and can request category-specific user/honors detail to obtain progress where Torn returns it. Requirements are not fabricated when the API omits progress; manual effort estimates remain explicitly user-entered.
-- Money-Making Advisor tab: syncs wallet/bank/networth, user stock holdings, public stock definitions, current public bank rates, travel status and travel-inventory capacity. It displays active city-bank investment fields only when returned by Torn. It can create an item-market spread estimate from a live itemmarket quote plus user-entered purchase cost, quantity, fees and time. Lowest listing is a proxy, not a guaranteed sale; no trading, travel, stock or bank actions are automated.
-- Merit candidates and money opportunity entries persist in Chrome local storage.
-- All modules remain advisory; no game actions, purchases, stock trades or travel actions are automated.
-- CI validation passed on 2027-01-01 for commit `9d68c9e` (typecheck, 67 tests, production build and ZIP packaging). A subsequent UI commit adds opportunity-kind and risk selectors; it is also validated by the passing CI run `53129087645`.
-- The generated preview artifact is `torn-companion-extension-preview` (7-day/retention-limited Actions artifact). It is a preview build, not a v1.0 stable release; real-account smoke testing in Torn remains outstanding.
-
+- Daily Command Center: ranks energy/nerve, cooldowns, SYM cash-goal progress and local reminders from the latest explicit API snapshot. No background Torn polling.
+- Merit Hunter: syncs public honor and merit catalogues, compares unlocked honors by ID, and requests category-level honor progress when selected. Manual effort estimates are clearly labelled.
+- Money-Making Advisor: syncs account finances, stock holdings and public stock definitions, bank rates, travel status and travel-inventory capacity. It compares current bank investment data when supplied and item-market spreads using a live quote plus clearly labelled user inputs.
+- All three modules are advisory; every in-game action remains manually confirmed.
 
 ## Live-data expansion engineering pass (2027-01-01)
 
