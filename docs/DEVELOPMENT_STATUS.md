@@ -13,7 +13,8 @@
 - Happy-jump planner with owned-item allocation, candy-only faction/book/event modifiers, optional Grocery Store absorption, Sweet Shop job-point bonuses, Adult Novelties DVD bonus, item-specific cooldowns and candy cooldown reductions.
 - Xanax energy and happiness contribution counted once across the energy and happiness plans; purchase quantities and costs are shown separately.
 - Minimum-cost unbounded purchase optimiser using currently quoted prices; missing prices or unknown item effects are not treated as free.
-- Energy preparation estimator respecting the 1,000-energy cap and preserving existing over-cap energy.
+- Energy preparation estimator respecting the 1,000-energy cap, preserving existing over-cap energy and flagging impossible targets above the cap.
+- Happy-jump market optimiser bounded by the quantity available at the lowest quoted listing; excess required quantity remains explicitly unpriced.
 - Saved jump presets, manual preparation checklist and local jump history.
 - SYM benefit-block tracker using user stock holdings and public stock metadata; calculates completed blocks, next incremental share requirement and current estimated cost. The separate 300m cash goal remains a manual budget target.
 - Training dashboard for battle stats, gym and job points, with deltas only across fields present in both local snapshots.
