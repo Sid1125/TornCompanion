@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.4
+# Live-account acceptance gate — 1.0.0-rc.5
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -7,6 +7,9 @@ Local fixtures are synthetic and do not establish that all permissions/response 
 - [ ] Sync: open two Torn tabs and workspace; verify shared budget, freshness and no repeated manual refresh. Check after a cold-cache minute and subsequent five-minute cycle. Test offline/reconnect and reduced permissions.
 - [ ] Inventory: compare Candy/Booster/Drug/Special quantities against Torn after Torn's documented cache delay. Check equipped and faction-owned items are not treated as free personal jump stock. Compare current market listing quantities and timestamps.
 - [ ] Happy Jump: compare actual energy, happy, owned supplies, quote, company type/rating/perks/job points and booster/drug cooldown. Test both insufficient items and already-owned supplies. Confirm cost, missing data, and manual controls. Observe actual result only if you decide independently to perform the jump.
+- [ ] Guided workflow: confirm missing-supply and wallet warning, projected next dose/jump window, quarter-hour reset guard, initial ready alert and manual item/gym links. Verify checklist transitions from bars/inventory/cooldowns, including when inventory has not yet updated; no game action must occur unless you perform it. Test an entirely owned plan and a quote with insufficient quantity.
+- [ ] Jump watcher: with normal background sync off, verify reminder appears after a genuinely clear cooldown while Torn tabs are closed and Chrome is running. Test delay/quiet hours/snooze and that a stale or blocked condition never delivers “Happy Jump Ready.” Toggle the separate jump-monitor switch, category, auto-sync and global notifications, and disconnect; verify background work stops. Reopen Torn and verify current data.
+- [ ] Training evidence: after a real manually chosen jump, confirm the ready bar observation, actual gym log and energy spent align. Without selected-log access, show review instead of a verified completion. Verify earlier or unrelated gym logs do not mark a jump complete.
 - [ ] Honors: compare unlocked/locked, exact tracked counters and requirements (including untracked). Confirm no rank claims for unknown counters.
 - [ ] Money: compare wallet/active bank amount, maturity, projected profit, holdings, SYM block cost and published fees. Check travel status and capacity; don't assume foreign shop stock, sell-through, personalized bank rate or travel method eligibility.
 - [ ] Notifications: allow system notifications; test clear/near-full bars, cooldown expiry, maturity, return and SYM; test duplicate suppression, quiet hours, snooze, global and category off, and disconnect. Check handling after sleep/browser restart. Don't manipulate game data for testing.

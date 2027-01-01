@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.5 — Proactive guided Happy Jump
+
+- Replaced routine Happy Jump planning forms with an account-driven next action, conditional readiness forecast, automatic checklist and direct manual navigation in the HUD and workspace.
+- Verified inventory completeness and server timestamps, combined bounded quotes and wallet/spend limits, observed cooldown and status checks, conservative passive company effects and quarter-hour timing guard.
+- Added a separate opt-out jump watcher and revalidated, deduplicated preparation/stack/training notifications; default on with automatic sync and notifications.
+- Correlated observed training-ready windows with selected gym energy logs; unverified energy changes are reviewable, not counted as completed jumps.
+- Preserved advanced presets, manual calculator, preferences and history; added fixture and browser regression coverage.
+
 ## 1.0.0-rc.4 — Personal progress intelligence
 
 - Added automatic, narrowly scoped activity journal, daily gym energy and selected activity detection, bounded nanostamp pagination, private daily summaries and personal training baseline.

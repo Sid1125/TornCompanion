@@ -1,23 +1,20 @@
 import type { ReadResult } from "./request-governor";
-import { body, rec, num, HAPPY_CATEGORIES, type Sections } from "./account-sync";
+import { body, rec, num, type Sections } from "./account-sync";
 import { buildDashboardSnapshot } from "./dashboard";
 import { secondsUntilBarFull } from "./intelligence";
-import { summarizeInventory } from "./inventory";
-import { VERIFIED_HAPPY_ITEMS } from "./happy-items";
-import { calculateHappyJump } from "./happy-jump";
-import { companyModifiers } from "./recommendations";
 import { summarizeSymStock } from "./stocks";
 import { alertEnabled, type CompanionSettings } from "./account-settings";
 import { derivePlannerTasks, fresh } from "./life-planner";
+import { deriveJumpGuide, type JumpGuide } from "./jump-guide";
 export interface ReminderSignal { id: string; label: string; dueAt: number; event: string; ready: boolean; url: string }
 export interface ReminderRecord extends ReminderSignal { delivered?: boolean; snoozeUntil?: number }
 const torn = "https://www.torn.com/";
-export function deriveSignals(core: Sections, extra: Sections, settings: CompanionSettings, preferences?:unknown): ReminderSignal[] {
+export function deriveSignals(core: Sections, extra: Sections, settings: CompanionSettings, preferences?:unknown, guided?:JumpGuide): ReminderSignal[] {
   const out: ReminderSignal[]=[];
   const bars=core.bars, cooldowns=core.cooldowns, money=core.money;
   const snap=buildDashboardSnapshot(body(core.basic),body(bars),body(cooldowns));
   if(bars?.ok&&!bars.stale) for(const id of ["energy","nerve"] as const) {
-    const b=snap.bars[id]; if(!b) continue;
+    const b=snap.bars[id]; if(!b||id==="energy"&&b.current>b.maximum) continue;
     const seconds=b.current>=b.maximum?0:b.increment&&b.interval?secondsUntilBarFull({...b,increment:b.increment,interval:b.interval}):undefined;
     if(seconds===undefined) continue;
     const due=bars.updatedAt+Math.max(0,seconds-settings.leadMinutes*60)*1000;
@@ -42,20 +39,14 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
     const sym=summarizeSymStock(stock.data,market.data);
     if(sym&&sym.blocksOwned>0) out.push({id:"sym",label:"SYM benefit block "+sym.blocksOwned+" reached",dueAt:stock.updatedAt,event:"sym:"+sym.blocksOwned,ready:true,url:torn+"page.php?sid=stocks"});
   }
-  if(bars?.ok&&!bars.stale&&cooldowns?.ok&&!cooldowns.stale&&snap.bars.energy&&snap.cooldowns.drug&&snap.bars.energy.current>=1000&&snap.cooldowns.drug.seconds===0) {
-    const inv=HAPPY_CATEGORIES.map(c=>extra["inventory:"+c]);
-    const complete=inv.every(r=>r?.ok&&!r.stale&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true);
-    const rows=complete?inv.flatMap(r=>summarizeInventory(body(r))):[];
-    const pref=rec(preferences), target=num(pref?.target)??10000, ecstasy=pref?.ecstasy!==false;
-    const fresh=(key:string)=>extra[key]?.ok&&!extra[key].stale?body(extra[key]):undefined;
-    const company=companyModifiers(fresh("job"),fresh("jobpoints"),fresh("companies"));
-    const items=VERIFIED_HAPPY_ITEMS.filter(i=>i.category!=="drug"&&i.name!=="Yellow Easter Egg"&&i.name!=="Feathery Hotel Coupon").flatMap(i=>{
-      const owned=rows.filter(r=>r.name===i.name), id=owned[0]?.id;
-      return id?[{itemId:id,name:i.name,happyGain:i.name==="Erotic DVD"&&company.dvd?5000:i.baseHappy,ownedQuantity:owned.reduce((sum,r)=>sum+(r.quantity??0),0),unitPrice:0,marketQuantity:0,source:"verified-game-reference" as const,category:i.category,cooldownMinutes:i.cooldownMinutes}]:[];
-    });
-    const plan=calculateHappyJump({currentHappy:snap.bars.happy?.current??0,targetHappy:target,ecstasyEnabled:ecstasy,happyMultiplier:1,candyExtraMultiplier:company.grocery?1.1:1,boosterCooldownReduction:company.reduction,boosterRoomMinutes:snap.cooldowns.booster?Math.max(0,1440-Math.ceil(snap.cooldowns.booster.seconds/60)):undefined,items});
-    const stocked=complete&&!!snap.bars.happy&&!!snap.cooldowns.booster&&plan.feasible&&plan.lines.every(l=>l.quantityToBuy===0)&&(!ecstasy||rows.some(r=>r.name==="Ecstasy"&&(r.quantity??0)>0))&&snap.cooldowns.booster!.seconds+plan.boosterCooldownMinutes*60<=86400;
-    out.push({id:"jump",label:stocked?"Jump supplies, stacked energy and cooldowns appear ready":"Stacked energy and drug cooldown ready — review jump supplies",dueAt:Math.max(bars.updatedAt,cooldowns.updatedAt),event:stocked?"jump:stocked":"jump",ready:true,url:torn+"item.php"});
+  const jump=guided??deriveJumpGuide(core,extra,preferences);
+  if(jump.stage==="buy"||jump.stage==="stack"||jump.ready){
+    const phase=jump.stage==="train"?"train":jump.stage==="stack"?"stack":jump.stage==="buy"?"buy":"prepare";
+    out.push({id:"jump",label:jump.title,dueAt:Date.now(),event:"jump:"+phase+(phase==="stack"?":"+jump.energy:phase==="buy"?":"+jump.supplies.filter(x=>x.buy>0).map(x=>x.name+":"+x.buy).join(","):""),ready:true,url:jump.url??torn+"item.php"});
+  } else if(jump.stage==="wait"&&jump.nextCheckAt!==undefined){
+    // A scheduled prompt is not a readiness claim: delivery must revalidate.
+    const phase=(jump.energy??0)<jump.energyTarget?"stack":"prepare";
+    out.push({id:"jump",label:"Check Happy Jump readiness",dueAt:jump.nextCheckAt,event:"jump:"+phase+(phase==="stack"?":"+jump.energy:""),ready:false,url:torn+"item.php"});
   }
   const refills=rec(rec(body(extra.refills))?.refills);
   if(extra.refills?.ok&&!extra.refills.stale&&refills && (refills.energy===false||refills.nerve===false)) {
@@ -90,12 +81,12 @@ export function reconcileReminders(previous: Record<string,ReminderRecord>, sign
     // Don't announce five already-clear cooldowns when connecting.
     if((cooldown||signal.id==="travel")&&signal.ready&&!old) continue;
     if(relative&&old&&old.event===signal.event) {
-      const rearmed=old.delivered&& !signal.ready && signal.dueAt>now+120_000;
+      const rearmed=signal.id!=="jump"&&old.delivered&& !signal.ready && signal.dueAt>now+120_000;
       if(!rearmed&&old.delivered) { next[signal.id]={...signal,delivered:true}; continue; }
       if(!rearmed&&Math.abs(old.dueAt-signal.dueAt)<90_000) {
         next[signal.id]={...signal,dueAt:old.dueAt,snoozeUntil:old.snoozeUntil,delivered:old.delivered}; continue;
       }
-      if(!rearmed&&signal.ready&&old.snoozeUntil) {next[signal.id]={...signal,snoozeUntil:old.snoozeUntil};continue;}
+      if(!rearmed&&(signal.ready||signal.id==="jump")&&old.snoozeUntil) {next[signal.id]={...signal,snoozeUntil:old.snoozeUntil};continue;}
     }
     if(!relative&&old?.event===signal.event) { next[signal.id]={...signal,delivered:old.delivered,snoozeUntil:old.snoozeUntil}; continue; }
     // First observation of already owned stock is baseline, not a new milestone.

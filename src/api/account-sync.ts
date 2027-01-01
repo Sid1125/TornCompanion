@@ -2,7 +2,7 @@ import { buildItemMarketUrl, buildNextInventoryUrl, buildTornSelectionUrl, build
 import { hasInventoryRowsSchema, summarizeInventory } from "./inventory";
 import { summarizeMarketPrice } from "./market";
 import { summarizeItemCatalogue } from "./item-catalogue";
-import { VERIFIED_HAPPY_ITEMS } from "./happy-items";
+import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES, GUIDED_JUMP_QUOTE_NAMES } from "./happy-items";
 import { ApiFailure, RequestGovernor, type ReadResult } from "./request-governor";
 import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
 import { liquidationQuoteCandidates, stockPayoutQuoteCandidates } from "./portfolio-intelligence";
@@ -134,6 +134,19 @@ export class AccountSync {
     const [bars,cooldowns,travel,money]=await Promise.all(["bars","cooldowns","travel","money"].map(s=>this.user(s)));
     return { basic,bars,cooldowns,travel,money };
   }
+  /** Narrow, rate-governed reads for the off-page Happy Jump watcher. */
+  async jumpInputs():Promise<Sections>{
+    const out:Sections={};
+    const jobs=[...GUIDED_JUMP_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c,8)] as const),
+      ["itemCatalogue",()=>this.public("items",8)] as const,["job",()=>this.user("job",undefined,8)] as const,["companies",()=>this.public("companies",8)] as const];
+    for(const [k,read] of jobs)out[k]=await read();
+    const catalogue=summarizeItemCatalogue(body(out.itemCatalogue));
+    const owned=GUIDED_JUMP_CATEGORIES.flatMap(c=>summarizeInventory(body(out["inventory:"+c])));
+    const names=GUIDED_JUMP_QUOTE_NAMES;
+    const ids=[...new Set(names.flatMap(name=>{const id=catalogue.find(x=>x.name===name)?.id??owned.find(x=>x.name===name)?.id;return id?[id]:[];}))];
+    for(const id of ids)out["quote:"+id]=await this.quote(id,8);
+    return out;
+  }
   async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean}={}): Promise<Sections> {
     const out: Sections={};
     const pairs = [
@@ -175,9 +188,9 @@ export class AccountSync {
         await hydrate("inventory:"+category,"inventory:"+category.toLowerCase(),15*min);
       const catalog=summarizeItemCatalogue(body(observed.itemCatalogue));
       const owned=HAPPY_CATEGORIES.flatMap(c=>summarizeInventory(body(observed["inventory:"+c])));
-      const preferred=["Xanax","Ecstasy","Erotic DVD","Feathery Hotel Coupon","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Drug Pack"];
+      const preferred=["Xanax","Ecstasy","Erotic DVD","Feathery Hotel Coupon","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Drug Pack","Bag of Candy Kisses","Bag of Sherbet","Jawbreaker","Pixie Sticks"];
       const recognized=new Set(VERIFIED_HAPPY_ITEMS.map(x=>x.name.toLowerCase()));
-      const names=[...new Set([...preferred,...owned.filter(i=>recognized.has(i.name.toLowerCase())).map(i=>i.name)])].slice(0,12);
+      const names=[...new Set([...preferred,...owned.filter(i=>recognized.has(i.name.toLowerCase())).map(i=>i.name)])].slice(0,16);
       const rows=rec(body(observed.itemCatalogue))?.items;
       const destination=rec(rec(travel)?.travel)?.destination;
       if(Array.isArray(rows)){

@@ -37,3 +37,6 @@ const lookup = new Map(VERIFIED_HAPPY_ITEMS.map(item => [normalize(item.name), i
 export function findVerifiedHappyItem(name: string): VerifiedHappyItem | undefined {
   return lookup.get(normalize(name));
 }
+
+export const GUIDED_JUMP_CATEGORIES=["Candy","Booster","Drug"] as const;
+export const GUIDED_JUMP_QUOTE_NAMES=["Xanax","Ecstasy","Erotic DVD","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Bag of Candy Kisses","Bag of Sherbet","Jawbreaker","Pixie Sticks"] as const;

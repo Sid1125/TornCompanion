@@ -1,0 +1,50 @@
+import React from "react";
+import { formatDuration } from "../../api/dashboard";
+import type { JumpGuide, JumpPreferences } from "../../api/jump-guide";
+
+const money=(n:number)=>"$"+Math.round(n).toLocaleString();
+const when=(n:number)=>new Date(n).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"});
+export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,monitoring}:{guide:JumpGuide;prefs:JumpPreferences;now:number;compact?:boolean;open?:()=>void;change:(p:JumpPreferences)=>void;next:()=>void;monitoring:boolean}){
+ const forecast=guide.forecast;
+ const remaining=guide.resetAt===undefined?undefined:Math.max(0,Math.ceil((guide.resetAt-now)/1000));
+ const ready=guide.ready;
+ const nextLabel=guide.stage==="buy"?"Open item market":guide.stage==="train"?"Open gym":guide.stage==="stack"?"Open items · Xanax":guide.stage==="ecstasy"?"Open items · Ecstasy":guide.stage==="prepare"?"Open items":guide.stage==="complete"||guide.stage==="review"?"Open gym":undefined;
+ return <section className={"tc-jump-guide"+(ready?" tc-jump-guide-ready":"")+(guide.stage==="blocked"?" tc-jump-guide-blocked":"")} aria-label="Guided Happy Jump">
+   <div className="tc-jg-heading"><span className="tc-jg-kicker">HAPPY JUMP</span><span className="tc-jg-status">{ready?"Ready":guide.stage==="paused"?"Paused":guide.stage==="syncing"?"Checking":guide.stage==="blocked"?"On hold":"Guided"}</span></div>
+   <h3>{guide.title}</h3><p className="tc-jg-detail">{guide.detail}</p>
+   {guide.energy!==undefined&&guide.happy!==undefined&&<div className="tc-jg-metrics">
+     <div><small>Stacked energy</small><strong>{guide.energy.toLocaleString()} <small>/ {guide.energyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter"><i style={{width:Math.min(100,guide.energy/guide.energyTarget*100)+"%"}}/></div></div>
+     <div><small>Happiness</small><strong>{guide.happy.toLocaleString()} <small>/ {guide.happyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter tc-jg-happy"><i style={{width:Math.min(100,guide.happy/guide.happyTarget*100)+"%"}}/></div></div>
+   </div>}
+   {ready&&remaining!==undefined&&<div className="tc-jg-timer"><strong>{formatDuration(remaining)}</strong><span>until quarter-hour happy reset</span></div>}
+   {!ready&&forecast&&<div className="tc-jg-forecast"><small>Estimated viable jump start</small><strong>{when(Math.max(forecast.earliest,now))}{forecast.latest-forecast.earliest>=MINUTE?" – "+when(Math.max(forecast.latest,now)):""}</strong><small>Conditional on successful manual preparation and fresh checks.</small></div>}
+   <div className="tc-jg-buttons">
+      {guide.url&&nextLabel&&<a className="tc-jg-action" href={guide.url} target="_blank" rel="noreferrer">{nextLabel} ↗</a>}
+      {compact&&<button className="tc-secondary" onClick={open}>View guided jump →</button>}
+      {!compact&&(guide.stage==="complete"||guide.stage==="review")&&<button className="tc-secondary" onClick={next}>Start next cycle</button>}
+   </div>
+   {!compact&&<>
+     <div className="tc-jg-content">
+     {guide.steps.length>0&&<ol className="tc-jg-steps">{guide.steps.map((step,i)=><li className={step.done?"tc-jg-done":""} key={step.label}><span className="tc-jg-step-number">{step.done?"✓":i+1}</span><div><strong>{step.label}</strong><small>{step.detail}</small></div></li>)}</ol>}
+     {guide.supplies.length>0&&<div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Preparation supplies</strong><strong>{guide.cost===undefined?"Price unverified":guide.cost===0?"No purchase needed":money(guide.cost)+" est."}</strong></div>
+      {guide.supplies.map(s=><div className="tc-jg-supply" key={s.name}><div><strong>{s.name}</strong><small>{s.owned.toLocaleString()} observed · {s.needed} needed</small></div><span className={s.buy?"tc-jg-missing":"tc-jg-owned"}>{s.buy?("Buy "+s.buy+(s.price!==undefined?" · "+money(s.price*s.buy):" · quote pending")):"In stock"}</span></div>)}
+      {guide.inventoryAt!==undefined&&<small className="tc-muted">Inventory observed {new Date(guide.inventoryAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}; Torn may cache it for 15 minutes.</small>}
+      {guide.wallet!==undefined&&<small className="tc-muted">Observed wallet {money(guide.wallet)}</small>}
+     </div>}
+     </div>
+     {guide.warnings.map(w=><p key={w} className="tc-jg-warning">{w}</p>)}
+     <details className="tc-advanced tc-jg-prefs"><summary>Jump preferences & monitoring</summary>
+      <div className="tc-jg-preferences">
+       <label className="tc-step"><input type="checkbox" checked={prefs.enabled} onChange={e=>change({...prefs,enabled:e.target.checked})}/>Guide and jump alerts</label>
+       <label className="tc-label">Energy target<select className="tc-input" value={prefs.energyTarget} onChange={e=>change({...prefs,energyTarget:Number(e.target.value)})}>{[...new Set([250,500,750,1000,prefs.energyTarget])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} energy</option>)}</select></label>
+       <label className="tc-label">Happiness target<input className="tc-input" type="number" min="1000" max="99999" step="1000" key={prefs.target} defaultValue={prefs.target} onBlur={e=>change({...prefs,target:Math.max(1000,Math.min(99999,Number(e.target.value)||10000))})}/></label>
+       <label className="tc-step"><input type="checkbox" checked={prefs.ecstasy} onChange={e=>change({...prefs,ecstasy:e.target.checked})}/>Include Ecstasy when needed</label>
+       <label className="tc-label">Optional spending cap (0 = observed wallet)<input className="tc-input" type="number" min="0" key={prefs.cashLimit??0} defaultValue={prefs.cashLimit??0} onBlur={e=>change({...prefs,cashLimit:Math.max(0,Number(e.target.value)||0)||undefined})}/></label>
+       <p className="tc-muted">{monitoring?"Automatic jump checks and reminders enabled.":"Off-page jump monitoring unavailable or disabled in Settings."} The guide uses verified passive company bonuses and conservative booster limits; manual overrides remain in the advanced calculator.</p>
+      </div>
+     </details>
+     <small className="tc-muted">Read-only API guidance. You choose and perform all purchases, item use and training in Torn. No gameplay action is automated.</small>
+   </>}
+ </section>;
+}
+const MINUTE=60_000;

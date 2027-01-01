@@ -4,14 +4,15 @@ import { DEFAULT_SETTINGS, normalizeSettings, afterQuietHours, alertEnabled, typ
 import { deriveSignals, reconcileReminders, observedPlannerCategories, type ReminderRecord } from "../api/reminders";
 import { openDB } from "idb";
 import { captureHistory, historyList, historyPut, historyClear, type HistoryKind } from "../shared/history-store";
+import { deriveJumpGuide, observedJumpRun, withJumpRun, jumpPreferences, type JumpRun } from "../api/jump-guide";
 import { museumSets, fresh as freshObservation } from "../api/life-planner";
 
-const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget", SCHEDULE="tc:optional-schedule", HEALTH="tc:last-sync-health";
+const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget", SCHEDULE="tc:optional-schedule", HEALTH="tc:last-sync-health", JUMP_RUN="tc:jump-run", JUMP_WATCH="tc-jump-watch";
 const db=()=>openDB("tc-private-credential",1,{upgrade(d){d.createObjectStore("key");}});
 let settings:CompanionSettings=DEFAULT_SETTINGS;
 let governor:RequestGovernor|undefined, account:AccountSync|undefined, activeKey:string|undefined;
 let core:Sections={}, extras:Sections={};
-let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined;
+let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined, jumpPending:Promise<void>|undefined;
 let generation=0;
 let ownerId:number|undefined;
 const local=chrome.storage.local, session=chrome.storage.session;
@@ -27,14 +28,15 @@ async function cancelAlerts(all=false) {
   for(const id of Object.keys(await new Promise<object>(resolve=>chrome.notifications.getAll(resolve)))) if(id.startsWith("tc-")) await chrome.notifications.clear(id);
 }
 async function clearConnection(removeKey:boolean) {
-  generation++; ownerId=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;
+  generation++; ownerId=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
   if(removeKey) {
     await session.remove(KEY);
     const d=await db(); await d.delete("key",KEY); d.close();
   }
   const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX));
   if(keys.length) await session.remove(keys);
-  await session.remove([SCHEDULE,HEALTH]);
+  await session.remove([SCHEDULE,HEALTH,JUMP_RUN]);
+  await chrome.alarms.clear(JUMP_WATCH);
   const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));
   if(legacy.length) await local.remove(legacy);
   await cancelAlerts(true);
@@ -84,6 +86,13 @@ function syncReminders() {
   const epoch=generation;
   const task=reminderQueue.then(async()=>{
     if(epoch!==generation) return;
+    const pref=(await local.get("happyPreferences")).happyPreferences;
+    const rawGuide=deriveJumpGuide(core,extras,pref);
+    const previousRun=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
+    const run=observedJumpRun(previousRun,rawGuide,settings.activityLogs?extras:{},Date.now());
+    if(epoch!==generation)return;
+    if(run)await session.set({[JUMP_RUN]:run});else if(previousRun)await session.remove(JUMP_RUN);
+    const guided=withJumpRun(rawGuide,run);
     if(!settings.notifications) {await cancelAlerts(true);return;}
     const previous=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
     const observed=new Set<string>();
@@ -92,14 +101,22 @@ function syncReminders() {
     if(fresh(core.cooldowns)) ["drug","medical","booster"].forEach(x=>observed.add(x));
     if(fresh(core.money)) observed.add("bank");
     if(fresh(core.travel)) observed.add("travel");
-    if(fresh(core.bars)&&fresh(core.cooldowns)) observed.add("jump");
+    observed.add("jump");
     if(fresh(extras.stocks)&&fresh(extras.stockCatalogue)) observed.add("sym");
     if(fresh(extras.refills)) observed.add("daily");
     const dynamic=observedPlannerCategories(core,extras);
     for(const id of Object.keys(previous??{}))if(dynamic.has(id.split(":")[0])&&id.includes(":"))observed.add(id);
     if(freshObservation(extras.museumCatalogue,Date.now(),48*3600_000))for(const set of museumSets(extras))if(set.completeSets!==undefined)observed.add("museum:"+set.name);
-    const next=reconcileReminders(previous??{},deriveSignals(core,extras,settings,(await local.get("happyPreferences")).happyPreferences),observed,settings,Date.now());
-    if(epoch===generation) await schedule(next);
+    const next=reconcileReminders(previous??{},deriveSignals(core,extras,settings,pref,guided),observed,settings,Date.now());
+    // Preserve only already-delivered dedupe state across temporary data gaps.
+    // Pending readiness is cancelled immediately when no longer established.
+    if(!next.jump&&previous?.jump?.delivered&&settings.alerts.jump!==false&&jumpPreferences(pref).enabled&&!["complete","review","paused"].includes(guided.stage)){
+      next.jump={...previous.jump,label:"Happy Jump check pending",ready:false};
+    }
+    if(epoch===generation){
+      if(!next.jump?.ready||previous?.jump?.event!==next.jump.event)await chrome.notifications.clear("tc-auto:jump");
+      await schedule(next);
+    }
   });
   reminderQueue=task.catch(()=>undefined);return task;
 }
@@ -141,7 +158,7 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
-    extras=data;await session.set({[SCHEDULE]:a.scheduleState()});await saveHealth("extras",data,epoch);
+    extras={...extras,...data};await session.set({[SCHEDULE]:a.scheduleState()});await saveHealth("extras",data,epoch);
     const cache=await session.get(null), old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
     if(old.length)await session.remove(old);
     const id=await verifiedOwner(a);
@@ -151,15 +168,47 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
   })();
   extraPending=p;try{return await p;}finally{if(extraPending===p)extraPending=undefined;}
 }
+async function refreshJump(a:AccountSync) {
+  if(jumpPending)return jumpPending;
+  const epoch=generation;
+  const task=(async()=>{
+    await refreshCore(a);
+    if(epoch!==generation)return;
+    const data=await a.jumpInputs();
+    if(epoch!==generation)return;
+    if(Object.values(data).some(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1))){await clearConnection(true);return;}
+    extras={...extras,...data};
+    const run=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
+    if(run&&run.status!=="complete"&&settings.activityLogs){
+      const journal=await a.journal(0,8,()=>settings.activityLogs);
+      if(epoch!==generation)return;
+      if(settings.activityLogs)extras.activityToday=journal;
+    }
+    await syncReminders();
+  })();
+  jumpPending=task;try{await task;}finally{if(jumpPending===task)jumpPending=undefined;}
+}
+async function watchEnabled(){
+  return settings.autoSync&&settings.notifications&&settings.jumpMonitoring&&settings.alerts.jump!==false&&jumpPreferences((await local.get("happyPreferences")).happyPreferences).enabled&&!!await storedKey();
+}
 async function configureBackground() {
   if(settings.autoSync&&settings.backgroundSync&&await storedKey()) await chrome.alarms.create("tc-sync",{periodInMinutes:5,delayInMinutes:5});
   else await chrome.alarms.clear("tc-sync");
+  if(await watchEnabled()){
+    const exists=(await chrome.alarms.getAll()).some(a=>a.name===JUMP_WATCH);
+    if(!exists)await chrome.alarms.create(JUMP_WATCH,{periodInMinutes:5,delayInMinutes:1});
+  }else await chrome.alarms.clear(JUMP_WATCH);
 }
 chrome.runtime.onInstalled.addListener(()=>{void initialized.then(async()=>{await cancelAlerts();const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));if(legacy.length)await local.remove(legacy);await configureBackground();});});
 chrome.runtime.onStartup.addListener(()=>{void initialized.then(configureBackground);});
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.happyPreferences)void initialized.then(async()=>{await syncReminders();await configureBackground();}).catch(()=>undefined);});
 chrome.action.onClicked.addListener(()=>{void chrome.tabs.create({url:chrome.runtime.getURL("index.html")});});
 chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   await initialized;
+  if(alarm.name===JUMP_WATCH){
+    if(!await watchEnabled()){await chrome.alarms.clear(JUMP_WATCH);return;}
+    const a=await connection();if(a)await refreshJump(a);return;
+  }
   if(alarm.name==="tc-sync") {
     if(!settings.backgroundSync||!settings.autoSync)return;
     const a=await connection(); if(a){await refreshCore(a);await refreshExtras(a);} return;
@@ -170,17 +219,24 @@ chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   if(after>now){await chrome.alarms.create(alarm.name,{when:after});return;}
   const id=alarm.name.slice("tc-auto:".length);
   const records=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
-  const r=records?.[id];
+  let r=records?.[id];
   if(alarm.name.startsWith("tc-auto:")&&(!r||r.delivered||!alertEnabled(id,settings)||!await storedKey()))return;
-  if(r&&settings.backgroundSync&&settings.autoSync) {
+  if(id==="jump"&&r){
+    // No forecast, snooze, or old inventory can independently trigger Ready.
+    if(await watchEnabled()){const a=await connection();if(a)await refreshJump(a);}
+    else await syncReminders();
+    r=((await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined)?.jump;
+    if(!r||r.delivered||!r.ready||r.dueAt>Date.now()+30_000||(r.snoozeUntil??0)>Date.now())return;
+  }else if(r&&settings.backgroundSync&&settings.autoSync) {
     const a=await connection(); if(a) await refreshCore(a);
     const revised=((await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined)?.[id];
     if(!revised||revised.delivered||revised.dueAt>Date.now()+30_000) return;
   }
+  if(!settings.notifications||!alertEnabled(id,settings))return;
   const current=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
   if(r&&current?.[id]) {current[id].delivered=true;current[id].snoozeUntil=undefined;await session.set({[REMINDERS]:current});}
   chrome.notifications.create(alarm.name,{
-    type:"basic",iconUrl:chrome.runtime.getURL("icons/icon128.png"),title:"Torn Companion",
+    type:"basic",iconUrl:chrome.runtime.getURL("icons/icon128.png"),title:id==="jump"&&r?.label.startsWith("Happy Jump Ready")?"Happy Jump Ready":"Torn Companion",
     message:(r?.label??alarm.name.slice("tc-reminder:".length))+". Check in-game before acting.",
     buttons:[{title:"Open Torn"},{title:"Snooze 15 min"}]
   },()=>{void chrome.runtime.lastError;});
@@ -210,7 +266,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")});return {ok:true};}
     if(type==="COMPANION_GET_STATUS"){
       const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
-      return {ok:true,connected:!!await storedKey(),settings,reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
+      return {ok:true,connected:!!await storedKey(),settings,jumpRun:(await session.get(JUMP_RUN))[JUMP_RUN],reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
     }
     if(type==="COMPANION_HISTORY"){
       const a=await connection(), requestEpoch=generation;
@@ -233,6 +289,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         return {ok:true,data:{imported,skipped}};
       }
       return {ok:false,error:"Unsupported history operation."};
+    }
+    if(type==="COMPANION_JUMP_NEXT"){
+      if(!await storedKey())return {ok:false,error:"Connect your Torn account."};
+      await session.remove(JUMP_RUN);await syncReminders();return {ok:true};
     }
     if(type==="COMPANION_ALERT_ACTION"){
       const id=typeof message.id==="string"?message.id:"";

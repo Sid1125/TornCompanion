@@ -5,17 +5,18 @@ from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 DIST=ROOT/'dist'
 FIX=json.loads((ROOT/'fixtures/account.json').read_text())
-n=FIX['fixtureTimestamp']; now=int(time.time())
+n=FIX['fixtureTimestamp']; now=int(time.time())//900*900+60
 def retime(v):
     if isinstance(v,dict): return {k:retime(x) for k,x in v.items()}
     if isinstance(v,list): return [retime(x) for x in v]
     if isinstance(v,int) and not isinstance(v,bool) and abs(v-n)<7*86400: return v-n+now
     return v
 F=retime(FIX['responses'])
-SETTINGS={'autoSync':True,'notifications':True,'backgroundSync':False,'activityLogs':True,'progressSync':True,'budget':55,'quietStart':'23:00','quietEnd':'07:00','quietEnabled':False,'leadMinutes':5,'alerts':{k:True for k in ['energy','nerve','drug','booster','medical','bank','travel','sym','jump','daily','education','mission','organized','virus','stock','status','museum','calendar','refill']}}
+SETTINGS={'autoSync':True,'notifications':True,'backgroundSync':False,'jumpMonitoring':True,'activityLogs':True,'progressSync':True,'budget':55,'quietStart':'23:00','quietEnd':'07:00','quietEnabled':False,'leadMinutes':5,'alerts':{k:True for k in ['energy','nerve','drug','booster','medical','bank','travel','sym','jump','daily','education','mission','organized','virus','stock','status','museum','calendar','refill']}}
 js=r"""
 (() => {
  const fixtures = FIXTURES, defaults = SETTINGS;
+ const realNow=Date.now.bind(Date), started=realNow(); Date.now=()=>FIXTURE_NOW+(realNow()-started);
  const store = {}, listeners=[];
  let connected=true, settings=defaults, calls=[];
  const success=(data)=>({ok:true,data,updatedAt:Date.now(),stale:false});
@@ -54,10 +55,14 @@ js=r"""
    }
  }},storage:{local:storage,sync:storage,onChanged:{addListener:l=>listeners.push(l),removeListener:l=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1);}}}};
  globalThis.__fixtureCalls=calls;
+ globalThis.__jumpFixture=(energy,happy,drug)=>{
+   const bars=structuredClone(core.bars.data);bars.bars.energy.current=energy;bars.bars.happy.current=happy;
+   core.bars=success(bars);core.cooldowns=success({cooldowns:{drug,booster:0,medical:0}});
+ };
  const attach=Element.prototype.attachShadow;
  Element.prototype.attachShadow=function(options){return attach.call(this,this.id==='torn-companion-root'?{...options,mode:'open'}:options);};
 })();
-""".replace('FIXTURES',json.dumps(F)).replace('SETTINGS',json.dumps(SETTINGS))
+""".replace('FIXTURES',json.dumps(F)).replace('SETTINGS',json.dumps(SETTINGS)).replace('FIXTURE_NOW',str(now*1000))
 def route_handler(route):
     from urllib.parse import urlsplit
     u=urlsplit(route.request.url)
@@ -110,14 +115,37 @@ def main():
                 page.wait_for_timeout(250)
                 check_layout(page,mode+' home '+str(w));checks+=1
                 page.screenshot(path=str(out/f'{mode}-{w}-home.png'))
-                for tab,needle in [('Jump planner','Observed happiness'),('Merits','Seasoned Traveler'),('Money','Next SYM benefit block'),('Inventory','Read-only inventory'),('Training','Training dashboard'),('Finance','Financial dashboard'),('Progress','SYM benefit-block tracker'),('Daily','Daily Command Center'),('Planner','Account planner'),('Insights','Automatic activity journal')]:
+                for tab,needle in [('Happy Jump','Preparation supplies'),('Merits','Seasoned Traveler'),('Money','Next SYM benefit block'),('Inventory','Read-only inventory'),('Training','Training dashboard'),('Finance','Financial dashboard'),('Progress','SYM benefit-block tracker'),('Daily','Daily Command Center'),('Planner','Account planner'),('Insights','Automatic activity journal')]:
                     page.get_by_role('button',name=tab,exact=True).click()
-                    page.get_by_text(needle,exact=False).first.wait_for(timeout=10000)
+                    try: page.get_by_text(needle,exact=False).first.wait_for(timeout=10000)
+                    except Exception:
+                        print("TAB diagnostics",mode,w,tab,errors,page.locator(".tc-panel").inner_text()[:1000],flush=True);raise
                     page.wait_for_timeout(100)
+                    if tab=='Happy Jump':
+                        page.get_by_text('Buy missing jump supplies',exact=True).wait_for()
+                        page.get_by_text('Advanced calculator, presets & history',exact=True).click()
+                        page.get_by_text('Observed happiness',exact=False).first.wait_for()
+                        page.get_by_text('Advanced calculator, presets & history',exact=True).click()
                     check_layout(page,f'{mode} {tab} {w}');checks+=1
-                    if tab in ('Jump planner','Merits','Money','Planner','Insights'):page.screenshot(path=str(out/f'{mode}-{w}-{tab.split()[0].lower()}.png'))
+                    if tab in ('Happy Jump','Merits','Money','Planner','Insights'):page.screenshot(path=str(out/f'{mode}-{w}-{tab.split()[0].lower()}.png'))
+                # A newly observed stacked account appears ready without entering
+                # a form or invoking the manual Sync button; simulate tab return.
+                page.get_by_role('button',name='Happy Jump',exact=True).click()
+                page.evaluate("() => {__jumpFixture(1000,5025,0); document.dispatchEvent(new Event('visibilitychange'));}")
+                page.get_by_role('heading',name='Happy Jump Ready',exact=True).wait_for()
+                assert page.get_by_role('link',name='Open items · Ecstasy ↗').get_attribute('href')=='https://www.torn.com/item.php'
+                check_layout(page,f'{mode} ready {w}');checks+=1
+                page.locator('.tc-panel').evaluate('(el) => el.scrollTop=0')
+                page.evaluate('() => window.scrollTo(0,0)')
+                page.screenshot(path=str(out/f'{mode}-{w}-jump-ready.png'))
+                page.evaluate("() => {__jumpFixture(1000,10050,12600); document.dispatchEvent(new Event('visibilitychange'));}")
+                page.get_by_role('heading',name='Happy Jump Ready — train now',exact=True).wait_for()
+                assert page.get_by_role('link',name='Open gym ↗').get_attribute('href')=='https://www.torn.com/gym.php'
+                check_layout(page,f'{mode} train {w}');checks+=1
+                page.evaluate("() => {__jumpFixture(125,5025,1200); document.dispatchEvent(new Event('visibilitychange'));}")
+                page.get_by_role('heading',name='Buy missing jump supplies',exact=True).wait_for()
                 page.get_by_role('button',name='Insights',exact=True).click()
-                page.get_by_text('Gym energy observed',exact=True).wait_for()
+                page.get_by_text('Gym energy observed' ,exact=True).wait_for()
                 page.get_by_text('Your training baseline',exact=True).wait_for()
                 page.get_by_role('button',name='Yesterday',exact=True).click()
                 page.get_by_role('button',name='30 days',exact=True).click()

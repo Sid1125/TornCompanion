@@ -17,14 +17,20 @@ it("integrates worker messages, private key transport, deduped notifications and
  const onClicked=event<(id:string)=>void>();
  const onButtonClicked=event<(id:string,i:number)=>void>();
  const chromeMock={
-  storage:{local,session},
+  storage:{local,session,onChanged:event()},
   runtime:{id:"fixture-extension",getURL:(path:string)=>"chrome-extension://fixture-extension/"+path,onMessage,onInstalled:event(),onStartup:event()},
   action:{onClicked:event()},tabs:{create:vi.fn(async()=>{})},
   alarms:{onAlarm,getAll:async()=>[...alarms.values()],clear:async(name:string)=>alarms.delete(name),create:async(name:string,info:{when?:number;periodInMinutes?:number})=>{alarms.set(name,{name,scheduledTime:info.when??Date.now()+300000});}},
   notifications:{getAll:(cb:(obj:object)=>void)=>cb({}),clear:vi.fn(async()=>true),create:vi.fn((_id:string,_options:object,cb:()=>void)=>cb()),onClicked,onButtonClicked}
  };
  vi.stubGlobal("chrome",chromeMock);
- const all=fixture.responses as Record<string,unknown>;
+ let now=Date.UTC(2027,0,1,12,1);
+ const clock=vi.spyOn(Date,"now").mockImplementation(()=>now);
+ const all=structuredClone(fixture.responses) as Record<string,any>;
+ for(const [k,v] of Object.entries(all)){
+   if(k.startsWith("user/inventory")&&v.inventory)v.inventory.timestamp=now/1000;
+   if(k.startsWith("market/")&&v.itemmarket)v.itemmarket.cache_timestamp=now/1000;
+ }
  const fetcher=vi.fn(async function(this:unknown,url:string,init:RequestInit){
   expect(this).toBeUndefined();
   const u=new URL(url);
@@ -45,6 +51,7 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey},"https://www.torn.com/gym.php")).toMatchObject({ok:false});
   expect(fetcher).not.toHaveBeenCalled();
   expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
+  expect(alarms.has("tc-jump-watch")).toBe(true);
   const first=await send({type:"COMPANION_REFRESH"});
   expect(first).toMatchObject({ok:true,data:{bars:{ok:true}}});
   const count=fetcher.mock.calls.length;
@@ -56,12 +63,33 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(JSON.stringify(first)).not.toContain(fixtureKey);
   expect(JSON.stringify(local.all)).not.toContain(fixtureKey);
   expect(JSON.stringify(Object.fromEntries(Object.entries(session.all).filter(([k])=>k!=="tornApiKey")))).not.toContain(fixtureKey);
+  // Advance beyond the short core TTL. The watcher must discover readiness
+  // without a UI refresh even though ordinary background sync is disabled.
+  now+=60_000;
+  all["user/bars"].bars.energy.current=1000;
+  all["user/cooldowns"].cooldowns.drug=0;
+  onAlarm.listeners[0]({name:"tc-jump-watch"});
+  await vi.waitFor(async()=>expect((await send({type:"COMPANION_GET_STATUS"})).reminders.jump).toMatchObject({label:"Happy Jump Ready",ready:true}));
+  expect(alarms.has("tc-auto:jump")).toBe(true);
+  onAlarm.listeners[0]({name:"tc-auto:jump"});
+  await vi.waitFor(()=>expect(chromeMock.notifications.create).toHaveBeenCalledWith("tc-auto:jump",expect.objectContaining({title:"Happy Jump Ready"}),expect.any(Function)));
+  const delivered=chromeMock.notifications.create.mock.calls.length;
+  onAlarm.listeners[0]({name:"tc-auto:jump"});
+  await new Promise(r=>setTimeout(r,30));
+  expect(chromeMock.notifications.create.mock.calls.length).toBe(delivered);
+  // A later stale/blocked observation cancels the ready notification and
+  // may not re-announce an old ready event.
+  now+=60_000;all["user/cooldowns"].cooldowns.drug=400;
+  onAlarm.listeners[0]({name:"tc-jump-watch"});
+  await vi.waitFor(async()=>expect((await send({type:"COMPANION_GET_STATUS"})).reminders.jump.ready).toBe(false));
+  expect(chromeMock.notifications.clear).toHaveBeenCalledWith("tc-auto:jump");
   const status=await send({type:"COMPANION_GET_STATUS"});
   await send({type:"COMPANION_SETTINGS",settings:{...status.settings,notifications:false}});
   expect([...alarms.keys()].filter(a=>a.startsWith("tc-auto:"))).toEqual([]);
+  expect(alarms.has("tc-jump-watch")).toBe(false);
   expect(await send({type:"COMPANION_CLEAR_KEY"})).toMatchObject({ok:true});
   expect(session.all.tornApiKey).toBeUndefined();
   expect(Object.keys(session.all).filter(k=>k.startsWith("tc:cache:"))).toEqual([]);
   expect(await send({type:"COMPANION_GET_STATUS"})).toMatchObject({connected:false});
- }finally{vi.unstubAllGlobals();}
+ }finally{clock.mockRestore();vi.unstubAllGlobals();}
 });

@@ -1,3 +1,5 @@
+import { HappyJumpGuide } from "./HappyJumpGuide";
+import { deriveJumpGuide, jumpPreferences, withJumpRun, type JumpPreferences, type JumpRun } from "../../api/jump-guide";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type DashboardSnapshot } from "../../api/dashboard";
 import { calculateJumpPlan } from "../../api/jump-planner";
@@ -37,7 +39,7 @@ type ApiReply = {
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection } & Sections;
   settings?: CompanionSettings; stale?: boolean;
-  health?:Health;reminders?:Record<string,ReminderRecord>;
+  health?:Health;reminders?:Record<string,ReminderRecord>;jumpRun?:JumpRun;
   category?: string;
 };
 type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
@@ -89,6 +91,7 @@ function SectionError({ label, section }: { label: string; section?: ApiSection 
 
 export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [expanded, setExpanded] = useState(workspace);
+  const panelRef=useRef<HTMLElement>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [health,setHealth]=useState<Health>();
   const healthRef=useRef<Health|undefined>(undefined);
@@ -118,6 +121,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
   const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor" | "planner" | "insights">("home");
+  useEffect(()=>{panelRef.current?.scrollTo({top:0});},[tab]);
   const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
@@ -133,7 +137,9 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [bulkMarketLoading, setBulkMarketLoading] = useState(false);
   const [happyTarget, setHappyTarget] = useState(10000);
   const [happyMultiplier, setHappyMultiplier] = useState(1);
-  const [ecstasyEnabled, setEcstasyEnabled] = useState(false);
+  const [ecstasyEnabled, setEcstasyEnabled] = useState(true);
+  const [guidePrefs,setGuidePrefs]=useState<JumpPreferences>(()=>jumpPreferences(undefined));
+  const [jumpRun,setJumpRun]=useState<JumpRun>();
   const [groceryAbsorption, setGroceryAbsorption] = useState(false);
   const [adultNoveltiesTenStar, setAdultNoveltiesTenStar] = useState(false);
   const [boosterCooldownReduction, setBoosterCooldownReduction] = useState(0);
@@ -189,7 +195,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     send({ type: "COMPANION_GET_STATUS" }).then(r => {
       const ready = Boolean(r.connected);
       setConnected(ready); connectedRef.current=ready;
-      if (r.settings) setSettings(r.settings);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);
+      if (r.settings) setSettings(r.settings);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);
       if (!ready && workspace) setShowSettings(true);
     }).catch(() => setConnected(false));
     chrome.storage.local.get("jumpPresets").then(async result => {
@@ -216,8 +222,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     chrome.storage.local.get(["activeJump","meritCandidates","moneyOpportunities","happyPreferences"]).then(result => {
       if (Array.isArray(result.meritCandidates)) setMeritCandidates(result.meritCandidates);
       if (Array.isArray(result.moneyOpportunities)) setMoneyOpportunities(result.moneyOpportunities);
-      const pref=result.happyPreferences;
-      if(pref && typeof pref==="object"){if(Number.isFinite(pref.target))setHappyTarget(Math.max(0,Math.min(99999,pref.target)));if(Number.isFinite(pref.multiplier))setHappyMultiplier(pref.multiplier);if(typeof pref.ecstasy==="boolean")setEcstasyEnabled(pref.ecstasy);}
+      const pref=jumpPreferences(result.happyPreferences);
+      setGuidePrefs(pref);setHappyTarget(pref.target);setHappyMultiplier(pref.multiplier);setEcstasyEnabled(pref.ecstasy);
       setPrefsReady(true);
       if (result.activeJump) {
         setProgress(result.activeJump);
@@ -246,7 +252,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(a.status==="fulfilled")setActivityHistory(a.value);
   }
   async function refreshStatus(){
-    try{const r=await send({type:"COMPANION_GET_STATUS"});if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);}catch{/* next status tick */}
+    try{const r=await send({type:"COMPANION_GET_STATUS"});if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
   }
   async function alertAction(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number){
     const r=await send({type:"COMPANION_ALERT_ACTION",id,action,minutes});if(r.ok&&r.reminders)setReminders(r.reminders);else if(!r.ok)setError(r.error??"Could not update reminder.");
@@ -269,19 +275,23 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     }};
     const load=()=>{if(document.visibilityState==="visible")void syncAccount(true);};
     run();load();
-    const timer=window.setInterval(run,60_000);
+    const timer=window.setInterval(run,30_000);
     const slow=window.setInterval(load,5*60_000);
     document.addEventListener("visibilitychange",run);
     document.addEventListener("visibilitychange",load);
     return()=>{clearInterval(timer);clearInterval(slow);document.removeEventListener("visibilitychange",run);document.removeEventListener("visibilitychange",load);};
   },[connected,settings.autoSync]);
   useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);
+    if(area==="local"&&changes.happyPreferences){const p=jumpPreferences(changes.happyPreferences.newValue);setGuidePrefs(p);setHappyTarget(p.target);setHappyMultiplier(p.multiplier);setEcstasyEnabled(p.ecstasy);}
     if(area==="local"&&changes["tc:connection-state"]){const state=changes["tc:connection-state"].newValue;
       if(state?.connected===false)resetAccountView();
       else if(state?.connected===true){setConnected(true);connectedRef.current=true;}
     }};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
-  useEffect(()=>{if(prefsReady)void chrome.storage.local.set({happyPreferences:{target:happyTarget,multiplier:happyMultiplier,ecstasy:ecstasyEnabled}});},[prefsReady,happyTarget,happyMultiplier,ecstasyEnabled]);
+  function changeJumpPrefs(next:JumpPreferences){
+    const pref=jumpPreferences(next);setGuidePrefs(pref);setHappyTarget(pref.target);setHappyMultiplier(pref.multiplier);setEcstasyEnabled(pref.ecstasy);
+    void chrome.storage.local.set({happyPreferences:pref});
+  }
   useEffect(()=>{
     if(!connected||!settings.autoSync||tab!=="inventory")return;
     void loadInventory();
@@ -291,7 +301,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   }
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);
-    setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
+    setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
     setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
@@ -724,13 +734,16 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const todayJournal=settings.activityLogs&&rawJournal?.ok&&(rawJournal.data as ActivityDay)?.day===utcDay(clockNow)?rawJournal.data as ActivityDay:undefined;
   const typicalGym=useMemo(()=>personalGymBaseline(activityHistory,utcDay(clockNow)),[activityHistory,utcDay(clockNow)]);
   const knownGymEnergy=todayJournal&&(todayJournal.gymEnergy>0||todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0)?todayJournal.gymEnergy:undefined;
+  const jumpGuide=useMemo(()=>withJumpRun(deriveJumpGuide(sections??{},extraSections,guidePrefs,clockNow),jumpRun),[sections,extraSections,guidePrefs,jumpRun,Math.floor(clockNow/5000)]);
+  const monitoring=settings.autoSync&&settings.notifications&&settings.jumpMonitoring&&settings.alerts.jump!==false;
+  const guideProps={guide:jumpGuide,prefs:guidePrefs,now:clockNow,change:changeJumpPrefs,next:async()=>{const r=await send({type:"COMPANION_JUMP_NEXT"});if(r.ok)setJumpRun(undefined);},monitoring};
   const nextActions=[
     ...actions.filter(a=>a.id!=="energy"||!snapshot?.bars.energy||snapshot.bars.energy.current<=snapshot.bars.energy.maximum).map(a=>({...a,view:(a.id==="energy"?"training":a.id==="nerve"?"daily":"jump") as typeof tab})),
     ...plannerTasks.filter(t=>t.priority>=60).map(t=>({id:t.id,title:t.title,reason:t.detail,score:t.priority,view:"planner" as typeof tab})),
     ...advice.filter(a=>a.priority>=60).map(a=>({id:a.id,title:a.title,reason:a.detail,score:a.priority,view:"finance" as typeof tab})),
     ...(settings.activityLogs&&todayJournal&&rawJournal?.ok&&!rawJournal.stale&&typicalGym&&typicalGym.target>0&&knownGymEnergy!==undefined&&knownGymEnergy<typicalGym.target&&todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0&&snapshot?.bars.energy&&snapshot.bars.energy.current>=snapshot.bars.energy.maximum*.6&&snapshot.bars.energy.current<=snapshot.bars.energy.maximum?[{id:"training-reference",title:"Review today’s training",reason:knownGymEnergy.toLocaleString()+" E logged · "+typicalGym.target.toLocaleString()+" E personal reference",score:52,view:"insights" as typeof tab}]:[]),
     ...(meritRank[0]?[{id:"merit",title:meritRank[0].name,reason:meritRank[0].percent+"% complete · "+meritRank[0].remaining.toLocaleString()+" remaining",score:45+meritRank[0].percent/3,view:"merits" as typeof tab}]:[]),
-    ...(planReady&&snapshot?.bars.energy?.current!>=1000&&snapshot?.cooldowns.drug?.seconds===0?[{id:"jump-ready",title:"Review stacked-energy jump",reason:"Energy stacked, drug cooldown clear; check supplies.",score:90,view:"jump" as typeof tab}]:[])
+    ...(jumpGuide.ready||jumpGuide.stage==="stack"||jumpGuide.stage==="buy"?[{id:"jump-ready",title:jumpGuide.title,reason:jumpGuide.detail,score:jumpGuide.ready?110:75,view:"jump" as typeof tab}]:[])
   ].sort((a,b)=>b.score-a.score);
   const actionList=(limit:number)=><div className="tc-action-list">{nextActions.slice(0,limit).map(a=><button key={a.id} className="tc-action-row" onClick={()=>setTab(a.view)}><span><strong>{a.title}</strong><small>{a.reason}</small></span><span aria-hidden>›</span></button>)}</div>;
   const currentPath = (window.location.pathname + window.location.search).toLowerCase();
@@ -746,10 +759,10 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   return (
     <aside className={"tc-hud"+(workspace?" tc-workspace":"")} aria-label="Torn Companion">
       {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
-        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
+        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
       </button>}
       {expanded && (
-        <section className="tc-panel" style={{ pointerEvents: "auto" }}>
+        <section ref={panelRef} className="tc-panel" style={{ pointerEvents: "auto" }}>
           <header>
             <div><strong>Torn Companion</strong><div className="tc-muted">{connected?autoLoading?"Syncing account…":"Account intelligence":"Connect to get started"}</div></div>
             {!workspace&&<button className="tc-secondary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})} aria-label="Open full workspace">↗ Workspace</button>}
@@ -760,7 +773,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
             <button className={tab === "planner" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={()=>setTab("planner")}>Planner</button>
             <button className={tab === "insights" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={()=>setTab("insights")}>Insights</button>
-            <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
+            <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Happy Jump</button>
             <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
             <button className={tab === "training" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("training")}>Training</button>
             <button className={tab === "finance" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("finance")}>Finance</button>
@@ -780,6 +793,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.jumpMonitoring} disabled={!settings.autoSync||!settings.notifications} onChange={e=>void changeSettings({...settings,jumpMonitoring:e.target.checked})}/>Check Happy Jump even when Torn is closed</label>
               <label className="tc-step"><input type="checkbox" checked={settings.activityLogs} onChange={e=>void changeSettings({...settings,activityLogs:e.target.checked})}/>Selected activity journal (Full / Custom key)</label>
               <label className="tc-step"><input type="checkbox" checked={settings.progressSync} onChange={e=>void changeSettings({...settings,progressSync:e.target.checked})}/>Historical progress comparisons</label>
               <label className="tc-step"><input type="checkbox" checked={settings.notifications} onChange={e=>void changeSettings({...settings,notifications:e.target.checked})}/>Notifications enabled</label>
@@ -806,6 +820,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <span className={connected ? "tc-status tc-status-on" : "tc-status"}>{connected ? settings.autoSync?"Auto-sync on":"Auto-sync paused" : "Not connected"}</span>
                 <button className="tc-secondary" onClick={()=>{void refresh();void syncAccount();}} disabled={!connected || loading}>{loading ? "Syncing…" : "Sync now"}</button>
               </div>
+              {connected&&prefsReady&&<HappyJumpGuide {...guideProps} compact open={()=>setTab("jump")}/>}
               <details className="tc-context-links tc-advanced"><summary>Quick links · {pageContext}</summary>
                 <small>Current Torn page: <strong>{pageContext}</strong></small>
                 <button className="tc-secondary" onClick={() => setTab(pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory" : pageContext === "Bank" ? "finance" : pageContext === "Stocks" ? "progress" : ["Education","Missions","Faction","Crimes","Museum"].includes(pageContext)?"planner":"jump")}>
@@ -874,6 +889,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             <InsightsPanel extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
           ) : tab === "jump" ? (
             <div className="tc-jump">
+              <HappyJumpGuide {...guideProps}/>
+              <details className="tc-advanced tc-jg-legacy"><summary>Advanced calculator, presets & history</summary>
               <label className="tc-label">Saved jump preset</label>
               <select className="tc-input" value={selectedPreset} onChange={e => {
                 setSelectedPreset(e.target.value);
@@ -935,10 +952,10 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                     </button>
                     <div className="tc-plan-input-grid">
                       <label className="tc-label">Target happiness
-                        <input className="tc-input" type="number" min="0" max="99999" value={happyTarget} onChange={e => setHappyTarget(Math.min(99999, Math.max(0, Number(e.target.value) || 0)))} />
+                        <input className="tc-input" type="number" min="0" max="99999" value={happyTarget} onChange={e => setHappyTarget(Math.min(99999, Math.max(0, Number(e.target.value) || 0)))} onBlur={()=>changeJumpPrefs({...guidePrefs,target:happyTarget})} />
                       </label>
                       <label className="tc-label">Confirmed multiplier
-                        <select className="tc-input" value={happyMultiplier} onChange={e => setHappyMultiplier(Number(e.target.value))}>
+                        <select className="tc-input" value={happyMultiplier} onChange={e => changeJumpPrefs({...guidePrefs,multiplier:Number(e.target.value)})}>
                           <option value="1">Base effects (×1)</option>
                           <option value="1.5">Faction candy bonus (×1.5)</option>
                           <option value="2">Book bonus (×2)</option>
@@ -981,7 +998,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                         <input className="tc-input" type="number" min="0" max="100" value={companySpecialUses} onChange={e => setCompanySpecialUses(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} />
                       </label>
                     </div>
-                    <label className="tc-step"><input type="checkbox" checked={ecstasyEnabled} onChange={e => setEcstasyEnabled(e.target.checked)} /><span>Model optional Ecstasy doubling (manual action; check cooldown and overdose risk)</span></label>
+                    <label className="tc-step"><input type="checkbox" checked={ecstasyEnabled} onChange={e => changeJumpPrefs({...guidePrefs,ecstasy:e.target.checked})} /><span>Model optional Ecstasy doubling (manual action; check cooldown and overdose risk)</span></label>
                     <div className="tc-plan-summary">
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
                       <div><small>Projected final happy</small><strong>{happyPlan.projectedHappyAfterEcstasy.toLocaleString()}</strong></div>
@@ -1031,6 +1048,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <button className="tc-secondary" onClick={savePreset}>Save preset</button>
               </div>
               <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+              </details>
             </div>
           ) : tab === "inventory" ? (
             <div className="tc-inventory">
