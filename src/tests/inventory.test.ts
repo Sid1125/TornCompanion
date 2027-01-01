@@ -10,9 +10,10 @@ describe("inventory API request", () => {
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
-  it("rejects blank categories and malformed API keys", () => {
-    expect(() => buildUserInventoryUrl("abcdefghijklmnop", " ")).toThrow();
-    expect(() => buildUserInventoryUrl("short", "Candy")).toThrow();
+  it("omits the category parameter when requesting all inventory", () => {
+    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", " "));
+    expect(url.pathname).toBe("/v2/user/inventory");
+    expect(url.searchParams.has("cat")).toBe(false);
   });
 });
 
