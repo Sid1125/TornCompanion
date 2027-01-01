@@ -6,7 +6,7 @@ import { openDB } from "idb";
 import { captureHistory, historyList, historyPut, historyClear, type HistoryKind } from "../shared/history-store";
 import { museumSets, fresh as freshObservation } from "../api/life-planner";
 
-const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget";
+const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget", SCHEDULE="tc:optional-schedule", HEALTH="tc:last-sync-health";
 const db=()=>openDB("tc-private-credential",1,{upgrade(d){d.createObjectStore("key");}});
 let settings:CompanionSettings=DEFAULT_SETTINGS;
 let governor:RequestGovernor|undefined, account:AccountSync|undefined, activeKey:string|undefined;
@@ -34,6 +34,7 @@ async function clearConnection(removeKey:boolean) {
   }
   const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX));
   if(keys.length) await session.remove(keys);
+  await session.remove([SCHEDULE,HEALTH]);
   const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));
   if(legacy.length) await local.remove(legacy);
   await cancelAlerts(true);
@@ -47,7 +48,7 @@ async function connection():Promise<AccountSync|undefined> {
   const epoch=generation;
   governor=new RequestGovernor(key,{
     read:async id=>(await session.get(PREFIX+id))[PREFIX+id] as CacheEntry|undefined,
-    write:async(id,entry)=>{if(epoch===generation) await session.set({[PREFIX+id]:entry});},
+    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("activity:day:")||settings.activityLogs)) await session.set({[PREFIX+id]:entry});},
     readBudget:async()=>(await session.get(BUDGET))[BUDGET] as GovernorState|undefined,
     writeBudget:async state=>{await session.set({[BUDGET]:state});}
   },()=>settings.budget);
@@ -107,6 +108,14 @@ async function checkResult(r:ReadResult, epoch:number) {
   if(!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1)) { await clearConnection(true); return {...r,connected:false}; }
   return r;
 }
+const healthSummary=(s:Sections)=>Object.fromEntries(Object.entries(s).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}]));
+// Health metadata (no payload) survives routine MV3 worker suspension, so a
+// foreground tab can continue deferred extras instead of waiting five minutes.
+let healthQueue:Promise<unknown>=Promise.resolve();
+function saveHealth(part:"core"|"extras",data:Sections,epoch:number){
+ const task=healthQueue.then(async()=>{if(epoch!==generation)return;const old=(await session.get(HEALTH))[HEALTH]??{};if(epoch===generation)await session.set({[HEALTH]:{...old,[part]:healthSummary(data)}});});
+ healthQueue=task.catch(()=>undefined);return task;
+}
 async function refreshCore(a:AccountSync):Promise<Sections> {
   if(corePending) return corePending;
   const epoch=generation;
@@ -115,7 +124,7 @@ async function refreshCore(a:AccountSync):Promise<Sections> {
     if(epoch!==generation) return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid) {await clearConnection(true);return data;}
-    core=data;await syncReminders();return data;
+    core=data;await saveHealth("core",data,epoch);await syncReminders();return data;
   })();
   corePending=p;try{return await p;}finally{if(corePending===p)corePending=undefined;}
 }
@@ -125,11 +134,16 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
   const p=(async()=>{
     if(!core.basic)await refreshCore(a);
     if(epoch!==generation)return {};
-    const data=await a.extras(true,body(core.travel));
+    a.restoreSchedule((await session.get(SCHEDULE))[SCHEDULE]);
+    const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync});
+    if(!settings.activityLogs){delete data.activityToday;delete data.activityYesterday;}
+    if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;}
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
-    extras=data;
+    extras=data;await session.set({[SCHEDULE]:a.scheduleState()});await saveHealth("extras",data,epoch);
+    const cache=await session.get(null), old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
+    if(old.length)await session.remove(old);
     const id=await verifiedOwner(a);
     if(epoch!==generation)return {};
     if(id!==undefined)await captureHistory(id,core,extras).catch(()=>undefined);
@@ -195,14 +209,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     const type=message?.type;
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")});return {ok:true};}
     if(type==="COMPANION_GET_STATUS"){
-      const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now();
-      return {ok:true,connected:!!await storedKey(),settings,reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.fromEntries(Object.entries(core).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}])),extras:Object.fromEntries(Object.entries(extras).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}]))}};
+      const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
+      return {ok:true,connected:!!await storedKey(),settings,reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
     }
     if(type==="COMPANION_HISTORY"){
       const a=await connection(), requestEpoch=generation;
       const id=a?await verifiedOwner(a):undefined;
       if(id===undefined||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account to access its private history."};
-      const allowed=["jump","sym","training","finance","skill","quote"];
+      const allowed=["jump","sym","training","finance","skill","quote","activity"];
       const kind=message.kind as HistoryKind;
       if(message.action==="clear"){await historyClear(id);return {ok:true};}
       if(!allowed.includes(kind))return {ok:false,error:"Unknown history category."};
@@ -233,7 +247,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       await schedule(records);await chrome.notifications.clear("tc-auto:"+id);return {ok:true,reminders:records};
     }
     if(type==="COMPANION_SETTINGS") {
+      const prior=settings;
       settings=normalizeSettings(message.settings);await local.set({[SETTINGS]:settings});
+      if(prior.activityLogs&&!settings.activityLogs){
+        delete extras.activityToday;delete extras.activityYesterday;governor?.evict("activity:day:");
+        const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"activity:day:"));
+        if(keys.length)await session.remove(keys);
+      }
+      if(prior.progressSync&&!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;}
       if(!settings.notifications)await cancelAlerts(true);else await syncReminders();
       await configureBackground();return {ok:true,settings};
     }

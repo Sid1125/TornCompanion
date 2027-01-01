@@ -4,6 +4,8 @@ import { summarizeMarketPrice } from "./market";
 import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS } from "./happy-items";
 import { ApiFailure, RequestGovernor, type ReadResult } from "./request-governor";
+import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
+import { liquidationQuoteCandidates, stockPayoutQuoteCandidates } from "./portfolio-intelligence";
 export type Sections = Record<string, ReadResult>;
 export const HAPPY_CATEGORIES = ["Candy", "Booster", "Drug", "Special"] as const;
 export const rec = (v: unknown): Record<string, unknown> | undefined => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string,unknown> : undefined;
@@ -11,10 +13,64 @@ export const num = (v: unknown): number | undefined => typeof v === "number" && 
 const min = 60_000;
 const hours = 60*min;
 const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min,education:5*min,missions:5*min,organizedcrime:5*min,virus:5*min,skills:15*min,criminalrecord:15*min,property:30*min,workstats:30*min,medals:60*min };
-const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours };
+const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours,logtypes:24*hours };
 export function body(s: ReadResult | undefined): unknown { return s?.ok ? s.data : undefined; }
 export class AccountSync {
-  constructor(private governor: RequestGovernor, private key: string) {}
+  private groupStart=0;
+  private groupCursors=new Map<string,string>();
+  private previousExtras:Sections={};
+  constructor(private governor: RequestGovernor, private key: string, private now=Date.now) {}
+  restoreSchedule(raw:unknown){
+    const r=rec(raw),start=num(r?.groupStart);
+    if(start===undefined||!Number.isInteger(start)||start<0||start>3)return;
+    this.groupStart=start;
+    this.groupCursors=new Map(Object.entries(rec(r?.cursors)??{}).filter(([k,v])=>["base","quotes","insights","awards"].includes(k)&&typeof v==="string"&&v.length<=100) as Array<[string,string]>);
+  }
+  scheduleState(){return {groupStart:this.groupStart,cursors:Object.fromEntries(this.groupCursors)};}
+  async historicalProgress(days:0|7|30,reserve=5):Promise<ReadResult>{
+    const permission=await this.permissions();if(!permission.ok)return permission;
+    const user=rec(rec(rec(permission.data)?.info)?.selections)?.user;
+    if(Array.isArray(user)&&!user.includes("personalstats"))return {ok:false,error:"Personal statistics not included in this API key.",errorCode:16};
+    const date=utcStart(this.now())-days*86400_000;
+    const u=new URL("https://api.torn.com/v2/user/personalstats");u.searchParams.set("stat",PROGRESS_NAMES.join(","));
+    if(days)u.searchParams.set("timestamp",String(Math.floor(date/1000)));
+    return this.governor.read(days?"progress:historic:"+days+":"+utcDay(date):"progress:current",days?12*hours:30*min,async get=>{
+      const payload=await get(u.href);
+      if(!Array.isArray(rec(payload)?.personalstats))throw new ApiFailure("Historic statistics schema unavailable.");
+      return {personalstats:normalizeStats(payload,[...PROGRESS_NAMES])};
+    },reserve);
+  }
+  async journal(dayOffset:0|1,reserve=5,enabled=()=>true):Promise<ReadResult>{
+    if(!enabled())return {ok:false,error:"Activity journal is paused."};
+    const permission=await this.permissions();if(!permission.ok)return permission;
+    const info=rec(rec(permission.data)?.info);
+    const users=rec(info?.selections)?.user;
+    if(!Array.isArray(users)||!users.includes("log")||typeof rec(rec(info?.access)?.log)?.custom_permissions!=="boolean")
+      return {ok:false,error:"Selected activity logs require a compatible Full or Custom key.",errorCode:16};
+    if(!enabled())return {ok:false,error:"Activity journal is paused."};
+    const catalogue=await this.public("logtypes",reserve);if(!catalogue.ok)return catalogue;
+    if(catalogue.stale)return {ok:false,error:"Activity log catalogue is stale."};
+    const scope=selectLogTypes(catalogue.data,permission.data);
+    if(!scope.types.length)return {ok:false,error:scope.reason??"Activity log scope unavailable.",errorCode:16};
+    const now=this.now(),start=utcStart(now)-dayOffset*86400_000, end=Math.min(start+86400_000-1000,Math.floor(now/1000)*1000);
+    const ids=scope.types.map(t=>t.id).sort((a,b)=>a-b);
+    return this.governor.read("activity:day:"+utcDay(start)+":"+ids.join(","),dayOffset?60*min:5*min,async get=>{
+      const events:PrivateEvent[]=[];const seen=new Set<string>();let cursor:string|undefined,complete=false,pages=0,valid=true;
+      for(let i=0;i<3;i++){
+        if(!enabled())throw new ApiFailure("Activity journal is paused.");
+        const u=new URL("https://api.torn.com/v2/user/log");
+        u.searchParams.set("log",ids.join(","));u.searchParams.set("from",String(start/1000));u.searchParams.set("limit","100");
+        if(cursor)u.searchParams.set("nanostamp",cursor);else u.searchParams.set("to",String(end/1000));
+        const page=activityPage(await get(u.href),scope.types,start/1000,end/1000);
+        if(!enabled())throw new ApiFailure("Activity journal is paused.");
+        pages++;valid=valid&&page.valid;events.push(...page.events);
+        if(!page.more){complete=valid;break;}
+        if(!page.cursor||seen.has(page.cursor))break;
+        seen.add(page.cursor);cursor=page.cursor;
+      }
+      return summarizeActivity(events,scope.coverage,start,end,complete,pages);
+    },reserve);
+  }
   async permissions() { return this.governor.read("key:info", 30*min, get => get("https://api.torn.com/v2/key/info")); }
   async user(selection: string, category?: string, reserve=0): Promise<ReadResult> {
     const url = buildUserSelectionUrl(selection, this.key,category);
@@ -78,7 +134,7 @@ export class AccountSync {
     const [bars,cooldowns,travel,money]=await Promise.all(["bars","cooldowns","travel","money"].map(s=>this.user(s)));
     return { basic,bars,cooldowns,travel,money };
   }
-  async extras(includeHonors: boolean, travel?: unknown): Promise<Sections> {
+  async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean}={}): Promise<Sections> {
     const out: Sections={};
     const pairs = [
       ...["networth","stocks","job","jobpoints","perks","refills","battlestats","gym","travelinventory","merits"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
@@ -86,46 +142,77 @@ export class AccountSync {
       ...HAPPY_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const),
       ...["education","missions","organizedcrime","virus","skills","criminalrecord","property","workstats"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
       ...[["educationCatalogue","education"],["museumCatalogue","museum"],["gymCatalogue","gyms"],["calendarCatalogue","calendar"]].map(([k,s])=>[k,()=>this.public(s,5)] as const),
-      ...["Flower","Plushie","Artifact","Medical","Alcohol","Energy Drink","Supply Pack"].map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const)
+      ...["Flower","Plushie","Artifact","Medical","Alcohol","Energy Drink","Supply Pack","Collectible","Other"].map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const)
     ];
-    // Bounded, sequential logical reads (the governor serializes actual HTTP).
-    for(const [k,read] of pairs) out[k]=await read();
-    const catalog=summarizeItemCatalogue(body(out.itemCatalogue));
-    const owned=HAPPY_CATEGORIES.flatMap(c=>summarizeInventory(body(out["inventory:"+c])));
-    // Quote a compact useful shortlist plus stocked verified supplies. No speculative scanning.
-    const preferred=["Xanax","Ecstasy","Erotic DVD","Feathery Hotel Coupon","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Drug Pack"];
-    const recognized=new Set(VERIFIED_HAPPY_ITEMS.map(x=>x.name.toLowerCase()));
-    const names=[...new Set([...preferred,...owned.filter(i=>recognized.has(i.name.toLowerCase())).map(i=>i.name)])].slice(0,12);
-    // The official item catalogue provides shop prices, not live overseas stock.
-    // Select a few candidates using published market estimates, then fetch actual listing quotes.
-    const rows=rec(body(out.itemCatalogue))?.items;
-    const destination=rec(rec(travel)?.travel)?.destination;
-    if(Array.isArray(rows)){
-      const candidates=rows.map(rec).flatMap(item=>{
-        const value=rec(item?.value), price=num(value?.market_price);
-        if(typeof item?.name!=="string"||price===undefined||!Array.isArray(value?.shops)||!["Plushie","Flower","Candy","Other"].includes(String(item.type)))return [];
-        return value.shops.map(rec).flatMap(shop=>{
-          const buy=num(shop?.buy_price), country=shop?.country;
-          return buy!==undefined&&buy>0&&typeof country==="string"&&(destination==="Torn"||country===destination||country==="Torn")&&price*.95>buy?[{name:item.name as string,spread:price*.95-buy,country}]:[];
-        });
-      }).sort((a,b)=>b.spread-a.spread);
-      const local=candidates.filter(x=>x.country==="Torn").slice(0,2);
-      const abroad=candidates.filter(x=>x.country!=="Torn").slice(0,3);
-      names.push(...new Set([...local,...abroad].map(x=>x.name).filter(x=>!names.includes(x))));
-    }
-    for(const name of names) {
-      const id=catalog.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id??owned.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
-      if(id) out["quote:"+id]=await this.quote(id,5);
-    }
-    if(includeHonors) {
-      out.honors=await this.user("honors",undefined,5);
-      out.medals=await this.user("medals",undefined,5);
-      out.meritCatalogue=await this.public("merits",5);
+    // Fair rotation avoids permanently starving low-priority reads at small budgets.
+    // All sections are returned every pass; cache hits are free, and unfinished
+    // groups resume at the first deferred key. Core reads retain reserved slots.
+    let deferred=false;
+    const run=async(group:string,jobs:ReadonlyArray<readonly [string,()=>Promise<ReadResult>]>)=>{
+      if(!jobs.length)return;
+      const index=jobs.findIndex(([key])=>key===this.groupCursors.get(group)),start=Math.max(0,index);
+      let resume:string|undefined;
+      for(const [key,read] of [...jobs.slice(start),...jobs.slice(0,start)]){
+        const result=await read();out[key]=result;
+        if(!resume&&(!result.ok&&result.errorCode===5||result.ok&&result.stale&&/budget|deferred|cooling down/i.test(result.warning??""))){resume=key;deferred=true;}
+      }
+      if(resume)this.groupCursors.set(group,resume);else this.groupCursors.delete(group);
+    };
+    const quoteJobs=async()=>{
+      const observed={...this.previousExtras,...out};
+      // Worker can be recreated between foreground minute ticks. Rebuild
+      // candidate context from cache without spending the rotating request slots.
+      const hydrate=async(key:string,id:string,ttlMs:number)=>{
+        if(observed[key]?.ok)return;
+        const cached=await this.governor.peek(id,ttlMs);
+        if(cached)observed[key]=cached;
+      };
+      await hydrate("itemCatalogue","torn:items",publicTtl.items);
+      await hydrate("museumCatalogue","torn:museum",publicTtl.museum);
+      await hydrate("stockCatalogue","torn:stocks",publicTtl.stocks);
+      await hydrate("stocks","user:stocks",ttl.stocks);
+      for(const category of [...HAPPY_CATEGORIES,"Flower","Plushie","Artifact","Collectible","Other","Supply Pack"])
+        await hydrate("inventory:"+category,"inventory:"+category.toLowerCase(),15*min);
+      const catalog=summarizeItemCatalogue(body(observed.itemCatalogue));
+      const owned=HAPPY_CATEGORIES.flatMap(c=>summarizeInventory(body(observed["inventory:"+c])));
+      const preferred=["Xanax","Ecstasy","Erotic DVD","Feathery Hotel Coupon","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Drug Pack"];
+      const recognized=new Set(VERIFIED_HAPPY_ITEMS.map(x=>x.name.toLowerCase()));
+      const names=[...new Set([...preferred,...owned.filter(i=>recognized.has(i.name.toLowerCase())).map(i=>i.name)])].slice(0,12);
+      const rows=rec(body(observed.itemCatalogue))?.items;
+      const destination=rec(rec(travel)?.travel)?.destination;
+      if(Array.isArray(rows)){
+        const candidates=rows.map(rec).flatMap(item=>{
+          const value=rec(item?.value),price=num(value?.market_price);
+          if(typeof item?.name!=="string"||price===undefined||!Array.isArray(value?.shops)||!["Plushie","Flower","Candy","Other"].includes(String(item.type)))return [];
+          return value.shops.map(rec).flatMap(shop=>{
+            const buy=num(shop?.buy_price),country=shop?.country;
+            return buy!==undefined&&buy>0&&typeof country==="string"&&(destination==="Torn"||country===destination||country==="Torn")&&price*.95>buy?[{name:item.name as string,spread:price*.95-buy,country}]:[];
+          });
+        }).sort((a,b)=>b.spread-a.spread);
+        const local=candidates.filter(x=>x.country==="Torn").slice(0,2),abroad=candidates.filter(x=>x.country!=="Torn").slice(0,3);
+        names.push(...new Set([...local,...abroad].map(x=>x.name).filter(x=>!names.includes(x))));
+      }
+      const ids=[...new Set([...names.flatMap(name=>{
+        const id=catalog.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id??owned.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
+        return id?[id]:[];
+      }),...liquidationQuoteCandidates(observed,this.now()),...stockPayoutQuoteCandidates(observed,this.now())])];
+      await run("quotes",ids.map(id=>["quote:"+id,()=>this.quote(id,5)] as const));
+    };
+    const awards: Array<readonly [string,()=>Promise<ReadResult>]>=[];
+    if(includeHonors){
+      awards.push(["honors",()=>this.user("honors",undefined,5)],["medals",()=>this.user("medals",undefined,5)],["meritCatalogue",()=>this.public("merits",5)]);
       for(let i=0;i<Math.max(HONOR_CATEGORIES.length,MEDAL_CATEGORIES.length);i++){
-        if(i<MEDAL_CATEGORIES.length){const c=MEDAL_CATEGORIES[i];out["medal:"+c]=await this.user("medals",c,5);}
-        if(i<HONOR_CATEGORIES.length){const c=HONOR_CATEGORIES[i];out["honor:"+c]=await this.user("honors",c,5);}
+        if(i<MEDAL_CATEGORIES.length){const c=MEDAL_CATEGORIES[i];awards.push(["medal:"+c,()=>this.user("medals",c,5)]);}
+        if(i<HONOR_CATEGORIES.length){const c=HONOR_CATEGORIES[i];awards.push(["honor:"+c,()=>this.user("honors",c,5)]);}
       }
     }
+    const insights:Array<readonly [string,()=>Promise<ReadResult>]>=[];
+    if(options.progressSync!==false)for(const days of [0,7,30] as const)insights.push([days?"progress"+days:"progressCurrent",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Historical progress paused."}):this.historicalProgress(days)]);
+    if(options.activityLogs!==false)insights.push(["activityToday",()=>this.journal(0,5,options.activityEnabled)],["activityYesterday",()=>this.journal(1,5,options.activityEnabled)]);
+    const groups=[()=>run("base",pairs),quoteJobs,()=>run("insights",insights),()=>run("awards",awards)];
+    for(let i=0;i<groups.length;i++)await groups[(i+this.groupStart)%groups.length]();
+    if(deferred)this.groupStart=(this.groupStart+1)%groups.length;else this.groupStart=0;
+    this.previousExtras=out;
     return out;
   }
 }

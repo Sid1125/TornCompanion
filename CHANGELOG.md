@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.4 — Personal progress intelligence
+
+- Added automatic, narrowly scoped activity journal, daily gym energy and selected activity detection, bounded nanostamp pagination, private daily summaries and personal training baseline.
+- Added ten historical personal-stat comparisons, actual interval metadata and verified pace-based Merit Hunter sorting.
+- Added inventory sale review with museum/consumable protection, targeted quotes, vendor comparison and general stock benefit-block scenarios with known payout estimates.
+- Added optional controls for both activity and historical progress. Fair sync rotation and health persist through worker suspension so low-priority reads do not repeatedly starve.
+- Added Insights navigation, home and progress summaries, performance memoization, and expanded fixture, integration and responsive tests.
+
 ## 1.0.0-rc.3 — Proactive account intelligence
 
 - Added a prioritized Account Planner with education, missions, organized crime, virus, release, refills, stock benefits, museum, crime skills, gym comparisons and property/work stats.

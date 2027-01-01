@@ -6,8 +6,9 @@ import { summarizeTraining, trainingStatsRecord } from "../api/training";
 import { summarizeFinance } from "../api/finance";
 import { fresh, skillRows } from "../api/life-planner";
 import { redact } from "../api/request-governor";
+import { ACTIVITY_KINDS, utcDay, type ActivityDay } from "../api/activity";
 import type { JumpHistoryRecord, SymGoalRecord, TrainingSnapshot, FinanceSnapshot } from "./database";
-export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote";
+export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote"|"activity";
 export type HistoryRecord=JumpHistoryRecord|SymGoalRecord|TrainingSnapshot|FinanceSnapshot|{id:string;capturedAt:number;[key:string]:unknown};
 interface Entry {owner:number;kind:HistoryKind;id:string;at:number;record:HistoryRecord}
 interface HistoryDB extends DBSchema { records:{key:[number,HistoryKind,string];value:Entry;indexes:{ownerKind:[number,HistoryKind];owner:number}}}
@@ -45,13 +46,20 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
    if(!Object.keys(values).length)return;
    return {id:i,capturedAt:time,skills:values};
  }
+ if(kind==="activity"){
+   const dateStart=finite(r.dateStart),through=finite(r.observedThrough),energy=finite(r.gymEnergy),unknown=finite(r.unknownGymEnergy),sequences=finite(r.ecstasyGymSequences);
+   if(dateStart===undefined||!Number.isSafeInteger(dateStart)||dateStart%86400_000!==0||through!==dateStart+86400_000-1000||r.complete!==true||energy===undefined||unknown===undefined||sequences===undefined)return;
+   const coverage=(Array.isArray(r.coverage)?r.coverage:[]).flatMap(raw=>{const c=rec(raw);return c&&ACTIVITY_KINDS.includes(c.kind as never)&&typeof c.available==="boolean"?[{kind:c.kind,available:c.available}]:[];});
+   const counts=Object.fromEntries(ACTIVITY_KINDS.flatMap(k=>{const n=finite(rec(r.counts)?.[k]);return n!==undefined&&Number.isSafeInteger(n)?[[k,n]]:[];}));
+   return {id:"activity-"+utcDay(dateStart),capturedAt:time,dateStart,day:utcDay(dateStart),observedThrough:through,complete:true,coverage,counts,gymEnergy:energy,unknownGymEnergy:unknown,ecstasyGymSequences:sequences};
+ }
  if(kind==="quote"){
    const itemId=finite(r.itemId),price=finite(r.price),qty=finite(r.quantity);
    if(!itemId||!Number.isSafeInteger(itemId)||!price)return;
    return {id:i,capturedAt:time,itemId,price,quantity:qty};
  }
 }
-const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000};
+const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000,activity:90};
 function validOwner(owner:number){if(!Number.isSafeInteger(owner)||owner<=0)throw new Error("Verified account required.");}
 export async function historyList(owner:number,kind:HistoryKind):Promise<HistoryRecord[]> {
  validOwner(owner);const d=await db();
@@ -88,6 +96,12 @@ export async function captureHistory(owner:number,core:Sections,extra:Sections) 
    // Persist once per actual Torn server cache observation, not per local refresh.
    if(observed!==undefined&&observed*1000<=now&&now-observed*1000<=75*60_000&&price!==undefined)
      values.push(historyPut(owner,"quote",{id:itemId+":"+observed,capturedAt:observed*1000,itemId,price,quantity:num(quote?.lowestListingQuantity)}));
+ }
+ const journal=extra.activityYesterday;
+ if(fresh(journal,now,2*3600_000)){
+   const d=journal.data as ActivityDay;
+   if(d.complete&&d.observedThrough===d.dateStart+86400_000-1000&&d.dateStart<now-3600_000)
+     values.push(historyPut(owner,"activity",{...d,id:"activity-"+d.day,capturedAt:journal.updatedAt}));
  }
  await Promise.all(values);
 }

@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.3
+# Live-account acceptance gate — 1.0.0-rc.4
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -14,6 +14,10 @@ Local fixtures are synthetic and do not establish that all permissions/response 
 - [ ] Planner: compare education prerequisites and active timing, accepted missions and deadlines, your own organized crime slot, virus completion, stock benefits, gym availability, skill and property values, and museum collection counts. Check unknown scope and incomplete coverage.
 - [ ] Verify new notification inbox dismiss/resume/snooze and defaults. Confirm stale conditions do not trigger alerts.
 - [ ] Verify shared history across HUD and workspace; if applicable, explicitly migrate earlier history from each original surface while connected to the right account. Confirm account-specific separation if switching keys.
+- [ ] Insights: test Full/Custom log permission and opt-out; compare selected gym, drug and refill records/energy with Torn logs, including missing fields, partial page scan and day rollover at TCT midnight. No raw log text or unrelated IDs should appear. A three-day complete observation baseline is required; sparse days stay missing.
+- [ ] Historical statistics: compare returned timestamps and counters with Torn 7/30-day views; test absent or reset counters. Merit pace requires exact reconciliation.
+- [ ] Money: compare protected inventory flags, personal quantities, disclosed shop/listing assumptions, cash payout descriptions and block requirements. Test partial stock holdings and unpriced payouts; no purchases/sales executed.
+- [ ] With a low API budget and an idle-suspended worker, check that optional groups continue advancing across multiple windows without displacing core observations.
 - [ ] Review errors without secret data. Share only selection, status code, redacted shape, symptom and expected behavior. No full private API response required.
 
 Release only after installed browser and live account checks, fixing any blocking misinterpretation, unsafe suggestion, key leak or unwanted request/notification behavior.

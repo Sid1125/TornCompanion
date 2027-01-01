@@ -37,6 +37,7 @@ export class RequestGovernor {
   private state?: GovernorState;
   constructor(private secret: string, private storage: GovernorStorage, private budget: () => number,
               private fetcher: typeof fetch = fetch, private now = Date.now) {}
+  evict(prefix:string) { for(const id of this.cache.keys())if(id.startsWith(prefix))this.cache.delete(id); }
   stop() { this.invalid = true; this.controller.abort(); this.cache.clear(); }
   private check() { if (this.invalid) throw new ApiFailure("Connection changed or key disabled.", 2); }
   private async network(url: string, reserve=0): Promise<unknown> {
@@ -93,6 +94,16 @@ export class RequestGovernor {
     });
     this.queue = run.catch(() => undefined);
     return run;
+  }
+  /** Cache-only observation for rebuilding optional candidate lists after MV3
+   * worker suspension. Does not consume a request or advance the observation. */
+  async peek(id:string,ttl:number):Promise<ReadResult|undefined>{
+    if(this.invalid)return undefined;
+    try{
+      const entry=this.cache.get(id)??await this.storage.read(id),now=this.now();
+      if(!entry||this.invalid)return undefined;
+      return {ok:true,data:entry.data,updatedAt:entry.updatedAt,stale:now<entry.updatedAt||now-entry.updatedAt>=ttl};
+    }catch{return undefined;}
   }
   read<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>, reserve=0): Promise<ReadResult<T>> {
     const existing = this.inFlight.get(id);

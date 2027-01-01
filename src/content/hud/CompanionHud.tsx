@@ -17,12 +17,14 @@ import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
 import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
-import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, migrateLegacyHistory, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
 import { body, HAPPY_CATEGORIES, rec, num, type Sections } from "../../api/account-sync";
 import { DEFAULT_SETTINGS, type CompanionSettings } from "../../api/account-settings";
 import { companyModifiers, detailedHonors, detailedMedals, rankTrackedHonors, moneyAdvice } from "../../api/recommendations";
 import { PlannerPanel, HealthPanel, type Health } from "./PlannerPanel";
+import { InsightsPanel, PortfolioIntelligencePanel, personalGymBaseline } from "./InsightsPanel";
+import { utcDay, type ActivityDay } from "../../api/activity";
 import { derivePlannerTasks, fresh } from "../../api/life-planner";
 import type { ReminderRecord } from "../../api/reminders";
 import { secondsUntilBarFull } from "../../api/intelligence";
@@ -94,6 +96,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [reminders,setReminders]=useState<Record<string,ReminderRecord>>({});
   const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
   const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
+  const [activityHistory,setActivityHistory]=useState<ActivityObservation[]>([]);
   const [migrationMessage,setMigrationMessage]=useState("");
   const [settings,setSettings]=useState<CompanionSettings>(DEFAULT_SETTINGS);
   const [rememberKey,setRememberKey]=useState(false);
@@ -114,7 +117,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
-  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor" | "planner">("home");
+  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor" | "planner" | "insights">("home");
   const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
@@ -160,6 +163,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [honorRows,setHonorRows]=useState<HonorEntry[]>([]);
   const [honorLoading,setHonorLoading]=useState(false);
   const [honorCategory,setHonorCategory]=useState("");
+  const [meritSort,setMeritSort]=useState<"completion"|"pace">("pace");
   const [honorUpdatedAt,setHonorUpdatedAt]=useState<number>();
   const [meritAccountData,setMeritAccountData]=useState<unknown>();
   const [meritCatalogueData,setMeritCatalogueData]=useState<unknown>();
@@ -224,7 +228,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function refreshHistory(){
     const current=epoch.current;
-    const [j,g,t,f,q,k]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory()]);
+    const [j,g,t,f,q,k,a]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory()]);
     if(current!==epoch.current)return;
     if(j.status==="fulfilled")setJumpHistory(j.value);
     if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
@@ -239,6 +243,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     }
     if(q.status==="fulfilled")setQuoteHistory(q.value);
     if(k.status==="fulfilled")setSkillHistory(k.value);
+    if(a.status==="fulfilled")setActivityHistory(a.value);
   }
   async function refreshStatus(){
     try{const r=await send({type:"COMPANION_GET_STATUS"});if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);}catch{/* next status tick */}
@@ -258,7 +263,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     const run=()=>{if(document.visibilityState==="visible"){
       void refresh(true);
       const h=healthRef.current, now=Date.now();
-      if(h&&h.blockedUntil<=now&&Object.values(h.extras).some(s=>!s.ok&&s.errorCode===5)&&now-continuationAt.current>=60_000){
+      if(h&&h.blockedUntil<=now&&Object.values(h.extras).some(s=>!s.ok&&s.errorCode===5||s.ok&&s.stale)&&now-continuationAt.current>=60_000){
         continuationAt.current=now;void syncAccount(true);
       }
     }};
@@ -287,7 +292,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);
     setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
@@ -587,7 +592,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function clearLocalProgress() {
     if (!window.confirm("Delete private history for your currently connected Torn account (including snapshots, skills and quotes)? This cannot be undone.")) return;
-    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);
+    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);
     await chrome.storage.local.remove("activeJump");
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
@@ -705,19 +710,25 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const barAt=sections?.bars?.ok?sections.bars.updatedAt:updatedAt??clockNow;
   const finance=summarizeFinance(selectionData.money,selectionData.networth,clockNow);
   const travel=rec(rec(selectionData.travel)?.travel);
-  const meritRank=rankTrackedHonors(honorRows);
-  const advice=moneyAdvice(sections??{},extraSections,clockNow);
-  const plannerTasks=derivePlannerTasks(sections??{},extraSections,clockNow);
+  const intelligenceMinute=Math.floor(clockNow/60_000);
+  const meritRank=useMemo(()=>rankTrackedHonors(honorRows,settings.progressSync?extraSections:{},clockNow,meritSort),[honorRows,extraSections,settings.progressSync,intelligenceMinute,meritSort]);
+  const advice=useMemo(()=>moneyAdvice(sections??{},extraSections,clockNow),[sections,extraSections,intelligenceMinute]);
+  const plannerTasks=useMemo(()=>derivePlannerTasks(sections??{},extraSections,clockNow),[sections,extraSections,intelligenceMinute]);
   const actions=sections?.bars?.ok&&!sections.bars.stale?prioritiseDailyActions({
     energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,
     nerve:snapshot?.bars.nerve?.current,nerveMax:snapshot?.bars.nerve?.maximum,
     cooldowns:(["drug","booster","medical"] as const).flatMap(name=>snapshot?.cooldowns[name]?[{name:name[0].toUpperCase()+name.slice(1),remainingSeconds:remainingCooldownSeconds(snapshot.cooldowns[name]!.seconds,cooldownAt,clockNow)}]:[]),
     now:clockNow
   }).filter(a=>a.category!=="cooldown"||a.dueAt!==clockNow):[];
+  const rawJournal=extraSections.activityToday;
+  const todayJournal=settings.activityLogs&&rawJournal?.ok&&(rawJournal.data as ActivityDay)?.day===utcDay(clockNow)?rawJournal.data as ActivityDay:undefined;
+  const typicalGym=useMemo(()=>personalGymBaseline(activityHistory,utcDay(clockNow)),[activityHistory,utcDay(clockNow)]);
+  const knownGymEnergy=todayJournal&&(todayJournal.gymEnergy>0||todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0)?todayJournal.gymEnergy:undefined;
   const nextActions=[
     ...actions.filter(a=>a.id!=="energy"||!snapshot?.bars.energy||snapshot.bars.energy.current<=snapshot.bars.energy.maximum).map(a=>({...a,view:(a.id==="energy"?"training":a.id==="nerve"?"daily":"jump") as typeof tab})),
     ...plannerTasks.filter(t=>t.priority>=60).map(t=>({id:t.id,title:t.title,reason:t.detail,score:t.priority,view:"planner" as typeof tab})),
     ...advice.filter(a=>a.priority>=60).map(a=>({id:a.id,title:a.title,reason:a.detail,score:a.priority,view:"finance" as typeof tab})),
+    ...(settings.activityLogs&&todayJournal&&rawJournal?.ok&&!rawJournal.stale&&typicalGym&&typicalGym.target>0&&knownGymEnergy!==undefined&&knownGymEnergy<typicalGym.target&&todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0&&snapshot?.bars.energy&&snapshot.bars.energy.current>=snapshot.bars.energy.maximum*.6&&snapshot.bars.energy.current<=snapshot.bars.energy.maximum?[{id:"training-reference",title:"Review today’s training",reason:knownGymEnergy.toLocaleString()+" E logged · "+typicalGym.target.toLocaleString()+" E personal reference",score:52,view:"insights" as typeof tab}]:[]),
     ...(meritRank[0]?[{id:"merit",title:meritRank[0].name,reason:meritRank[0].percent+"% complete · "+meritRank[0].remaining.toLocaleString()+" remaining",score:45+meritRank[0].percent/3,view:"merits" as typeof tab}]:[]),
     ...(planReady&&snapshot?.bars.energy?.current!>=1000&&snapshot?.cooldowns.drug?.seconds===0?[{id:"jump-ready",title:"Review stacked-energy jump",reason:"Energy stacked, drug cooldown clear; check supplies.",score:90,view:"jump" as typeof tab}]:[])
   ].sort((a,b)=>b.score-a.score);
@@ -748,6 +759,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           <nav className="tc-tabs" aria-label="Companion sections">
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
             <button className={tab === "planner" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={()=>setTab("planner")}>Planner</button>
+            <button className={tab === "insights" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={()=>setTab("insights")}>Insights</button>
             <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
             <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
             <button className={tab === "training" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("training")}>Training</button>
@@ -768,6 +780,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.activityLogs} onChange={e=>void changeSettings({...settings,activityLogs:e.target.checked})}/>Selected activity journal (Full / Custom key)</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.progressSync} onChange={e=>void changeSettings({...settings,progressSync:e.target.checked})}/>Historical progress comparisons</label>
               <label className="tc-step"><input type="checkbox" checked={settings.notifications} onChange={e=>void changeSettings({...settings,notifications:e.target.checked})}/>Notifications enabled</label>
               <label className="tc-step"><input type="checkbox" checked={settings.quietEnabled} onChange={e=>void changeSettings({...settings,quietEnabled:e.target.checked})}/>Quiet hours (device time)</label>
               {settings.quietEnabled&&<div className="tc-plan-input-grid"><label className="tc-label">From<input className="tc-input" type="time" value={settings.quietStart} onChange={e=>void changeSettings({...settings,quietStart:e.target.value})}/></label><label className="tc-label">Until<input className="tc-input" type="time" value={settings.quietEnd} onChange={e=>void changeSettings({...settings,quietEnd:e.target.value})}/></label></div>}
@@ -812,6 +826,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                     {snapshot.player.status && <span>{snapshot.player.status}</span>}
                   </div>
                   <div className="tc-section-title">Next up <small>Based on account data</small></div>{actionList(4)}<button className="tc-secondary" onClick={()=>setTab("planner")}>Open account planner · {plannerTasks.length} tasks</button>
+                  {todayJournal&&<button className="tc-insights-shortcut" onClick={()=>setTab("insights")}><span><strong>Today’s activity</strong><small>{rawJournal?.ok&&rawJournal.stale?"Cached journal":todayJournal.complete?"Observed game day":"Partial journal"}</small></span><span>{knownGymEnergy===undefined?"Gym energy unknown":(todayJournal.unknownGymEnergy||!todayJournal.complete?"≥ ":"")+knownGymEnergy.toLocaleString()+" E logged"} <b>↗</b></span></button>}
                   <div className="tc-section-title">Resources</div>
                   <div className="tc-bars-grid">
                     <BarCard label="Energy" metric={snapshot.bars.energy} observedAt={barAt} now={clockNow} />
@@ -855,6 +870,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             </>
           ) : tab === "planner" ? (
             <PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/>
+          ) : tab === "insights" ? (
+            <InsightsPanel extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
           ) : tab === "jump" ? (
             <div className="tc-jump">
               <label className="tc-label">Saved jump preset</label>
@@ -1140,6 +1157,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
                 <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button></details>
               </div>
+              {todayJournal&&<div className="tc-intel-card"><div className="tc-intel-heading"><strong>Automatic training journal</strong><span>Today · TCT</span></div><div className="tc-mini-grid"><div><small>Gym energy logged</small><strong>{knownGymEnergy===undefined?"—":knownGymEnergy.toLocaleString()}</strong></div><div><small>Observed Ecstasy → gym</small><strong>{todayJournal.ecstasyGymSequences}</strong></div></div><p className="tc-muted">Observed sequences are not a confirmed Happy Jump or measured gain. Your log journal is updated automatically; manual result notes remain optional.</p><button className="tc-secondary" onClick={()=>setTab("insights")}>Review activity history</button></div>}
               <div className="tc-items-heading"><strong>Jump history</strong><span>{jumpHistory.length} records</span></div>
               {jumpHistory.length === 0 ? <p className="tc-muted">No jump results recorded yet. Use “Record jump result” in the planner after a session.</p> : jumpHistory.slice(0, 20).map(row => (
                 <div className="tc-history-row" key={row.id}>
@@ -1159,9 +1177,10 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "merits" ? (
             <div className="tc-module"><div className="tc-items-heading"><strong>Merit Hunter</strong><button className="tc-secondary" disabled={autoLoading||!connected} onClick={()=>void syncAccount()}>{autoLoading?"Syncing…":"Sync"}</button></div>
               <div className="tc-plan-summary"><div><small>Available merits</small><strong>{String(rec(rec(meritAccountData)?.merits)?.available??"Unavailable")}</strong></div><div><small>Tracked remaining</small><strong>{meritRank.length}</strong></div></div>
-              <p className="tc-muted">Sorted by verified completion and remaining count. Verified minimum effort appears where the requirement supports it; time estimates are not guessed across different activities. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("medal:")&&v.ok).length}/7 medal categories synced.</p>
+              <p className="tc-muted">Ranks verified progress. Pace estimates appear only when the award’s exact requirement and current progress match a historical account counter; the rest use completion order. Past pace is not a prediction. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("medal:")&&v.ok).length}/7 medal categories synced.</p>
+              <label className="tc-label">Sort by<select className="tc-input" value={meritSort} onChange={e=>setMeritSort(e.target.value as "pace"|"completion")}><option value="pace">Observed pace, then completion</option><option value="completion">Completion</option></select></label>
               <label className="tc-label">Filter category<select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories</option>{[...new Set(honorRows.map(h=>h.category).filter((x):x is string=>!!x))].map(c=><option key={c}>{c}</option>)}</select></label>
-              {meritRank.filter(h=>!honorCategory||h.category===honorCategory).slice(0,60).map(h=><div className="tc-history-row" key={(h.kind??"honor")+":"+h.id}><strong>{h.name} <span className="tc-percent">{h.percent}%</span></strong><div className="tc-progress-track"><div style={{width:h.percent+"%"}}/></div><small>{h.progressLabel} · {h.remaining.toLocaleString()} left · {h.category}</small><small>{h.effort}</small></div>)}
+              {meritRank.filter(h=>!honorCategory||h.category===honorCategory).slice(0,60).map(h=><div className="tc-history-row" key={(h.kind??"honor")+":"+h.id}><strong>{h.name} <span className="tc-percent">{h.percent}%</span></strong><div className="tc-progress-track"><div style={{width:h.percent+"%"}}/></div><small>{h.progressLabel} · {h.remaining.toLocaleString()} left · {h.category}</small><small>{h.effort}</small>{h.estimatedDays!==undefined&&<small className="tc-positive">At observed pace: ~{h.estimatedDays<1?"<1":h.estimatedDays.toFixed(1)}d ({h.paceInterval?.toFixed(0)}d sample)</small>}</div>)}
               {!meritRank.length&&<p className="tc-muted">{autoLoading?"Syncing honor and medal progress…":"No verified progress yet. Untracked honors and medals are not ranked."}</p>}
               <details className="tc-advanced"><summary>Honors without API progress</summary>{honorRows.filter(h=>!h.unlocked&&h.remaining===undefined&&(!honorCategory||h.category===honorCategory)).slice(0,100).map(h=><div key={(h.kind??"honor")+":"+h.id} className="tc-history-row"><strong>{h.name}</strong><small>{h.description??"Progress not supplied"}</small></div>)}</details>
               <details className="tc-advanced"><summary>Optional manual honor notes</summary>
@@ -1170,7 +1189,9 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "advisor" ? (
             <div className="tc-module"><div className="tc-items-heading"><strong>Money Advisor</strong><button className="tc-secondary" disabled={!connected||autoLoading} onClick={()=>{void refresh();void syncAccount();}}>{autoLoading?"Syncing…":"Sync"}</button></div>
               <p className="tc-muted">Account-backed opportunities. Gross values are not guaranteed sale proceeds or net profit.</p>
-              {advice.map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}
+              {advice.slice(0,2).map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}
+              <PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow}/>
+              {advice.length>2&&<details className="tc-advanced"><summary>More bank, stock, travel &amp; shop scenarios · {advice.length-2}</summary>{advice.slice(2).map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}</details>}
               {!advice.length&&<p className="tc-muted">{autoLoading?"Loading financial data…":"No verified opportunities available with current data."}</p>}
               <details className="tc-advanced"><summary>Optional scenario calculator</summary>
               <div className="tc-plan-editor"><b>Live item-market spread</b><input className="tc-input" type="number" min="1" value={advisorItemId} onChange={e=>setAdvisorItemId(e.target.value)} placeholder="Torn item ID"/><input className="tc-input" type="number" min="0" value={advisorBuyCost} onChange={e=>setAdvisorBuyCost(e.target.value)} placeholder="Your buy cost per item"/><input className="tc-input" type="number" min="1" value={advisorQuantity} onChange={e=>setAdvisorQuantity(e.target.value)} placeholder="Quantity"/><input className="tc-input" type="number" min="0" value={advisorFees} onChange={e=>setAdvisorFees(e.target.value)} placeholder="Total fees"/><input className="tc-input" type="number" min="0" value={advisorHours} onChange={e=>setAdvisorHours(e.target.value)} placeholder="Hours committed"/><button className="tc-primary" onClick={()=>void quoteAndAddTradingOpportunity()} disabled={!connected||marketLoadingId!==undefined}>{marketLoadingId!==undefined?"Quoting…":"Fetch market quote & compare"}</button></div>

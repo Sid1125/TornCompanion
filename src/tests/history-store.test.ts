@@ -28,3 +28,15 @@ describe("private account scoped history",()=>{
   expect((await historyList(993,"quote"))[0]).toMatchObject({price:800000,itemId:206});
  });
 });
+
+it("archives only a complete previous day, strips raw events and keeps history account-scoped",async()=>{
+  const dateStart=Math.floor(now/86400_000)*86400_000-86400_000;
+  const journal={id:"previous",capturedAt:now,dateStart,observedThrough:dateStart+86400_000-1000,complete:true,
+    coverage:[{kind:"gym",available:true}],counts:{gym:2},gymEnergy:150,unknownGymEnergy:0,ecstasyGymSequences:1,events:[{id:"private-log-id",data:{key}}]};
+  expect(sanitizeHistory("activity",{...journal,complete:false})).toBeUndefined();
+  expect(await historyPut(994,"activity",journal,key)).toBe(true);
+  const records=await historyList(994,"activity");expect(records).toHaveLength(1);expect(records[0]).toMatchObject({gymEnergy:150});
+  expect(JSON.stringify(records)).not.toContain("private-log-id");expect(JSON.stringify(records)).not.toContain(key);
+  expect(await historyList(995,"activity")).toEqual([]);
+  await historyClear(994);expect(await historyList(994,"activity")).toEqual([]);
+});

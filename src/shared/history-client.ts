@@ -4,6 +4,9 @@ import type { JumpHistoryRecord, SymGoalRecord, TrainingSnapshot, FinanceSnapsho
 import type { HistoryKind } from "./history-store";
 export type { JumpHistoryRecord, SymGoalRecord, TrainingSnapshot, FinanceSnapshot } from "./database";
 export interface QuoteObservation {id:string;capturedAt:number;itemId:number;price:number;quantity?:number}
+import type { ActivityDay } from "../api/activity";
+export type ActivityObservation=Omit<ActivityDay,"events"|"pages">&{id:string;capturedAt:number};
+export const listActivityHistory=()=>call<ActivityObservation[]>("list","activity");
 export interface SkillObservation {id:string;capturedAt:number;skills:Record<string,number>}
 async function call<T>(action:string,kind?:HistoryKind,record?:unknown):Promise<T> {
  const r=await chrome.runtime.sendMessage({type:"COMPANION_HISTORY",action,kind,record});

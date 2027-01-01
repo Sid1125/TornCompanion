@@ -1,4 +1,4 @@
-> Historical planning reference. For current RC3 behavior and remaining acceptance gates, see [Development Status](DEVELOPMENT_STATUS.md) and [Real Account Test Plan](REAL_ACCOUNT_TEST_PLAN.md).
+> Historical planning reference. For current RC4 behavior and remaining acceptance gates, see [Development Status](DEVELOPMENT_STATUS.md) and [Real Account Test Plan](REAL_ACCOUNT_TEST_PLAN.md).
 
 # Release Checklist
 

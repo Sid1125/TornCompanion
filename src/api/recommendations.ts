@@ -2,6 +2,8 @@ import { body, num, rec, type Sections } from "./account-sync";
 import { summarizeHonorCatalogue, type HonorEntry } from "./honor-hunter";
 import { summarizeFinance } from "./finance";
 import { summarizeSymStock, summarizeStockPortfolio } from "./stocks";
+import { compareProgress } from "./activity";
+import { fresh } from "./life-planner";
 import type { MarketPriceSummary } from "./market";
 
 export function detailedHonors(sections: Sections): HonorEntry[] {
@@ -20,10 +22,33 @@ export function detailedMedals(sections:Sections):HonorEntry[] {
   }
   return [...rows.values()];
 }
-export function rankTrackedHonors(rows: HonorEntry[]) {
+/** Never infer a counter from a fuzzy award title. The description, target and
+ * current progress must independently agree with a supported lifetime counter. */
+function paceMetric(x:HonorEntry):string|undefined{
+ const desc=(x.description??"").trim().toLowerCase().replace(/[.!]$/,"");
+ const tests:Array<[RegExp,string,string[]]>=[
+   [/^win ([\d,]+) attacks?$/,"attackswon",["attacking"]],
+   [/^(?:commit|complete) ([\d,]+) crimes?$/,"criminaloffenses",["crimes"]],
+   [/^(?:complete ([\d,]+) journeys?|travel ([\d,]+) times?)$/,"traveltimes",["travel"]],
+   [/^(?:use|take) ([\d,]+) xanax$/,"xantaken",["drugs"]],
+   [/^(?:use|purchase) ([\d,]+) energy refills?$/,"refills",["misc","items","commitment"]]
+ ];
+ for(const [pattern,metric,cats] of tests){
+   const m=desc.match(pattern);if(!m||!x.category||!cats.includes(x.category))continue;
+   if(Number((m[1]??m[2]??"").replaceAll(",",""))===x.requirement)return metric;
+ }
+}
+export function rankTrackedHonors(rows: HonorEntry[],sections:Sections={},now=Date.now(),sort:"completion"|"pace"="completion") {
+  const historic=fresh(sections.progressCurrent,now,60*60_000)&&fresh(sections.progress30,now,24*3600_000)?compareProgress(sections,30,now):[];
   return rows.filter(x=>!x.unlocked&&x.progress!==undefined&&x.requirement!==undefined&&x.requirement>0&&x.progress>=0&&x.progress<x.requirement)
-    .map(x=>{const remaining=x.requirement!-x.progress!;const desc=x.description??"";const energy=/^win [\d,]+ attacks?\b/i.test(desc)?remaining*25:undefined;return {...x,percent:Math.min(100,Math.round(x.progress!/x.requirement!*100)),remaining,effort:energy!==undefined?energy.toLocaleString()+" energy minimum (25 per attack; retries excluded)":"Time/energy cost not verified"};})
-    .sort((a,b)=>b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name));
+    .map(x=>{
+      const remaining=x.requirement!-x.progress!,desc=x.description??"",metric=paceMetric(x);
+      const energy=metric==="attackswon"||/^win [\d,]+ attacks?$/i.test(desc.trim().replace(/[.!]$/,""))?remaining*25:undefined;
+      const pace=historic.find(p=>p.name===metric&&p.current===x.progress&&p.days!==undefined&&p.days>=7&&p.days<=45&&p.change!==undefined&&p.change>0&&p.latestAt!==undefined&&now-p.latestAt*1000<=48*3600_000);
+      const estimatedDays=pace?remaining/(pace.change!/pace.days!):undefined;
+      return {...x,percent:Math.min(100,Math.round(x.progress!/x.requirement!*100)),remaining,estimatedDays,paceInterval:pace?.days,
+        effort:energy!==undefined?energy.toLocaleString()+" energy minimum (25 per attack; retries excluded)":"Time/energy cost not verified"};
+    }).sort((a,b)=>sort==="pace"?((a.estimatedDays??Infinity)-(b.estimatedDays??Infinity)||b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)):(b.percent-a.percent||a.remaining-b.remaining||a.name.localeCompare(b.name)));
 }
 export interface CompanyModifiers { confirmed: boolean; company?:string; rating?:number; points?:number; grocery:boolean; dvd:boolean; reduction:number; specialGain:number; specialCost?:number; }
 export function companyModifiers(job:unknown, points:unknown, catalogue:unknown):CompanyModifiers {

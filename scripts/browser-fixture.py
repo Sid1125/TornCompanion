@@ -12,7 +12,7 @@ def retime(v):
     if isinstance(v,int) and not isinstance(v,bool) and abs(v-n)<7*86400: return v-n+now
     return v
 F=retime(FIX['responses'])
-SETTINGS={'autoSync':True,'notifications':True,'backgroundSync':False,'budget':55,'quietStart':'23:00','quietEnd':'07:00','quietEnabled':False,'leadMinutes':5,'alerts':{k:True for k in ['energy','nerve','drug','booster','medical','bank','travel','sym','jump','daily','education','mission','organized','virus','stock','status','museum','calendar','refill']}}
+SETTINGS={'autoSync':True,'notifications':True,'backgroundSync':False,'activityLogs':True,'progressSync':True,'budget':55,'quietStart':'23:00','quietEnd':'07:00','quietEnabled':False,'leadMinutes':5,'alerts':{k:True for k in ['energy','nerve','drug','booster','medical','bank','travel','sym','jump','daily','education','mission','organized','virus','stock','status','museum','calendar','refill']}}
 js=r"""
 (() => {
  const fixtures = FIXTURES, defaults = SETTINGS;
@@ -25,10 +25,16 @@ js=r"""
  const extra={};
  for(const k of ['networth','stocks','job','jobpoints','perks','refills','battlestats','gym','travelinventory','merits','honors','education','missions','organizedcrime','virus','skills','criminalrecord','property','workstats','medals'])extra[k]=success(fixtures['user/'+k]);
  for(const [k,v] of [['stockCatalogue','stocks'],['bankRates','bank'],['itemCatalogue','items'],['companies','companies'],['meritCatalogue','merits'],['educationCatalogue','education'],['museumCatalogue','museum'],['gymCatalogue','gyms'],['calendarCatalogue','calendar']])extra[k]=success(fixtures['torn/'+v]);
- for(const k of ['Candy','Booster','Drug','Special','Flower','Plushie','Artifact','Medical','Alcohol','Energy Drink','Supply Pack'])extra['inventory:'+k]=inv(k);
+ for(const k of ['Candy','Booster','Drug','Special','Flower','Plushie','Artifact','Medical','Alcohol','Energy Drink','Supply Pack','Collectible','Other'])extra['inventory:'+k]=inv(k);
  for(const cat of ['attacking','camo','weapons','education','crimes','drugs','jail','hospital','travel','gym','level','competitions','money','items','commitment','casino','missions','misc'])extra['honor:'+cat]=success(fixtures['user/honors?cat='+cat]??{honors:[]});
  for(const c of ['general','attacking','crimes','commitment','rank','level','networth'])extra['medal:'+c]=success(fixtures['user/medals?cat='+c]);
  for(const k of Object.keys(fixtures))if(k.startsWith('market/'))extra['quote:'+k.split('/')[1]]=quote(fixtures[k]);
+ const utcStart=Math.floor(Date.now()/86400000)*86400000;
+ const kinds=['gym','xanax','ecstasy','energyRefill','nerveRefill'];
+ const journal=(offset)=>{const start=utcStart-offset*86400000,observedThrough=Math.min(start+86399000,Date.now());return {day:new Date(start).toISOString().slice(0,10),dateStart:start,observedThrough,complete:true,coverage:kinds.map(kind=>({kind,available:true})),counts:{gym:2,xanax:1,ecstasy:1,energyRefill:1,nerveRefill:0},gymEnergy:150,unknownGymEnergy:0,ecstasyGymSequences:1,pages:1,events:[{at:start+60000,kind:'gym',energy:150}]}};
+ const stats=(days)=>({personalstats:fixtures['user/personalstats'].personalstats.map(r=>({...r,value:r.value-(days?10:0),timestamp:utcStart/1000-days*86400}))});
+ extra.activityToday=success(journal(0));extra.activityYesterday=success(journal(1));extra.progressCurrent=success(stats(0));extra.progress7=success(stats(7));extra.progress30=success(stats(30));
+
  const storage={get:async keys=>keys==null?store:Object.fromEntries((Array.isArray(keys)?keys:[keys]).filter(k=>k in store).map(k=>[k,store[k]])),set:async values=>{const changes={};for(const[k,v]of Object.entries(values)){changes[k]={oldValue:store[k],newValue:v};store[k]=v;}listeners.forEach(l=>l(changes,'local'));},remove:async keys=>{for(const k of Array.isArray(keys)?keys:[keys])delete store[k];}};
  globalThis.chrome={runtime:{sendMessage:async m=>{
    calls.push(m.type);
@@ -39,7 +45,7 @@ js=r"""
     case 'COMPANION_INVENTORY':return inv(m.category);
     case 'COMPANION_TORN_SELECTION':return success(fixtures['torn/'+m.selection]);
     case 'COMPANION_MARKET_PRICE':return quote(fixtures['market/'+m.itemId+'/itemmarket']);
-    case 'COMPANION_HISTORY':return {ok:true,data:[]};
+    case 'COMPANION_HISTORY':return {ok:true,data:m.kind==='activity'?[1,2,3].map(i=>({...journal(i),id:'activity-'+i,capturedAt:Date.now()})):[]};
     case 'COMPANION_ALERT_ACTION':return {ok:true,reminders:{}};
     case 'COMPANION_SETTINGS':settings=m.settings;return {ok:true,settings};
     case 'COMPANION_CLEAR_KEY':connected=false;return {ok:true};
@@ -104,18 +110,29 @@ def main():
                 page.wait_for_timeout(250)
                 check_layout(page,mode+' home '+str(w));checks+=1
                 page.screenshot(path=str(out/f'{mode}-{w}-home.png'))
-                for tab,needle in [('Jump planner','Observed happiness'),('Merits','Seasoned Traveler'),('Money','Next SYM benefit block'),('Inventory','Read-only inventory'),('Training','Training dashboard'),('Finance','Financial dashboard'),('Progress','SYM benefit-block tracker'),('Daily','Daily Command Center'),('Planner','Account planner')]:
+                for tab,needle in [('Jump planner','Observed happiness'),('Merits','Seasoned Traveler'),('Money','Next SYM benefit block'),('Inventory','Read-only inventory'),('Training','Training dashboard'),('Finance','Financial dashboard'),('Progress','SYM benefit-block tracker'),('Daily','Daily Command Center'),('Planner','Account planner'),('Insights','Automatic activity journal')]:
                     page.get_by_role('button',name=tab,exact=True).click()
                     page.get_by_text(needle,exact=False).first.wait_for(timeout=10000)
                     page.wait_for_timeout(100)
                     check_layout(page,f'{mode} {tab} {w}');checks+=1
-                    if tab in ('Jump planner','Merits','Money','Planner'):page.screenshot(path=str(out/f'{mode}-{w}-{tab.split()[0].lower()}.png'))
+                    if tab in ('Jump planner','Merits','Money','Planner','Insights'):page.screenshot(path=str(out/f'{mode}-{w}-{tab.split()[0].lower()}.png'))
+                page.get_by_role('button',name='Insights',exact=True).click()
+                page.get_by_text('Gym energy observed',exact=True).wait_for()
+                page.get_by_text('Your training baseline',exact=True).wait_for()
+                page.get_by_role('button',name='Yesterday',exact=True).click()
+                page.get_by_role('button',name='30 days',exact=True).click()
+                page.get_by_role('button',name='Money',exact=True).click()
+                page.get_by_text('Fixture Trade Collectible × 3',exact=True).wait_for()
+                page.get_by_text('Stock benefit opportunities',exact=True).wait_for()
+                page.get_by_role('checkbox',name='Show protected items too').check()
+                page.get_by_text('Xanax × 3',exact=True).wait_for()
                 page.get_by_role('button',name='Planner',exact=True).click()
                 page.get_by_text('Education planner',exact=True).wait_for()
                 page.get_by_text('Finish Fixture Contract',exact=True).wait_for()
                 page.get_by_role('button',name='Snooze 15m',exact=True).first.click()
                 assert 'COMPANION_ALERT_ACTION' in page.evaluate('globalThis.__fixtureCalls')
                 page.get_by_role('button',name='Settings',exact=True).click()
+                page.get_by_text('Selected activity journal (Full / Custom key)',exact=True).click()
                 page.get_by_text('Notifications enabled',exact=True).click()
                 assert 'COMPANION_SETTINGS' in page.evaluate('globalThis.__fixtureCalls')
                 page.get_by_text('Quiet hours (device time)',exact=True).click()

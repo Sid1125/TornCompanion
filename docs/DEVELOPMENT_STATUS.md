@@ -1,18 +1,22 @@
-# RC3 implementation and validation
+# RC4 implementation and validation
 
-The preview branch extends RC2 (whose live connection was confirmed by the user). New reads checked against official Torn OpenAPI 6.29.2. Documented API v2 GET only, no scraping or gameplay automation.
+RC4 extends the tested RC3 preview. New selections and request parameters checked against official Torn OpenAPI 6.29.2 and official API usage rules. Only documented v2 GETs are used. Actual gameplay remains entirely manual.
 
 ## Release gates
 
-- TypeScript typecheck, production MV3 build, 95 Vitest tests across 24 files, production and full npm audits.
-- Actual bundled HUD and workspace exercised in Chromium at 360×800, 768×1024, and 1440×900: 66 responsive module/settings checks.
-- Native Chromium worker fixture verifies actual fetch receiver, private Authorization header, core and extra reads, reminders and private history via intercepted synthetic schema-aware responses. Worker contract tests cover Chrome messaging/storage/alarms and IndexedDB separately.
-- Full installed MV3 browser validation and real account response variations remain acceptance steps. No actual user key was accessed or requested. RC2 works live; RC3 new reads require live comparison.
-- New private histories are account-scoped and shared across surfaces. Legacy migration is explicit because prior records did not have a verified account owner; preferences and presets remain local shared settings.
-- Request budget protects this extension, not other clients. Cold sync may span several budget windows; core reads reserve capacity and deferred extras resume.
-- Market quotes are server-cached (hourly) and only distinct server cache observations are captured. Inventory is cached. Scope failures, partial category coverage and unavailable market prices are not assumed to be zero.
-- Untracked honors/medals cannot be ranked. Time to unlock, bank bonuses, market sale, travel availability, stock gain and education timing are conditional estimates. Gym modifiers do not guarantee exact training gains. Planner opportunities are informational only.
-- Happy Jump alternative search is bounded; it is not a proof of global optimum. Current booster room and wallet estimates do not promise future availability or successful outcome.
-- Notifications are observational and best-effort, subject to browser/OS sleep, quiet hours, freshness and permissions. No automatic gameplay, Web Store submission, release tag or main merge before acceptance.
+- TypeScript, production MV3 build, 109 Vitest tests across 26 files, production-only and complete dependency audit.
+- Actual bundled HUD and workspace exercised in Chromium at 360×800, 768×1024 and 1440×900: 72 responsive module/settings checks, including the new Insights and Money views, interacting with the journal filters and protection toggle.
+- Native Chromium worker browser regression verifies private key header, native fetch, connection, refresh, extra selection reads, selected log filtering, historical stats, activity and training records, notifications and disabling the journal. All responses are synthetic schema-aware fixtures; no real API key or user's private responses exercised.
+- Integration tests cover custom log scope, nanostamp pagination and deduplication, partial coverage, history account isolation and raw log field exclusion, historical-counter matching, stock payout math, and constrained-budget scheduler rotation through recreated AccountSync instances.
+- No full installed MV3 live-account validation of RC4. RC2 was confirmed working by the user; all new integrations require real-account comparison and possible schema variation fixes before production certification.
 
-See [acceptance checklist](REAL_ACCOUNT_TEST_PLAN.md) and [privacy](PRIVACY_AND_API_USAGE.md).
+## Limitations
+
+- Calendar-window historical stats are dated API observations; each metric's actual interval is shown. Missing/reset values are not invented. Past merit pace is only an estimate for exact reconciled counters.
+- Dynamic log titles and data vary; only selected, explicitly matched types and numeric observed energy are interpreted. Up to 300 log rows/day per scan; partial scopes and truncated scans are disclosed. No guessed happy or training gain from a drug→gym sequence. Archive aggregates are gathered only on successful scans of a previous day, so offline gaps are possible.
+- Inventory subtotal covers only fresh complete synced personal categories with tradability metadata. Protected collection/consumable items are omitted from sale review. Quotes and catalogues are cached; listing proxies do not prove liquidity or guaranteed sale. Stock yields exclude price movements/exit fees, and unparsed/passive bonuses remain unpriced; additional capital and full-block yield are separate.
+- Budget is local to this extension; all user's other API clients count toward Torn's limit. Cache, continuation, and low-budget rotation help but initial sync is not instantaneous.
+- Private history is account-scoped; settings and manual presets remain extension-local shared settings. Journal off prevents additional selected log reads; older summary history remains until cleared.
+- Extension-host fixture simulates Chrome APIs and uses native Chromium worker fetch; an installed real extension in the user's profile is still required. No Chrome Web Store submission, main merge or release tag before acceptance.
+
+See [live acceptance](REAL_ACCOUNT_TEST_PLAN.md), [API catalogue](API_DATA_CATALOGUE.md) and [privacy](PRIVACY_AND_API_USAGE.md).

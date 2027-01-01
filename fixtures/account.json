@@ -9,9 +9,16 @@
           "company_id": 555
         },
         "access": {
-          "level": 3,
-          "type": "Limited Access",
-          "sensitive_data": true
+          "level": 4,
+          "type": "Full Access",
+          "sensitive_data": true,
+          "legacy_permissions": false,
+          "faction": false,
+          "company": false,
+          "log": {
+            "custom_permissions": false,
+            "available": []
+          }
         },
         "selections": {
           "user": [
@@ -40,8 +47,18 @@
             "criminalrecord",
             "property",
             "workstats",
-            "medals"
-          ]
+            "medals",
+            "personalstats",
+            "log"
+          ],
+          "company": [],
+          "faction": [],
+          "market": [],
+          "property": [],
+          "torn": [],
+          "racing": [],
+          "forum": [],
+          "key": []
         }
       }
     },
@@ -210,6 +227,23 @@
             "requirement": 20000,
             "description": "Fixture benefit",
             "frequency": 7
+          }
+        },
+        {
+          "id": 44,
+          "name": "Fixture Cash Co",
+          "acronym": "FCC",
+          "market": {
+            "price": 100,
+            "cap": 999999999,
+            "shares": 99999999,
+            "investors": 500
+          },
+          "bonus": {
+            "passive": false,
+            "requirement": 100000,
+            "description": "$1,000,000",
+            "frequency": 31
           }
         }
       ]
@@ -416,7 +450,9 @@
           "value": {
             "market_price": 840000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 197,
@@ -425,7 +461,9 @@
           "value": {
             "market_price": 65000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 366,
@@ -434,7 +472,9 @@
           "value": {
             "market_price": 4400000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 367,
@@ -443,7 +483,9 @@
           "value": {
             "market_price": 13000000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 35,
@@ -452,7 +494,9 @@
           "value": {
             "market_price": 800,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 36,
@@ -461,7 +505,9 @@
           "value": {
             "market_price": 15000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 37,
@@ -470,7 +516,9 @@
           "value": {
             "market_price": 10000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 38,
@@ -479,7 +527,9 @@
           "value": {
             "market_price": 75000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 39,
@@ -488,7 +538,9 @@
           "value": {
             "market_price": 4200000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 40,
@@ -504,7 +556,9 @@
                 "sell_price": 100
               }
             ]
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 41,
@@ -520,7 +574,9 @@
                 "sell_price": 500
               }
             ]
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 501,
@@ -529,7 +585,9 @@
           "value": {
             "market_price": 10000,
             "shops": []
-          }
+          },
+          "is_tradable": true,
+          "is_masked": false
         },
         {
           "id": 502,
@@ -537,6 +595,37 @@
           "type": "Plushie",
           "value": {
             "market_price": 20000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 503,
+          "name": "Fixture Trade Collectible",
+          "type": "Collectible",
+          "is_tradable": true,
+          "is_masked": false,
+          "value": {
+            "market_price": 1400000,
+            "shops": [
+              {
+                "country": "Torn",
+                "shop": "Fixture Shop",
+                "buy_price": null,
+                "sell_price": 800000
+              }
+            ]
+          }
+        },
+        {
+          "id": 504,
+          "name": "Fixture Nontradeable",
+          "type": "Other",
+          "is_tradable": false,
+          "is_masked": false,
+          "value": {
+            "market_price": 3000000,
             "shops": []
           }
         }
@@ -1414,6 +1503,246 @@
     },
     "user/medals?cat=networth": {
       "medals": []
+    },
+    "torn/logtypes": {
+      "logtypes": [
+        {
+          "id": 5301,
+          "title": "Gym train strength"
+        },
+        {
+          "id": 5302,
+          "title": "Gym train speed"
+        },
+        {
+          "id": 5303,
+          "title": "Gym train defense"
+        },
+        {
+          "id": 5304,
+          "title": "Gym train dexterity"
+        },
+        {
+          "id": 5305,
+          "title": "Gym train addict"
+        },
+        {
+          "id": 6501,
+          "title": "Drug use Xanax"
+        },
+        {
+          "id": 6502,
+          "title": "Drug use Ecstasy"
+        },
+        {
+          "id": 6503,
+          "title": "Drug overdose Xanax"
+        },
+        {
+          "id": 8001,
+          "title": "Points refill energy"
+        },
+        {
+          "id": 8002,
+          "title": "Points refill nerve"
+        },
+        {
+          "id": 9900,
+          "title": "Private transfer unrelated"
+        }
+      ]
+    },
+    "user/log": {
+      "log": [
+        {
+          "id": "fixture-event-0",
+          "timestamp": 1798761700,
+          "details": {
+            "id": 6501,
+            "title": "Drug use Xanax",
+            "category": "Drugs"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-1",
+          "timestamp": 1798761720,
+          "details": {
+            "id": 6502,
+            "title": "Drug use Ecstasy",
+            "category": "Drugs"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-2",
+          "timestamp": 1798761780,
+          "details": {
+            "id": 5301,
+            "title": "Gym train strength",
+            "category": "Gym"
+          },
+          "data": {
+            "energy_used": 100,
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-3",
+          "timestamp": 1798761840,
+          "details": {
+            "id": 5302,
+            "title": "Gym train speed",
+            "category": "Gym"
+          },
+          "data": {
+            "energy_used": 50,
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-4",
+          "timestamp": 1798761900,
+          "details": {
+            "id": 8001,
+            "title": "Points refill energy",
+            "category": "Points"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        }
+      ],
+      "_metadata": {
+        "links": {
+          "prev": null,
+          "next": null
+        }
+      }
+    },
+    "user/personalstats": {
+      "personalstats": [
+        {
+          "name": "totalstats",
+          "value": 95000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "networth",
+          "value": 930000000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "criminaloffenses",
+          "value": 12000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "attackswon",
+          "value": 5300,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "xantaken",
+          "value": 400,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "traveltimes",
+          "value": 145,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "awards",
+          "value": 260,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "refills",
+          "value": 180,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "investedprofit",
+          "value": 210000000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "stocknetprofits",
+          "value": 10000000,
+          "timestamp": 1798761600
+        }
+      ]
+    },
+    "user/inventory?cat=Collectible": {
+      "inventory": {
+        "items": [
+          {
+            "id": 503,
+            "name": "Fixture Trade Collectible",
+            "amount": 3,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Other": {
+      "inventory": {
+        "items": [
+          {
+            "id": 504,
+            "name": "Fixture Nontradeable",
+            "amount": 1,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/503/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 503,
+          "name": "Fixture Trade Collectible",
+          "type": "Collectible",
+          "average_price": 1400000
+        },
+        "listings": [
+          {
+            "price": 1400000,
+            "amount": 4
+          }
+        ],
+        "cache_timestamp": 1798805888
+      }
     }
   }
 }

@@ -13,11 +13,20 @@ function setup(budget=70,overrides:Record<string,unknown>={}){
   const u=new URL(String(url));expect(u.origin).toBe("https://api.torn.com");expect(u.searchParams.has("key")).toBe(false);
   expect(options?.method).toBe("GET");expect((options?.headers as Record<string,string>).Authorization).toBe("ApiKey "+secret);
   const path=u.pathname.replace(/^\/v2\//,"");const cat=u.searchParams.get("cat");const key=cat&&path!=="torn/items"?path+"?cat="+cat:path;
-  const data=overrides[key]??responses[key]??(path==="user/honors"?{honors:[]}:path==="user/inventory"?{inventory:{items:[],timestamp:fixture.fixtureTimestamp},_metadata:{links:{next:null,prev:null}}}: {error:{code:16,error:"Permission denied"}});
+  let data=overrides[key]??responses[key]??(path==="user/honors"?{honors:[]}:path==="user/inventory"?{inventory:{items:[],timestamp:fixture.fixtureTimestamp},_metadata:{links:{next:null,prev:null}}}: {error:{code:16,error:"Permission denied"}});
+  if(typeof data==="function")data=data(u);
+  if(path==="user/log"&&!overrides[key]){
+    const d=responses[path] as {log:Array<{timestamp:number;details:{id:number}}>;_metadata:unknown};
+    const from=Number(u.searchParams.get("from")),to=Number(u.searchParams.get("to")),ids=u.searchParams.get("log")?.split(",").map(Number)??[];
+    data={...d,log:d.log.filter(l=>l.timestamp>=from&&l.timestamp<=to&&ids.includes(l.details.id))};
+  }
+  if(path==="user/personalstats"&&!overrides[key]&&u.searchParams.has("timestamp")){
+    const ts=Number(u.searchParams.get("timestamp"));data={personalstats:(responses[path] as {personalstats:Array<{name:string;value:number;timestamp:number}>}).personalstats.map(x=>({...x,timestamp:ts,value:x.value-1}))};
+  }
   return new Response(JSON.stringify(data),{status:200});
  });
  const governor=new RequestGovernor(secret,{read:async id=>storage.get(id),write:async(id,e)=>{storage.set(id,e);},readBudget:async()=>state,writeBudget:async s=>{state=s;}},()=>budget,fetcher as typeof fetch,()=>now);
- return {governor,account:new AccountSync(governor,secret),fetcher,storage,advance:(ms:number)=>now+=ms,now:()=>now};
+ return {governor,account:new AccountSync(governor,secret,()=>now),fetcher,storage,advance:(ms:number)=>now+=ms,now:()=>now};
 }
 describe("schema-aware account sync",()=>{
  it("loads account, category inventory, quotes and tracked honors automatically",async()=>{
@@ -27,7 +36,7 @@ describe("schema-aware account sync",()=>{
   // First cold pass reserves primary resources and can defer optional award
   // categories; continue after the rolling window expires.
   s.advance(61_000);const count=s.fetcher.mock.calls.length;
-  const extra=await s.account.extras(true);
+  let extra=await s.account.extras(true);
   expect(s.fetcher.mock.calls.length-count).toBeLessThanOrEqual(65);
   expect(core.bars.ok).toBe(true);expect(extra["inventory:Drug"]).toMatchObject({ok:true,data:{inventory:[{id:206,quantity:3},{id:197,quantity:1}]}});
   expect(extra["quote:206"]).toMatchObject({ok:true,data:{lowestListingPrice:840000,lowestListingQuantity:200}});
@@ -68,6 +77,46 @@ describe("schema-aware account sync",()=>{
   const again=reconcileReminders(first,signals,ids,DEFAULT_SETTINGS,s.now()+1000);
   expect(again.drug.dueAt).toBe(first.drug.dueAt);expect(again.drug.snoozeUntil).toBe(first.drug.snoozeUntil);
   expect(reconcileReminders(again,signals,ids,{...DEFAULT_SETTINGS,notifications:false},s.now())).toEqual({});
+ });
+ it("requests only verified selected log IDs with private headers and keeps only derived fields",async()=>{
+  const s=setup(),r=await s.account.journal(0);
+  expect(r).toMatchObject({ok:true,data:{complete:true,gymEnergy:150,unknownGymEnergy:0,counts:{gym:2,xanax:1,ecstasy:1,energyRefill:1},ecstasyGymSequences:1}});
+  expect(JSON.stringify(r)).not.toContain("THIS_MUST_NOT_LEAVE_LOG_READER");expect(JSON.stringify([...s.storage])).not.toContain("THIS_MUST_NOT_LEAVE_LOG_READER");
+  const u=new URL(String(s.fetcher.mock.calls.find(([url])=>String(url).includes("/user/log"))![0]));
+  expect(u.searchParams.get("log")?.split(",").map(Number)).toEqual([5301,5302,5303,5304,6501,6502,8001,8002]);
+  expect(u.searchParams.get("from")).toBeTruthy();expect(u.searchParams.get("limit")).toBe("100");
+  await s.account.journal(0);expect(s.fetcher.mock.calls.filter(([url])=>String(url).includes("/user/log"))).toHaveLength(1);
+ });
+ it("pages logs by a validated nanostamp, deduplicates and never follows returned URLs",async()=>{
+  const raw=responses["user/log"] as {log:Array<any>;_metadata:unknown};
+  const nowForTest=fixture.fixtureTimestamp*1000;
+  const first=Array.from({length:100},(_,i)=>({...raw.log[2],id:"gym-"+i,timestamp:Math.floor(nowForTest/1000)-5,data:{energy_used:5}}));
+  const s=setup(70,{"user/log":(u:URL)=>{
+    if(u.searchParams.has("nanostamp")){
+      expect(u.searchParams.get("nanostamp")).toBe("1234567890123456789");expect(u.searchParams.has("to")).toBe(false);
+      return {log:[first[0],{...first[0],id:"last",data:{energy_used:10}}],_metadata:{links:{prev:null,next:null}}};
+    }
+    expect(u.searchParams.has("to")).toBe(true);
+    return {log:first,_metadata:{links:{prev:"https://untrusted.invalid/pagination?key=secret",next:null},nanostamp:"1234567890123456789"}};
+  }});
+  const r=await s.account.journal(0);expect(r).toMatchObject({ok:true,data:{pages:2,complete:true,gymEnergy:510,counts:{gym:101}}});
+  expect(s.fetcher.mock.calls.filter(([url])=>String(url).includes("/user/log"))).toHaveLength(2);
+ });
+ it("uses bounded documented historic-stat requests and skips both optional integrations when disabled",async()=>{
+  const s=setup(),p=await s.account.historicalProgress(7);expect(p.ok).toBe(true);
+  const call=new URL(String(s.fetcher.mock.calls.at(-1)![0]));
+  expect(call.searchParams.get("stat")?.split(",")).toHaveLength(10);expect(call.searchParams.get("timestamp")).toBeTruthy();
+  const other=setup();await other.account.extras(false,undefined,{activityLogs:false,progressSync:false});
+  expect(other.fetcher.mock.calls.some(([url])=>/user\/(log|personalstats)|torn\/logtypes/.test(String(url)))).toBe(false);
+ });
+ it("rotates optional groups so a constrained budget eventually reaches late sections",async()=>{
+  const s=setup(12),seen=new Set<string>();let saved:unknown;
+  for(let i=0;i<24;i++){
+    const restarted=new AccountSync(s.governor,secret,s.now);restarted.restoreSchedule(saved);
+    await restarted.core();const r=await restarted.extras(true);saved=restarted.scheduleState();for(const [k,v] of Object.entries(r))if(v.ok&&!v.stale)seen.add(k);
+    s.advance(61_000);
+  }
+  expect([...seen]).toEqual(expect.arrayContaining(["battlestats","progressCurrent","activityToday","honor:attacking","inventory:Flower","inventory:Collectible","quote:206"]));
  });
  it("defers overnight quiet hours",()=>{
   const now=new Date(2027,0,1,23,30).getTime();

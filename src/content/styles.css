@@ -206,3 +206,25 @@
 .tc-workspace .tc-tabs .tc-tab{font-size:12px}
 @media(min-width:1000px){.tc-workspace .tc-planner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.tc-workspace .tc-planner-col{display:grid;gap:10px;align-content:start}}
 @media(max-width:560px){.tc-workspace .tc-tabs,.tc-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.tc-workspace .tc-tabs .tc-tab{font-size:10px}}
+/* RC4: compact account insights; no forms required for routine analysis. */
+.tc-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tc-workspace .tc-tabs{grid-template-columns:repeat(11,minmax(0,1fr))}
+.tc-segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--tc-surface-2,#161a1f);padding:4px;border:1px solid var(--tc-border,#30363d);border-radius:8px;margin:7px 0}
+.tc-segmented button{border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:7px;cursor:pointer}
+.tc-segmented .tc-tab-active{background:#3a444c;color:#f0f5f8}
+.tc-insights .tc-intel-card,.tc-portfolio .tc-intel-card{order:initial!important}
+.tc-observation-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0 10px}
+.tc-observation-note small{font-size:11px;color:#acb6c2}
+.tc-tag{font-size:10px;font-weight:650;padding:3px 7px;border-radius:5px;white-space:nowrap}
+.tc-tag-good{background:#1d3931;color:#9be0ba}.tc-tag-warn{background:#45391e;color:#f7d599}
+.tc-insight-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tc-insight-kpis>div{min-width:0;overflow-wrap:anywhere}
+.tc-insight-info{margin:8px 0;background:#24323a;border:1px solid #3b5564;color:#d6e6ed;border-radius:7px;padding:8px;font-size:12px}
+.tc-positive{color:#a0e2b4!important}.tc-negative{color:#efb1a5!important}
+.tc-insights-shortcut{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;background:#232c33;color:#e4ecf2;border:1px solid #465660;border-radius:8px;font:inherit;cursor:pointer}
+.tc-insights-shortcut>span:first-child{display:grid;gap:2px}.tc-insights-shortcut small{color:#b3bdc6;font-size:11px}
+.tc-insights-shortcut>span:last-child{font-size:12px;text-align:right;color:#b8d9e3}.tc-insights-shortcut b{margin-left:4px}
+.tc-portfolio{margin:10px 0 6px}
+@media(min-width:1000px){.tc-workspace .tc-insight-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.tc-workspace .tc-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:560px){.tc-workspace .tc-tabs,.tc-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
