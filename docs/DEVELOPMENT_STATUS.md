@@ -2,55 +2,54 @@
 
 ## Implemented
 
-- Manifest V3 + Vite + React + TypeScript extension scaffold.
-- Persistent in-game HUD, expandable workspace and page-aware quick links.
-- Session-only Torn API key entry; no Companion backend.
-- Explicit read-only API v2 refresh for basic, bars and cooldowns.
-- Defensive dashboard mapping and ticking cooldown estimates.
-- On-demand API v2 user inventory retrieval, including all-inventory mode or a category filter.
-- On-demand public item-market quote lookup by item ID.
-- Verified happy item catalogue based on Torn Wiki happiness values.
-- Happy-jump planner with owned-inventory allocation, candy-only user-confirmed modifiers, optional Ecstasy projection, and minimum-cost unbounded purchase optimisation using quoted prices.
-- Unknown happy effects and missing market quotes are not treated as free.
-- Energy preparation estimate against the 1,000 energy cap, with Xanax use clearly marked as a manual, risk-bearing decision.
-- Saved jump presets and manual preparation checklist.
-- IndexedDB jump history, SYM II benefit goal tracker, training snapshots and finance snapshots.
-- Training dashboard for battle stats, gym and job points; observed deltas between saved snapshots.
-- Finance dashboard for wallet, bank, points, networth and stocks; networth delta between snapshots.
-- User-requested local cooldown reminder alarms and notification.
-- API selection whitelist, invalid-key handling and explicit user-triggered API requests.
-- Unit tests for dashboard, inventory, market, happy-item catalogue, happy-jump optimisation, energy planning, training, finance, progress and state helpers.
-- GitHub Actions CI and release packaging workflow.
-- User guide and v1.0 release checklist.
+- Manifest V3 + Vite + React + TypeScript extension with a persistent in-game HUD, expandable workspace and page-aware Torn quick links.
+- Session-only API key storage; no Companion backend or analytics.
+- Explicit read-only API v2 overview refresh for profile, bars and cooldowns, with projected live cooldown timers.
+- On-demand, paginated inventory requests for Candy, Booster, Drug and Special categories; item names and numeric quantities are schema-validated before the jump planner treats an inventory as complete.
+- Public Torn item catalogue retrieval with bounded pagination, allowing the planner to resolve item IDs for both owned and unowned items.
+- On-demand public item-market quotes by item ID, with lowest listing and average price summaries.
+- Sourced happy item catalogue including candy, Erotic DVD, Feathery Hotel Coupon, Yellow Easter Egg and Xanax.
+- Happy-jump planner with owned-item allocation, candy-only faction/book/event modifiers, optional Grocery Store absorption, Sweet Shop job-point bonuses, Adult Novelties DVD bonus, item-specific cooldowns and candy cooldown reductions.
+- Xanax energy and happiness contribution counted once across the energy and happiness plans; purchase quantities and costs are shown separately.
+- Minimum-cost unbounded purchase optimiser using currently quoted prices; missing prices or unknown item effects are not treated as free.
+- Energy preparation estimator respecting the 1,000-energy cap and preserving existing over-cap energy.
+- Saved jump presets, manual preparation checklist and local jump history.
+- SYM benefit-block tracker using user stock holdings and public stock metadata; calculates completed blocks, next incremental share requirement and current estimated cost. The separate 300m cash goal remains a manual budget target.
+- Training dashboard for battle stats, gym and job points, with deltas only across fields present in both local snapshots.
+- Finance dashboard for wallet, city bank, vault, Cayman bank, company balance, points, networth and stock-market value, with networth deltas across snapshots.
+- User-requested local drug and booster cooldown reminders via Chrome alarms/notifications; reminders do not call Torn in the background.
+- Explicit local-data deletion for jump history, SYM goal, training and finance snapshots.
+- Privacy/API-use disclosure, user guide, release checklist, GitHub Actions CI and extension ZIP packaging workflow.
 
 ## Verification
 
-- Previous commits have passed typecheck, unit tests and production build.
-- The latest combined UI, optimiser and documentation changes are undergoing GitHub Actions validation.
-- A successful build does not establish real-account compatibility.
+- Latest completed code validation passed TypeScript typecheck, all 57 unit tests and the production Vite build.
+- Inventory, market, stock and dashboard adapters have fixture tests; they have not yet been validated against this user's live Torn responses.
+- CI now generates an ephemeral lockfile, performs a clean npm ci install, reports production dependency audit results, and uploads a preview extension ZIP.
+- A successful build is not proof of live-account compatibility.
 
 ## Not yet verified in a live Torn account
 
-- Actual user inventory response fields and category values for the user's key.
-- Item IDs and market quote response fields with live data.
-- Whether the user's key has all requested Limited/Minimal selections.
-- The exact SYM II upgrade requirement and whether the manually entered 300m target is the correct target.
-- Dashboard layout on the user's current Torn UI and browser viewport.
-- Reminder delivery when Chrome is closed or the browser is suspended.
-- The v1.0 ZIP installation from a clean Chrome profile.
+- Actual inventory categories, pagination and item quantity fields for the user's key.
+- Public item catalogue response mapping and exact IDs for every happy item.
+- Market listing and average-price fields for live item-market responses.
+- SYM holdings, benefit requirement, stock price and next-block cost against the user's account.
+- Limited/Minimal access requirements for the user's selected API key.
+- Training, finance and cooldown values against the user's actual account.
+- HUD appearance and local notification behaviour on the user's Chrome/Torn setup.
+- Installation of the preview ZIP in a clean Chrome profile.
 
-## Release blockers for v1.0
+## Genuine v1.0 release blockers
 
-1. User must connect their own Torn API key locally and confirm inventory loads.
-2. User must confirm at least one happy-item market quote works.
-3. Verify inventory quantities and item IDs against the raw API response.
-4. Verify training and finance selections with the user's key; missing permissions should be documented, not guessed.
-5. Confirm SYM II target and update the manual goal tracker if the actual requirement differs.
-6. Complete clean-profile extension install and in-game smoke test.
+1. User must connect their own Torn API key locally and confirm the four happy-jump inventory categories load.
+2. Confirm at least one owned and one unowned happy item resolve to the correct ID and a working market quote.
+3. Confirm the live SYM holdings and next benefit-block calculation, and whether the 300m cash target is still the intended budget.
+4. Confirm any missing API selections/access levels; the extension will not request broader access automatically.
+5. Complete clean-profile ZIP installation and an in-game smoke test.
 
 ## Compliance
 
-- Read-only Torn API only.
-- No page scraping, background non-API requests, CAPTCHA bypass or automated gameplay actions.
-- Every API call is initiated by a user action.
-- Local reminders are based on a prior user-requested API snapshot and do not query Torn in the background.
+- Official read-only Torn API requests only.
+- No page scraping, CAPTCHA bypass, undocumented endpoints or automated gameplay actions.
+- All API requests are initiated by explicit user actions.
+- Local reminders are based on user-requested snapshots and never poll Torn in the background.
