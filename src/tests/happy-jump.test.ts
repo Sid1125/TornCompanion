@@ -23,7 +23,7 @@ describe("verified happy jump planner", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 150000, ecstasyEnabled: false, happyMultiplier: 2, items: [{ ...candy, ownedQuantity: 0 }] });
     expect(plan.targetBeforeEcstasy).toBe(99999);
     expect(plan.lines[0].happyPerItem).toBe(50);
-    expect(plan.warnings.some(w => w.includes("multiplier"))).toBe(true);
+    expect(plan.warnings.some(w => w.includes("Candy modifiers"))).toBe(true);
   });
   it("rounds faction candy gain up and includes manual company bonuses", () => {
     const plan = calculateHappyJump({
