@@ -82,12 +82,16 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name.startsWith("tc-reminder:")) {
     const label = alarm.name.slice("tc-reminder:".length) || "Torn reminder";
-    void chrome.notifications.create({
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/icon128.svg"),
-      title: "Torn Companion",
-      message: label + " is ready to check. Open Torn and confirm in-game."
-    }).catch(() => undefined);
+    try {
+      chrome.notifications.create({
+        type: "basic",
+        iconUrl: chrome.runtime.getURL("icons/icon128.svg"),
+        title: "Torn Companion",
+        message: label + " is ready to check. Open Torn and confirm in-game."
+      });
+    } catch {
+      // Reminder alarms must remain harmless if the browser suppresses notifications.
+    }
   }
 });
 
