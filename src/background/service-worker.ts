@@ -1,5 +1,5 @@
 import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl, buildTornSelectionUrl } from "../api/torn-endpoints";
-import { summarizeInventory } from "../api/inventory";
+import { hasInventoryRowsSchema, summarizeInventory } from "../api/inventory";
 import { summarizeItemCatalogue } from "../api/item-catalogue";
 import { summarizeMarketPrice } from "../api/market";
 
@@ -38,6 +38,7 @@ async function requestInventory(category: string, key: string): Promise<unknown>
   let firstRaw: unknown;
   let total = Number.POSITIVE_INFINITY;
   let pagesFetched = 0;
+  let schemaRecognised = false;
   for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
     const url = buildUserInventoryUrl(key, category, offset, pageSize);
     const response = await fetch(url, { method: "GET", cache: "no-store" });
@@ -48,6 +49,8 @@ async function requestInventory(category: string, key: string): Promise<unknown>
       throw error;
     }
     if (pagesFetched === 0) firstRaw = payload;
+    if (!hasInventoryRowsSchema(payload)) break;
+    schemaRecognised = true;
     const rows = summarizeInventory(payload);
     if (!rows.length) break;
     items.push(...rows);
@@ -59,6 +62,7 @@ async function requestInventory(category: string, key: string): Promise<unknown>
     inventory: items,
     pagination: { offset: 0, limit: pageSize, total: Number.isFinite(total) ? total : items.length },
     pagesFetched,
+    schemaRecognised,
     truncated: Number.isFinite(total) && items.length < total,
     rawFirstPage: firstRaw
   };
