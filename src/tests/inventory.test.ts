@@ -45,6 +45,11 @@ describe("inventory response adapter", () => {
       { id: 321, name: "Candy Item", quantity: 7, category: "Candy" }
     ]);
   });
+  it("supports inventory rows keyed by item ID", () => {
+    expect(summarizeInventory({ inventory: { "12": { name: "Lollipop", amount: 3 } } }))
+      .toEqual([{ id: 12, name: "Lollipop", quantity: 3, category: undefined }]);
+    expect(hasInventoryRowsSchema({ inventory: { "12": { name: "Lollipop", amount: 3 } } })).toBe(true);
+  });
   it("supports a data array and ignores malformed rows", () => {
     expect(summarizeInventory({ data: [{ name: "Item", quantity: 1 }, null, { id: 2 }] }))
       .toEqual([{ id: undefined, name: "Item", quantity: 1, category: undefined }]);
