@@ -2,7 +2,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 function numeric(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const wrapped = asRecord(value);
+  return typeof wrapped?.value === "number" && Number.isFinite(wrapped.value) ? wrapped.value : undefined;
 }
 export interface TrainingSummary {
   strength?: number;
