@@ -1,4 +1,5 @@
 import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
+import { summarizeInventory } from "../api/inventory";
 import { summarizeMarketPrice } from "../api/market";
 
 const API_BASE = "https://api.torn.com/v2";
@@ -30,15 +31,36 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
-  const url = buildUserInventoryUrl(key, category);
-  const response = await fetch(url, { method: "GET", cache: "no-store" });
-  const payload = await response.json() as { error?: { error?: string; code?: number } };
-  if (!response.ok || payload?.error) {
-    const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
-    error.code = payload?.error?.code;
-    throw error;
+  const pageSize = 100;
+  const maxPages = 10;
+  const items: unknown[] = [];
+  let firstRaw: unknown;
+  let total = Number.POSITIVE_INFINITY;
+  let pagesFetched = 0;
+  for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
+    const url = buildUserInventoryUrl(key, category, offset, pageSize);
+    const response = await fetch(url, { method: "GET", cache: "no-store" });
+    const payload = await response.json() as { error?: { error?: string; code?: number }; pagination?: { total?: number; limit?: number } };
+    if (!response.ok || payload?.error) {
+      const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
+      error.code = payload?.error?.code;
+      throw error;
+    }
+    if (pagesFetched === 0) firstRaw = payload;
+    const rows = summarizeInventory(payload);
+    if (!rows.length) break;
+    items.push(...rows);
+    pagesFetched += 1;
+    if (typeof payload.pagination?.total === "number") total = payload.pagination.total;
+    else if (rows.length < pageSize) break;
   }
-  return payload;
+  return {
+    inventory: items,
+    pagination: { offset: 0, limit: pageSize, total: Number.isFinite(total) ? total : items.length },
+    pagesFetched,
+    truncated: Number.isFinite(total) && items.length < total,
+    rawFirstPage: firstRaw
+  };
 }
 
 async function safeSelection(selection: ApiSelection, key: string): Promise<ApiSection> {
