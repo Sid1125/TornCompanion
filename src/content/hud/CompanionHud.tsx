@@ -509,7 +509,7 @@ export function CompanionHud() {
       {expanded && (
         <section className="tc-panel" style={{ pointerEvents: "auto" }}>
           <header>
-            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.4.0</div></div>
+            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.5.0</div></div>
             <button className="tc-icon-button" onClick={() => setShowSettings(v => !v)} aria-label="Settings">⚙</button>
           </header>
 
