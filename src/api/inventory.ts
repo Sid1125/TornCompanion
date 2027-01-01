@@ -1,19 +1,13 @@
+import { buildUserInventoryUrl } from "./torn-endpoints";
+
 export interface InventoryItem {
   id?: number;
   name: string;
   quantity?: number;
   category?: string;
 }
-export function buildInventoryRequestUrl(category: string, apiKey: string): string {
-  const normalizedCategory = category.trim();
-  if (!normalizedCategory || normalizedCategory.length > 40) throw new Error("Enter a valid inventory category.");
-  if (!/^[a-zA-Z0-9]{16}$/.test(apiKey)) throw new Error("Torn API keys must be 16 characters.");
-  const url = new URL("https://api.torn.com/user/");
-  url.searchParams.set("selections", "inventory");
-  url.searchParams.set("cat", normalizedCategory);
-  url.searchParams.set("key", apiKey);
-  return url.toString();
-}
+export const buildInventoryRequestUrl = buildUserInventoryUrl;
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : undefined;
