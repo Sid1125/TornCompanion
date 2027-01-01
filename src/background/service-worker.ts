@@ -84,10 +84,10 @@ chrome.alarms.onAlarm.addListener(alarm => {
     const label = alarm.name.slice("tc-reminder:".length) || "Torn reminder";
     void chrome.notifications.create({
       type: "basic",
-      iconUrl: "icons/icon128.svg",
+      iconUrl: chrome.runtime.getURL("icons/icon128.svg"),
       title: "Torn Companion",
       message: label + " is ready to check. Open Torn and confirm in-game."
-    });
+    }).catch(() => undefined);
   }
 });
 
