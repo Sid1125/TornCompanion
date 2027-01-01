@@ -18,7 +18,7 @@ js=r"""
  const fixtures = FIXTURES, defaults = SETTINGS;
  const realNow=Date.now.bind(Date), started=realNow(); Date.now=()=>FIXTURE_NOW+(realNow()-started);
  const store = {}, listeners=[];
- let connected=true, settings=defaults, calls=[];
+ let connected=true, settings=defaults, calls=[], profile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,keepIds:[],watch:[]};
  let activeAlerts={jump:{id:'jump',label:'Check Happy Jump preparation',dueAt:Date.now(),event:'jump:fixture',ready:false,url:'https://www.torn.com/item.php'},'education:completion':{id:'education:completion',label:'Education completion',dueAt:Date.now()+3600000,event:'test',ready:false,url:'https://www.torn.com/education.php'}};
  const success=(data)=>({ok:true,data,updatedAt:Date.now(),stale:false});
  const inv=(category)=>{const payload=fixtures['user/inventory?cat='+category]?.inventory??{items:[]};return success({inventory:payload.items.filter(i=>!i.equipped&&!i.faction_owned).map(i=>({id:i.id,name:i.name,quantity:i.amount,category})),schemaRecognised:true,truncated:false,pagesFetched:1,timestamp:payload.timestamp});};
@@ -41,7 +41,7 @@ js=r"""
  globalThis.chrome={runtime:{sendMessage:async m=>{
    calls.push(m.type);
    switch(m.type){
-    case 'COMPANION_GET_STATUS':return {ok:true,connected,settings,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};
+    case 'COMPANION_GET_STATUS':return {ok:true,connected,settings,profile:connected?profile:undefined,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};
     case 'COMPANION_REFRESH':return {ok:true,data:core,updatedAt:core.bars.updatedAt};
     case 'COMPANION_ACCOUNT_SYNC':return {ok:true,connected,data:extra};
     case 'COMPANION_INVENTORY':return inv(m.category);
@@ -49,6 +49,7 @@ js=r"""
     case 'COMPANION_MARKET_PRICE':return quote(fixtures['market/'+m.itemId+'/itemmarket']);
     case 'COMPANION_HISTORY':return {ok:true,data:m.kind==='activity'?[1,2,3].map(i=>({...journal(i),id:'activity-'+i,capturedAt:Date.now()})):[]};
     case 'COMPANION_ALERT_ACTION':if(activeAlerts[m.id])activeAlerts[m.id]={...activeAlerts[m.id],snoozeUntil:Date.now()+15*60000};return {ok:true,reminders:activeAlerts};
+    case 'COMPANION_PROFILE':if(m.action==='save'&&m.expectedRevision===profile.revision){profile={...m.profile,revision:profile.revision+1};return {ok:true,profile};}return {ok:m.action==='get',profile};
     case 'COMPANION_SETTINGS':settings=m.settings;return {ok:true,settings};
     case 'COMPANION_CLEAR_KEY':connected=false;return {ok:true};
     case 'COMPANION_SET_KEY':connected=true;return {ok:true};
@@ -142,6 +143,14 @@ def main():
                 assert racing.get_attribute("target")=="_blank"
                 quick.click()
                 page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=1
+                # Focus is one click, persisted through the worker and restored here.
+                page.get_by_text("Personal focus · Balanced",exact=True).click()
+                page.get_by_role("button",name="Build wealth",exact=True).click()
+                page.get_by_role("button",name="Build wealth",exact=True).and_(page.locator('[aria-pressed="true"]')).wait_for()
+                page.get_by_text("Personal focus · Build wealth",exact=True).wait_for()
+                page.get_by_role("button",name="Balanced",exact=True).click()
+                page.get_by_text("Personal focus · Balanced",exact=True).click()
+                page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=1
                 if mode=='workspace':
                     nav=page.get_by_role('navigation',name='Workspace sections')
                     for group,sub,needle in [('Training','Training & journal','Automatic activity journal'),('Money','Money & stocks','Cash available now'),('Money','Owned inventory','Owned inventory'),('Money','Advanced scenarios','Conditional money scenarios'),('Merits & progress','Merit Hunter','Merit Hunter'),('Merits & progress','Progress','Progress over time'),('Activities',None,'Education planner'),('Inbox',None,'Notification inbox'),('Settings',None,'Connection & automation')]:
@@ -160,6 +169,20 @@ def main():
                             page.get_by_role('button',name='Snooze 15m').first.click()
                             assert 'COMPANION_ALERT_ACTION' in page.evaluate('globalThis.__fixtureCalls')
                         if group=='Settings':
+                            page.get_by_text("Optional targets & wallet reserve",exact=True).click()
+                            page.get_by_label("Keep at least this much cash ($)",exact=True).fill("1234")
+                            page.get_by_role("button",name="Save optional targets").click()
+                            page.get_by_role("button",name="Save optional targets").wait_for()
+                            page.get_by_label("Keep at least this much cash ($)",exact=True).fill("0")
+                            page.get_by_role("button",name="Save optional targets").click()
+                            page.get_by_text("Optional targets & wallet reserve",exact=True).click()
+                            page.get_by_text("Transfer preferences (no API key or history)",exact=True).click()
+                            page.get_by_role("button",name="Prepare export").click()
+                            value=page.get_by_label("Preferences JSON").input_value()
+                            assert json.loads(value)["preferences"]["focus"]=="balanced"
+                            assert "apiKey" not in value and "owner" not in value
+                            page.get_by_text("Transfer preferences (no API key or history)",exact=True).click()
+                            checks+=1
                             page.get_by_text('Quiet hours (device time)',exact=True).click()
                             assert 'COMPANION_SETTINGS' in page.evaluate('globalThis.__fixtureCalls')
                         if sub in ('Money & stocks','Merit Hunter','Training & journal'):page.screenshot(path=str(out/f'{mode}-{w}-{sub.split()[0]}.png'))

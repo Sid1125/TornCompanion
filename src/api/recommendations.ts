@@ -1,3 +1,6 @@
+import {spendingCapacity,travelScenarios} from "./travel-planning";
+import type {JumpGuide} from "./jump-guide";
+import type {CompanionAction} from "./action-queue";
 import { body, num, rec, type Sections } from "./account-sync";
 import { summarizeHonorCatalogue, type HonorEntry } from "./honor-hunter";
 import { summarizeFinance } from "./finance";
@@ -74,9 +77,10 @@ export function companyModifiers(job:unknown, points:unknown, catalogue:unknown)
 }
 export interface Advice {id:string; title:string; detail:string; value?:number; valueLabel?:string; note:string; url:string; priority:number;}
 const torn="https://www.torn.com/";
-export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advice[] {
+export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:JumpGuide,cashFloor=0,queue:CompanionAction[]=[]): Advice[] {
   const out:Advice[]=[];
   const m=core.money, bankroll=summarizeFinance(body(m),body(extra.networth),now);
+  const available=jump?spendingCapacity(core,jump,now,cashFloor).available:fresh(m,now,6*60_000)?bankroll.wallet:undefined;
   const bank=rec(rec(rec(body(m))?.money)?.city_bank);
   const bankUntil=num(bank?.until), profit=num(bank?.profit), amount=num(bank?.amount);
   if(fresh(m,now,10*60_000)&&bankUntil!==undefined&&profit!==undefined&&amount!==undefined) {
@@ -87,8 +91,8 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advi
     const rates=rec(body(extra.bankRates))?.bank;
     if(Array.isArray(rates)) for(const raw of rates.map(rec)) {
       const days=num(raw?.days), rate=num(raw?.rate);
-      if(days&&rate!==undefined&&bankroll.wallet!==undefined&&m.ok&&!m.stale&&extra.bankRates?.ok&&!extra.bankRates.stale) {
-        const capital=Math.min(bankroll.wallet,2_000_000_000);
+      if(days&&rate!==undefined&&available!==undefined&&m.ok&&!m.stale&&extra.bankRates?.ok&&!extra.bankRates.stale) {
+        const capital=Math.min(available!,2_000_000_000);
         if(capital>0)out.push({id:"bank:"+days,title:days+"-day bank term",detail:"Published APR "+rate+"% · $"+capital.toLocaleString()+" illustrative deposit",value:Math.floor(capital*rate/100*days/365),valueLabel:"Base est. profit",note:"Simple base APR estimate, no personalized merit or stock bonuses. Funds locked for term; confirm effective rate and investable amount.",url:torn+"bank.php",priority:40+Math.min(10,rate/10)});
       }
     }
@@ -100,7 +104,7 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advi
     const pack=Array.isArray(rec(body(extra.itemCatalogue))?.items)?(rec(body(extra.itemCatalogue))!.items as unknown[]).map(rec).find(i=>i?.name==="Drug Pack"):undefined;
     const q=pack?body(extra["quote:"+pack.id]) as MarketPriceSummary|undefined:undefined;
     const gross=q?.lowestListingPrice;const priceAge=q?.cacheTimestamp!==undefined?now-q.cacheTimestamp*1000:Infinity;
-    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(bankroll.wallet===undefined?"wallet unknown":bankroll.wallet>=cost?"within wallet (before fees)":"wallet shortfall $"+Math.ceil(cost-bankroll.wallet).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(sym.frequencyDays&&cost>0?" · "+(gross*.95/cost*365/sym.frequencyDays*100).toFixed(2)+"% annualized incremental income (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:fresh(m,now,10*60_000)&&fresh(stock,now,15*60_000)&&fresh(market,now,15*60_000)&&bankroll.wallet!==undefined&&bankroll.wallet>=cost?55:10});
+    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(available===undefined?"spendable cash unknown":available>=cost?"within cash after goal reserves (before fees)":"cash shortfall $"+Math.ceil(cost-available).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(sym.frequencyDays&&cost>0?" · "+(gross*.95/cost*365/sym.frequencyDays*100).toFixed(2)+"% annualized incremental income (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:fresh(m,now,10*60_000)&&fresh(stock,now,15*60_000)&&fresh(market,now,15*60_000)&&available!==undefined&&available>=cost?55:10});
   }
   for(const h of summarizeStockPortfolio(body(stock),body(market)).slice(0,3)) if(h.marketValue!==undefined)out.push({id:"stock:"+h.id,title:h.name,detail:h.shares.toLocaleString()+" shares held",value:Math.floor(h.marketValue*.999),valueLabel:"Est. sale proceeds",note:"After 0.1% stock sale fee; before any share-price change. Excludes unrealized gain/loss. Trading is restricted while abroad, jailed or hospitalized.",url:torn+"page.php?sid=stocks",priority:25});
   const travel=rec(rec(body(core.travel))?.travel), dest=travel?.destination;
@@ -108,35 +112,19 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now()): Advi
   const capacity=rec(rec(rec(body(extra.travelinventory))?.travelinventory)?.capacity), slots=rec(rec(body(extra.travelinventory))?.travelinventory)?.inventory;
   const free=typeof capacity?.base==="number"&&typeof capacity?.special==="number"&&Array.isArray(slots)?Math.max(0,capacity.base+capacity.special-slots.filter(s=>rec(s)?.item!=null).length):undefined;
   if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"travelagency.php",priority:35});
-  // Wiki reference standard flight times and prices as of 2027-01-01; use the
-  // last observed flight method only as a conditional scenario, never as eligibility.
-  const refs:Record<string,[number,number,number,number]>={"Mexico":[24,17,12,6500],"Cayman Islands":[33,23,17,10000],"Canada":[39,27,19,9000],"Hawaii":[127,89,63,11000],"United Kingdom":[151,106,75,18000],"Argentina":[158,111,79,21000],"Switzerland":[166,116,83,27000],"Japan":[213,149,107,32000],"China":[229,160,114,35000],"UAE":[257,180,128,32000]};
-  const method=String(travel?.method??"").toLowerCase();
-  if(Array.isArray(items)) for(const raw of items.map(rec)) {
+  // Local store spreads are catalogue/market proxies, not executable quotes.
+  if(fresh(extra.itemCatalogue,now,48*3600_000)&&Array.isArray(items)&&available!==undefined&&dest==="Torn")for(const raw of items.map(rec)){
     const id=num(raw?.id),name=raw?.name,val=rec(raw?.value);
-    if(!id||typeof name!=="string"||!Array.isArray(val?.shops))continue;
-    const quoteSection=extra["quote:"+id],q=body(quoteSection) as MarketPriceSummary|undefined;
-    if(!q?.lowestListingPrice||!quoteSection?.ok||quoteSection.stale||q.cacheTimestamp===undefined||now-q.cacheTimestamp*1000>75*60_000||now<q.cacheTimestamp*1000||!m?.ok||m.stale)continue;
-    for(const shop of val.shops.map(rec)) {
-      const buy=num(shop?.buy_price),country=shop?.country;
-      if(buy===undefined||buy<=0||typeof country!=="string"||bankroll.wallet===undefined||bankroll.wallet<buy||typeof dest!=="string"||(dest!=="Torn"&&country!==dest))continue;
-      const perUnit=q.lowestListingPrice*.95-buy;if(perUnit<=0)continue;
-      if(country==="Torn"){
-        out.push({id:"spread:"+id+":"+country,title:name+" · local shop",detail:"Shop $"+buy.toLocaleString()+" / listing $"+q.lowestListingPrice.toLocaleString(),value:Math.floor(perUnit),valueLabel:"Net / unit",note:"After 5% item-market sale tax. Store stock and sell-through unknown; time and liquidity not estimated.",url:torn+"city.php",priority:35});continue;
-      }
-      const ref=refs[country], alreadyAbroad=dest===country;
-      if(!ref||free===undefined||free<=0)continue;
-      const airstrip=method.includes("airstrip"), privateFlight=method.includes("private")||method.includes("wlt");
-      const minutes=privateFlight?ref[2]:airstrip?ref[1]:ref[0];
-      // Standard ticket cost conservatively counted per leg; other methods use
-      // observed method from last flight only as a conditional scenario.
-      const flightFee=alreadyAbroad||airstrip||privateFlight?0:ref[3]*2;
-      const quantity=Math.min(free,Math.floor((bankroll.wallet-flightFee)/buy));
-      if(quantity<=0)continue;
-      const profit=perUnit*quantity-flightFee,hours=minutes*(alreadyAbroad?1:2)/60;
-      if(profit<=0)continue;
-      out.push({id:"spread:"+id+":"+country,title:name+" · "+country,detail:quantity+" units · "+Math.round(hours*60)+"m estimated travel · $"+Math.floor(profit/hours).toLocaleString()+"/flight hour",value:Math.floor(profit),valueLabel:"Scenario net",note:"5% market sale tax and "+(flightFee?"$"+flightFee.toLocaleString()+" conservative ticket cost":"conditional free/return travel")+" included. Last observed flight method scenario, actual capacity, stock and sale price may change; waiting/sale time excluded.",url:torn+"travelagency.php",priority:45});
+    if(!id||typeof name!=="string"||raw?.is_tradable!==true||!Array.isArray(val?.shops))continue;
+    const section=extra["quote:"+id],q=body(section) as MarketPriceSummary|undefined,at=q?.cacheTimestamp===undefined?undefined:q.cacheTimestamp*1000;
+    if(!fresh(section,now,30*60_000)||at===undefined||at>now||now-at>75*60_000||!(q?.lowestListingPrice!>0)||!(q?.lowestListingQuantity!>0))continue;
+    for(const shop of val.shops.map(rec)){
+      const buy=num(shop?.buy_price);
+      if(shop?.country!=="Torn"||!buy||buy<=0||buy>available)continue;
+      const net=Math.floor(q!.lowestListingPrice!*.95-buy);if(net<=0)continue;
+      out.push({id:"spread:"+id+":Torn",title:name+" · local shop",detail:"Catalogue buy $"+buy.toLocaleString()+" / listing $"+q!.lowestListingPrice!.toLocaleString(),value:net,valueLabel:"Net proxy / unit",note:"5% sale fee assumption, verified cash after reserves. Store stock and sell-through unknown.",url:torn+"city.php",priority:35});
     }
   }
+  if(jump)for(const r of travelScenarios(core,extra,jump,queue,now,cashFloor).rows)out.push({id:"spread:"+r.itemId+":"+r.destination,title:r.name+" · "+r.destination,detail:r.quantity+" units · "+r.roundTripMinutes+"m standard round trip · $"+Math.floor(r.perHour).toLocaleString()+"/flight hour",value:r.net,valueLabel:"Conditional net proxy",note:"Conservative two-fee allowance and 5% sale fee assumption. Foreign stock, actual travel costs and future resale unverified. "+r.warnings.join(" "),url:torn+"travelagency.php",priority:35});
   return out.sort((a,b)=>b.priority-a.priority);
 }

@@ -13,7 +13,18 @@ function museumIds(extra:Sections){
  if(!Array.isArray(sets)||!sets.length||!sets.every(s=>{const items=rec(s)?.items;return Array.isArray(items)&&items.length>0&&items.every(i=>typeof i==="number"&&Number.isSafeInteger(i)&&i>0);}))return undefined;
  return new Set(sets.flatMap(s=>rec(s)!.items as number[]));
 }
-export function ownedInventoryValues(extra:Sections,now=Date.now()):InventoryValue[]{
+/** Conservatively reserve an observed own OC requirement, including last-known
+ * data during transient failures; never infer another member's requirement. */
+export function reservedInventoryIds(core:Sections,extra:Sections):number[]{
+ const id=num(rec(rec(body(core.basic))?.profile)?.id),crime=rec(rec(body(extra.organizedcrime))?.organizedCrime);
+ if(!id||!Number.isSafeInteger(id)||!["Recruiting","Planning"].includes(String(crime?.status))||!Array.isArray(crime?.slots))return [];
+ return [...new Set(crime.slots.flatMap(raw=>{
+   const slot=rec(raw),need=num(rec(slot?.item_requirement)?.id);
+   return num(rec(slot?.user)?.id)===id&&need!==undefined&&Number.isSafeInteger(need)&&need>0?[need]:[];
+ }))];
+}
+export function ownedInventoryValues(extra:Sections,now=Date.now(),keepIds:readonly number[]=[],requiredIds:readonly number[]=[]):InventoryValue[]{
+ const keep=new Set(keepIds),required=new Set(requiredIds);
  const catalog=new Map((fresh(extra.itemCatalogue,now,48*3600_000)?catalogueRows(extra):[]).flatMap(r=>typeof r?.id==="number"?[[r.id,r]] as const:[])), museum=fresh(extra.museumCatalogue,now,48*3600_000)?museumIds(extra):undefined;
  const inventory=new Map<number,{name:string;category:string;quantity:number}>();
  for(const [key,section] of Object.entries(extra)){
@@ -30,15 +41,15 @@ export function ownedInventoryValues(extra:Sections,now=Date.now()):InventoryVal
    const quoteTime=quote?.cacheTimestamp!==undefined?quote.cacheTimestamp*1000:undefined;
    const validQuote=fresh(q,now,30*60_000)&&quoteTime!==undefined&&quoteTime<=now&&now-quoteTime<=75*60_000&&(quote?.lowestListingPrice??0)>0;
    const shop=Array.isArray(val?.shops)?Math.max(0,...val.shops.map(s=>{const o=rec(s);return o?.country==="Torn"?(num(o.sell_price)??0):0;})):0;
-   const protection=!tradable||!safeCategories.has(item.category)||!!findVerifiedHappyItem(item.name)||!museum||museum.has(id);
-   const reason=!tradable?"Tradeability unavailable or restricted":!safeCategories.has(item.category)||findVerifiedHappyItem(item.name)?"Consumable or non-trade category":!museum?"Museum catalogue unavailable":museum.has(id)?"Collection material":"Reviewable personal stock";
+   const protection=keep.has(id)||required.has(id)||!tradable||!safeCategories.has(item.category)||!!findVerifiedHappyItem(item.name)||!museum||museum.has(id);
+   const reason=keep.has(id)?"Personal keep list":required.has(id)?"Observed own organized-crime requirement":!tradable?"Tradeability unavailable or restricted":!safeCategories.has(item.category)||findVerifiedHappyItem(item.name)?"Consumable or non-trade category":!museum?"Museum catalogue unavailable":museum.has(id)?"Collection material":"Reviewable personal stock";
    return [{id,...item,catalogueValue:price!==undefined&&price>0?price*item.quantity:undefined,
      quotedNet:tradable&&validQuote?Math.floor(quote!.lowestListingPrice!*item.quantity*(1-tax)):undefined,
      shopNet:tradable&&shop>0?shop*item.quantity:undefined,protected:protection,reason,quoteTime:validQuote?quoteTime:undefined}];
  }).sort((a,b)=>(b.quotedNet??b.catalogueValue??b.shopNet??0)-(a.quotedNet??a.catalogueValue??a.shopNet??0));
 }
-export function liquidationQuoteCandidates(extra:Sections,now=Date.now()):number[]{
- return ownedInventoryValues(extra,now).filter(x=>!x.protected&&(x.catalogueValue??0)>0).slice(0,3).map(x=>x.id);
+export function liquidationQuoteCandidates(extra:Sections,now=Date.now(),keepIds:readonly number[]=[]):number[]{
+ return ownedInventoryValues(extra,now,keepIds).filter(x=>!x.protected&&(x.catalogueValue??0)>0).slice(0,3).map(x=>x.id);
 }
 /** Only explicitly parse a cash or named item payout, not passive or vague bonuses. */
 export function parsePayout(description:unknown,catalogue:unknown[]):{cash?:number;itemId?:number;quantity?:number}|undefined{

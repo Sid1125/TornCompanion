@@ -76,6 +76,17 @@ it("integrates worker messages, private key transport, deduped notifications and
   onAlarm.listeners[0]({name:"tc-jump-watch"});
   await vi.waitFor(async()=>expect((await send({type:"COMPANION_GET_STATUS"})).reminders.jump).toMatchObject({label:"Happy Jump Ready",ready:true}));
   expect(alarms.has("tc-auto:jump")).toBe(true);
+  const beforeProfile=await send({type:"COMPANION_PROFILE",action:"get"});
+  expect(beforeProfile.profile).toMatchObject({revision:0,focus:"balanced"});
+  const saved=await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{...beforeProfile.profile,focus:"training",keepIds:[206],watch:[{id:206,buyBelow:900000}],apiKey:fixtureKey}});
+  expect(saved).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206]}});
+  expect(JSON.stringify(saved)).not.toContain(fixtureKey);
+  expect(await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{focus:"money"}})).toMatchObject({ok:false,profile:{revision:1,focus:"training"}});
+  expect((await send({type:"COMPANION_GET_STATUS"})).profile).toMatchObject({revision:1,focus:"training"});
+  // Current watch candidate is a documented quote from the jump watcher.
+  expect((await send({type:"COMPANION_GET_STATUS"})).reminders["watch:206"]).toMatchObject({ready:true});
+  onAlarm.listeners[0]({name:"tc-auto:watch:206"});
+  await vi.waitFor(()=>expect(chromeMock.notifications.create).toHaveBeenCalledWith("tc-auto:watch:206",expect.objectContaining({message:expect.stringContaining("price meets saved threshold")}),expect.any(Function)));
   onAlarm.listeners[0]({name:"tc-auto:jump"});
   await vi.waitFor(()=>expect(chromeMock.notifications.create).toHaveBeenCalledWith("tc-auto:jump",expect.objectContaining({title:"Happy Jump Ready"}),expect.any(Function)));
   const delivered=chromeMock.notifications.create.mock.calls.length;
@@ -98,6 +109,11 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(await send({type:"COMPANION_CLEAR_KEY"})).toMatchObject({ok:true});
   expect(session.all.tornApiKey).toBeUndefined();
   expect(Object.keys(session.all).filter(k=>k.startsWith("tc:cache:"))).toEqual([]);
-  expect(await send({type:"COMPANION_GET_STATUS"})).toMatchObject({connected:false});
+  expect(await send({type:"COMPANION_GET_STATUS"})).toMatchObject({connected:false,profile:undefined});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:false});
+  // The same verified account restores its own preferences after reconnect.
+  expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206]}});
+  await send({type:"COMPANION_CLEAR_KEY"});
  }finally{clock.mockRestore();vi.unstubAllGlobals();}
 });

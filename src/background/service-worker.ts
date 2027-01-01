@@ -6,6 +6,9 @@ import { openDB } from "idb";
 import { captureHistory, historyList, historyPut, historyClear, type HistoryKind } from "../shared/history-store";
 import { deriveJumpGuide, observedJumpRun, withJumpRun, jumpPreferences, type JumpRun } from "../api/jump-guide";
 import { museumSets, fresh as freshObservation } from "../api/life-planner";
+import { type GoalProfile } from "../api/goal-profile";
+import { readProfile,updateProfile } from "../shared/profile-store";
+import { watchObservations,watchSignals } from "../api/price-watch";
 
 const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget", SCHEDULE="tc:optional-schedule", HEALTH="tc:last-sync-health", JUMP_RUN="tc:jump-run", JUMP_WATCH="tc-jump-watch";
 const db=()=>openDB("tc-private-credential",1,{upgrade(d){d.createObjectStore("key");}});
@@ -15,6 +18,8 @@ let core:Sections={}, extras:Sections={};
 let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined, jumpPending:Promise<void>|undefined;
 let generation=0;
 let ownerId:number|undefined;
+let profile:GoalProfile|undefined;
+let profilePending:Promise<GoalProfile|undefined>|undefined;
 const local=chrome.storage.local, session=chrome.storage.session;
 const getSettings=async()=>settings=normalizeSettings((await local.get(SETTINGS))[SETTINGS]);
 async function storedKey():Promise<string|undefined> {
@@ -28,7 +33,7 @@ async function cancelAlerts(all=false) {
   for(const id of Object.keys(await new Promise<object>(resolve=>chrome.notifications.getAll(resolve)))) if(id.startsWith("tc-")) await chrome.notifications.clear(id);
 }
 async function clearConnection(removeKey:boolean) {
-  generation++; ownerId=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
+  generation++; ownerId=undefined;profile=undefined;profilePending=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
   if(removeKey) {
     await session.remove(KEY);
     const d=await db(); await d.delete("key",KEY); d.close();
@@ -65,6 +70,14 @@ async function verifiedOwner(a:AccountSync):Promise<number|undefined>{
   if(id!==undefined&&Number.isSafeInteger(id)&&id>0)ownerId=id;
   return ownerId;
 }
+async function accountProfile(a:AccountSync):Promise<GoalProfile|undefined>{
+ if(a!==account)return;
+ if(profile)return profile;
+ if(profilePending)return profilePending;
+ const epoch=generation;
+ const task=(async()=>{const id=await verifiedOwner(a);if(id===undefined||epoch!==generation)return;const next=await readProfile(id);if(epoch===generation&&a===account){profile=next;return next;}})();
+ profilePending=task;try{return await task;}finally{if(profilePending===task)profilePending=undefined;}
+}
 const ready=async()=>{
   await getSettings();
   await session.setAccessLevel({accessLevel:"TRUSTED_CONTEXTS"});
@@ -88,7 +101,7 @@ function syncReminders() {
   const task=reminderQueue.then(async()=>{
     if(epoch!==generation) return;
     const pref=(await local.get("happyPreferences")).happyPreferences;
-    const rawGuide=deriveJumpGuide(core,extras,pref);
+    const rawGuide=deriveJumpGuide(core,extras,pref,Date.now(),profile?.cashFloor);
     const previousRun=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
     const run=observedJumpRun(previousRun,rawGuide,settings.activityLogs?extras:{},Date.now());
     if(epoch!==generation)return;
@@ -111,7 +124,18 @@ function syncReminders() {
     const dynamic=observedPlannerCategories(core,extras);
     for(const id of Object.keys(previous??{}))if(dynamic.has(id.split(":")[0])&&id.includes(":"))observed.add(id);
     if(freshObservation(extras.museumCatalogue,Date.now(),48*3600_000))for(const set of museumSets(extras))if(set.completeSets!==undefined)observed.add("museum:"+set.name);
-    const next=reconcileReminders(previous??{},deriveSignals(core,extras,settings,pref,guided),observed,settings,Date.now());
+    const watch=profile?watchObservations(core,extras,guided,profile,Date.now()):[];
+    for(const id of Object.keys(previous??{}))if(id.startsWith("watch:"))observed.add(id);
+    const next=reconcileReminders(previous??{},[...deriveSignals(core,extras,settings,pref,guided),...watchSignals(watch,Date.now())],observed,settings,Date.now());
+    // Retain delivered dedupe during unknown data, not a pending alert.
+    if(settings.alerts.watch!==false&&!profile)for(const old of Object.values(previous??{})){
+      if(old.id.startsWith("watch:")&&old.delivered)next[old.id]={...old,ready:false};
+    }
+    if(settings.alerts.watch!==false)for(const w of watch)if(w.state==="unknown"||w.state==="unfunded"){
+      const old=previous?.["watch:"+w.id];
+      if(old?.delivered&&old.event==="watch:"+w.id+":"+w.threshold)next[old.id]={...old,ready:false};
+    }
+    for(const id of Object.keys(previous??{}))if(id.startsWith("watch:")&&!next[id]?.ready)await chrome.notifications.clear("tc-auto:"+id);
     // Preserve only already-delivered dedupe state across temporary data gaps.
     // Pending readiness is cancelled immediately when no longer established.
     if(!next.jump&&previous?.jump?.delivered&&settings.alerts.jump!==false&&jumpPreferences(pref).enabled&&!["complete","review","paused"].includes(guided.stage)){
@@ -154,6 +178,8 @@ async function refreshCore(a:AccountSync):Promise<Sections> {
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid) {await clearConnection(true);return data;}
     core=mergeObserved(core,data);
+    await auxiliary("Goal preferences unavailable",()=>accountProfile(a));
+    if(epoch!==generation)return {};
     await auxiliary("Sync health storage unavailable",()=>saveHealth("core",core,epoch));
     await auxiliary("Notification update unavailable",syncReminders);
     return epoch===generation?core:{};
@@ -167,8 +193,10 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
   const p=(async()=>{
     if(!core.basic)await refreshCore(a);
     if(epoch!==generation)return {};
+    await auxiliary("Goal preferences unavailable",()=>accountProfile(a));
+    if(epoch!==generation)return {};
     await auxiliary("Optional schedule storage unavailable",async()=>a.restoreSchedule((await session.get(SCHEDULE))[SCHEDULE]));
-    const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync});
+    const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync,watchIds:profile?.watch.map(w=>w.id),keepIds:profile?.keepIds});
     if(!settings.activityLogs){delete data.activityToday;delete data.activityYesterday;}
     if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;}
     if(epoch!==generation)return {};
@@ -194,6 +222,7 @@ async function refreshJump(a:AccountSync) {
   if(jumpPending)return jumpPending;
   const epoch=generation;
   const task=(async()=>{
+    await auxiliary("Goal preferences unavailable",()=>accountProfile(a));
     await refreshCore(a);
     if(epoch!==generation)return;
     const data=await a.jumpInputs();
@@ -243,7 +272,13 @@ chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   const records=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
   let r=records?.[id];
   if(alarm.name.startsWith("tc-auto:")&&(!r||r.delivered||!alertEnabled(id,settings)||!await storedKey()))return;
-  if(id==="jump"&&r){
+  if(id.startsWith("watch:")&&r){
+    // No stale or unfunded watch notification; re-evaluate from current
+    // cached API observations. Background sync may refresh independently.
+    await syncReminders();
+    r=((await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined)?.[id];
+    if(!r||!r.ready||r.delivered||(r.snoozeUntil??0)>Date.now())return;
+  }else if(id==="jump"&&r){
     // No forecast, snooze, or old inventory can independently trigger Ready.
     if(await watchEnabled()){const a=await connection();if(a)await refreshJump(a);}
     else await syncReminders();
@@ -287,8 +322,29 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     const type=message?.type;
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")+(typeof message.view==="string"&&["home","jump","training","finance","inventory","advisor","merits","progress","planner","daily","settings"].includes(message.view)?"?view="+message.view:"")});return {ok:true};}
     if(type==="COMPANION_GET_STATUS"){
+      const epoch=generation;
+      if(!profile&&ownerId!==undefined&&account)await auxiliary("Goal preferences unavailable",()=>accountProfile(account!));
       const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
-      return {ok:true,connected:!!await storedKey(),settings,jumpRun:(await session.get(JUMP_RUN))[JUMP_RUN],reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{auxiliaryWarning,used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
+      const connected=!!await storedKey(),jumpRun=(await session.get(JUMP_RUN))[JUMP_RUN],reminders=(await session.get(REMINDERS))[REMINDERS]??{};
+      if(epoch!==generation)return {ok:false,error:"Connection changed."};
+      return {ok:true,connected,settings,profile,jumpRun,reminders,health:{auxiliaryWarning,used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
+    }
+    if(type==="COMPANION_PROFILE"){
+      const requestEpoch=generation,a=await connection();
+      if(!a||a!==account||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account first."};
+      const current=await accountProfile(a),id=ownerId;
+      if(!current||id===undefined||requestEpoch!==generation)return {ok:false,error:"Account preferences unavailable."};
+      if(message.action==="get")return {ok:true,profile:current};
+      if(message.action!=="save"||!Number.isSafeInteger(message.expectedRevision))return {ok:false,error:"Unsupported preference request."};
+      const result=await updateProfile(id,message.profile,message.expectedRevision);
+      if(requestEpoch!==generation||a!==account)return {ok:false,error:"Connection changed."};
+      if(!profile||profile.revision<=result.profile.revision)profile=result.profile;
+      if(!result.ok)return {ok:false,profile,error:"Preferences changed in another tab; review and try again."};
+      await auxiliary("Profile notification update unavailable",syncReminders);
+      // Hint other surfaces to reload via the worker; never store preferences
+      // or the verified owner in Torn's origin or page-visible storage.
+      await auxiliary("Preference refresh signal unavailable",()=>local.set({"tc:profile-revision":Date.now()}));
+      return requestEpoch===generation&&a===account?{ok:true,profile}:{ok:false,error:"Connection changed."};
     }
     if(type==="COMPANION_HISTORY"){
       const requestEpoch=generation,a=await connection();
@@ -350,6 +406,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       if(!info.ok){await clearConnection(true);return info;}
       const owner=await verifiedOwner(a!);
       if(owner===undefined){await clearConnection(true);return {ok:false,error:"Could not verify the key's Torn account ID."};}
+      await auxiliary("Goal preferences unavailable",()=>accountProfile(a!));
       if(message.remember===true){const d=await db();await d.put("key",key,KEY);d.close();}
       await local.set({"tc:connection-state":{connected:true,revision:Date.now()}});await configureBackground();return {ok:true,connected:true};
     }
@@ -368,14 +425,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const data=await refreshCore(a);const disconnected=!await storedKey();
       if(disconnected)return {ok:false,connected:false,error:"API key disconnected."};
       if(requestEpoch!==generation)return {ok:false,error:"Connection changed during refresh."};
-      return {ok:true,data,updatedAt:data.bars?.ok?data.bars.updatedAt:undefined};
+      return {ok:true,data,profile,updatedAt:data.bars?.ok?data.bars.updatedAt:undefined};
     }
     if(type==="COMPANION_ACCOUNT_SYNC") {
       auxiliaryWarning=undefined;
       const data=await refreshExtras(a),connected=!!await storedKey();
       if(!connected)return {ok:false,connected:false,error:"API key disconnected."};
       if(requestEpoch!==generation)return {ok:false,error:"Connection changed during refresh."};
-      return {ok:true,connected:true,data};
+      return {ok:true,connected:true,data,profile};
     }
     if(type==="COMPANION_SELECTION")return checkResult(await a.user(String(message.selection??""),typeof message.category==="string"?message.category:undefined),requestEpoch);
     if(type==="COMPANION_TORN_SELECTION")return checkResult(await a.public(String(message.selection??"")),requestEpoch);

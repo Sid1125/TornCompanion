@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.9 — Personal goals, protected holdings and observation recap
+
+- Account-scoped goal profiles with optimistic revisions, focus ranking, stat/energy/wallet/stock targets and personal spending reserve.
+- Reserve-aware jump, travel, bank, market and stock scenarios; protect pinned inventory and observed own OC requirements from sale review.
+- Bounded personal item-price watchlist with fresh quantity/affordability checks, deduplicated threshold alerts and manual links.
+- Evidence-only account recap with actual observation timestamps, separate wallet/net-worth/stat deltas, prior-day verified gym energy and no causal gain claims.
+- Local non-secret preference transfer with preview; basic/detailed read presets and integrated native controls.
+- Added unit/browser/worker regressions; no new API endpoint or host permission.
+
 ## 1.0.0-rc.8 — Reliability and native workflows
 
 - Structured, redacted HTTP/API/network/schema/storage failure classifications, bounded retry and last-known stale data; isolated optional sync groups, history and reminder failures from successful refresh.

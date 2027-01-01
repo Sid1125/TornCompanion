@@ -1,10 +1,12 @@
+import {toggleKeep,toggleWatch,MAX_KEEP,MAX_WATCH,type GoalProfile} from "../api/goal-profile";
+import {trainingDirection} from "../api/goal-intelligence";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {pageKind,marketItemId,marketItemUrl,contextModel,contextualQuote,contextualAwards,contextualGyms,marketCatalogue,type PageKind,type ContextView,type ContextRow} from "../api/page-context";
 import {travelScenarios,spendingCapacity,TRAVEL_REFERENCE} from "../api/travel-planning";
 import {formatDuration} from "../api/dashboard";
 import type {Sections} from "../api/account-sync";
-import {ownedInventoryValues,stockPayoutCandidates} from "../api/portfolio-intelligence";
+import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from "../api/portfolio-intelligence";
 import type {JumpGuide} from "../api/jump-guide";
 import type {CompanionAction} from "../api/action-queue";
 import css from "./contextual.css?inline";
@@ -56,18 +58,19 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
 }
 interface Props{
  enabled:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:(p:GoalProfile)=>Promise<boolean>;
  open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
 }
 function Row({row,open}:{row:ContextRow;open:Props["open"]}){
  return <div className="tcx-row"><div><strong>{row.label}</strong>{row.detail&&<small>{row.detail}</small>}</div><div className="tcx-row-end">{row.value&&<b>{row.value}</b>}{row.url&&<a href={row.url} target="_blank" rel="noopener noreferrer">{row.linkLabel??"Review ↗"}</a>}{!row.url&&row.view&&<button type="button" onClick={()=>open(row.view!)}>Review</button>}</div>{row.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(row.percent*10)/10}><i style={{width:Math.max(0,Math.min(100,row.percent))+"%"}}/></div>}</div>;
 }
 const dollars=(x:number|undefined)=>x===undefined?"Unavailable":"$"+Math.round(x).toLocaleString("en-US");
-function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,autoSync}:{kind:"items"|"market";extra:Sections;core:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean}){
+function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,autoSync,profile,profileReady,profileBusy,saveProfile}:{kind:"items"|"market";extra:Sections;core:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean;profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:Props["saveProfile"]}){
  const [search,setSearch]=useState(""),[chosen,setChosen]=useState<number|undefined>(routeItemId),[message,setMessage]=useState("");
  const attempted=useRef<number|undefined>(undefined);
  useEffect(()=>{setChosen(routeItemId);setSearch("");setMessage("");attempted.current=undefined;},[routeItemId]);
  const minute=Math.floor(now/60_000);
- const inv=useMemo(()=>ownedInventoryValues(extra,now),[extra,minute]);
+ const inv=useMemo(()=>ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra)),[core,extra,minute,profile.keepIds]);
  const catalogue=useMemo(()=>marketCatalogue(extra,now),[extra,minute]);
  const needed=useMemo(()=>new Set(jump.supplies.filter(s=>s.needed>0&&s.id!==undefined).map(s=>s.id!)),[jump.supplies]);
  const [filter,setFilter]=useState<"all"|"needed"|"review"|"protected">("all");
@@ -87,13 +90,16 @@ function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,aut
  const defaults=[...featured,...inv.filter(i=>!i.protected).slice(0,4)].filter((item,index,all)=>all.findIndex(i=>i.id===item.id)===index).slice(0,5);
  const options=kind==="market"&&!search.trim()?defaults:matches.slice(0,8);
  async function fetchQuote(id:number){setMessage("");const ok=await quote(id);if(!ok)setMessage("Quote unavailable. Check the sync status or try again later.");}
- const spending=spendingCapacity(core,jump,now);
+ const spending=spendingCapacity(core,jump,now,profile.cashFloor);
  const result=item&&<div className="tcx-item-result">
     <div className="tcx-lookup-head"><strong>{item.name}</strong>{kind==="items"&&<a href={marketItemUrl(item.id)} target="_blank" rel="noopener noreferrer">Open market ↗</a>}<button type="button" disabled={quoteLoading!==undefined} onClick={()=>void fetchQuote(item.id)}>{quoteLoading===item.id?"Checking…":"Check API price"}</button></div>
     <small>{owned?owned.quantity.toLocaleString()+" owned · "+(owned.protected?"Protected: "+owned.reason:"Reviewable · "+owned.reason):"Owned quantity not verified"}</small>
     {q?<><div className="tcx-price"><b>{dollars(q.price)} each</b><span>{q.quantity.toLocaleString()} at lowest price · {Math.max(0,Math.floor((now-q.at)/60_000))}m old</span></div><small>Listing snapshot, not guaranteed execution or resale. {owned?.shopNet!==undefined?"Shop estimate "+dollars(owned.shopNet)+". ":""}{owned?.quotedNet!==undefined?"Net listing proxy "+dollars(owned.quotedNet)+" for owned quantity (5% fee assumption).":""}</small></>:<small>No recent, quantity-verified listing. Catalogue values are not buy prices.</small>}
     {q&&kind==="market"&&<small>{spending.available===undefined?spending.reason:("Cash after jump reserve "+dollars(spending.available)+" · at most "+Math.min(q.quantity,Math.floor(spending.available/q.price)).toLocaleString()+" at observed lowest price. "+spending.reason)}</small>}
-    {message&&<small role="status">{message}</small>}
+    <div className="tcx-filters">
+      <button type="button" disabled={!profileReady||profileBusy||(!profile.watch.some(w=>w.id===item.id)&&profile.watch.length>=MAX_WATCH)} aria-pressed={profile.watch.some(w=>w.id===item.id)} onClick={()=>void saveProfile(toggleWatch(profile,item.id))}>{profile.watch.some(w=>w.id===item.id)?"Watching · remove":"Watch price"}</button>
+      {owned&&<button type="button" disabled={!profileReady||profileBusy||(!profile.keepIds.includes(item.id)&&profile.keepIds.length>=MAX_KEEP)} aria-pressed={profile.keepIds.includes(item.id)} onClick={()=>void saveProfile(toggleKeep(profile,item.id))}>{profile.keepIds.includes(item.id)?"Kept · remove":"Keep item"}</button>}
+    </div>{message&&<small role="status">{message}</small>}
    </div>;
  const controls=<>
    <label className="tcx-search"><span>Search {kind==="items"?"owned inventory":"item catalogue"}</span><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setChosen(undefined);setMessage("");}} placeholder={kind==="items"?"Item name…":"e.g. Xanax"} /></label>
@@ -108,10 +114,11 @@ function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,aut
 
  </div>;
 }
-function GymComparison({extra,now}:{extra:Sections;now:number}){
- const [stat,setStat]=useState<"strength"|"defense"|"speed"|"dexterity">("strength");
+function GymComparison({extra,now,profile}:{extra:Sections;now:number;profile:GoalProfile}){
+ const direction=trainingDirection(extra,profile,now);
+ const [stat,setStat]=useState<"strength"|"defense"|"speed"|"dexterity">(direction?.stat??"strength");
  const gyms=contextualGyms(extra,now).filter(g=>g.stats[stat]!==undefined).sort((a,b)=>b.stats[stat]-a.stats[stat]||a.name.localeCompare(b.name));
- return <details className="tcx-details"><summary>Compare unlocked gym modifiers</summary>
+ return <details className="tcx-details"><summary>Compare unlocked gym modifiers</summary>{direction&&<small>Personal direction: {direction.stat} · {direction.reason}</small>}
  <label className="tcx-search"><span>Stat to compare</span><select value={stat} onChange={e=>setStat(e.target.value as typeof stat)}>{(["strength","defense","speed","dexterity"] as const).map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></label>
  {gyms.length?gyms.slice(0,5).map(g=><div key={g.id} className="tcx-row"><strong>{g.name}{g.current?" · Current":""}</strong><div className="tcx-row-end"><b>{g.stats[stat]} modifier</b><small>{g.energyCost===undefined?"Energy cost unknown":g.energyCost+" E per train"}</small></div></div>):<small>Recent gym unlocks and catalogue modifiers are required.</small>}
  <small>Modifier comparison only; actual gains depend on happiness and other factors. Switch gyms manually if desired.</small></details>;
@@ -125,7 +132,7 @@ function AwardSearch({extra,now,open}:{extra:Sections;now:number;open:Props["ope
  {found.length>6&&<small>Showing 6 of {found.length}. Refine your search.</small>}</details>;
 }
 function StockComparison({props}:{props:Props}){
- const spending=spendingCapacity(props.core,props.jump,props.now);
+ const spending=spendingCapacity(props.core,props.jump,props.now,props.profile.cashFloor);
  const [longTerm,setLongTerm]=useState(false);
  const rows=useMemo(()=>stockPayoutCandidates(props.extra,props.core,props.now),[props.extra,props.core,Math.floor(props.now/60000)]);
  const funded=rows.filter(r=>spending.available!==undefined&&r.capital<=spending.available);
@@ -139,7 +146,7 @@ function StockComparison({props}:{props:Props}){
  </details>;
 }
 function TravelComparison({props}:{props:Props}){
- const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now),[props.core,props.extra,props.jump,props.queue,Math.floor(props.now/60000)]);
+ const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now,props.profile.cashFloor),[props.core,props.extra,props.jump,props.queue,props.profile.cashFloor,Math.floor(props.now/60000)]);
  return <details className="tcx-details"><summary>Compare conditional travel trades</summary>
  <small>{plan.reason} {plan.capacity!==undefined?"· "+plan.capacity+" observed free slots.":""}</small>
  {plan.rows.map(r=><div key={r.destination+":"+r.itemId} className="tcx-row"><div><strong>{r.destination} · {r.name} × {r.quantity}</strong><small>{formatDuration(r.roundTripMinutes*60)} standard flight time (round trip) · {dollars(r.cost)} total cost incl. {dollars(r.flightAllowance)} conservative flight allowance · {dollars(r.buyPrice)} catalogue buy / {dollars(r.listingPrice)} listing proxy each</small><small>Quote observed {new Date(r.quoteAt).toLocaleTimeString()} · assumed 5% selling fee · foreign stock unverified</small>{r.warnings.map(w=><small key={w}>⚠ {w}</small>)}</div><div className="tcx-row-end"><b>{dollars(r.net)} proxy net</b><small>{dollars(r.perHour)}/flight hour</small></div></div>)}
@@ -147,11 +154,11 @@ function TravelComparison({props}:{props:Props}){
 }
 function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
  const [collapsed,setCollapsed]=useState(false);
- const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now),[kind,props.core,props.extra,props.jump,props.queue,Math.floor(props.now/5000)]);
+ const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now,props.profile),[kind,props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/5000)]);
  const selectedMarket=kind==="market"&&routeItemId!==undefined;
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
  const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
- const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync}/>;
+ const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync} profile={props.profile} profileReady={props.profileReady} profileBusy={props.profileBusy} saveProfile={props.saveProfile}/>;
  return <section className="tcx-panel" data-kind={kind} aria-label={model.title}>
    <header className="tcx-header"><div><span className="tcx-emblem" aria-hidden="true">TC</span><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
    {!collapsed&&<div id="tcx-body" className="tcx-body">
@@ -160,7 +167,7 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
     {model.metrics.length>0&&<div className="tcx-metrics">{model.metrics.filter(m=>!selectedMarket||m.label==="Wallet").map(m=><div key={m.label} className="tcx-metric"><small>{m.label}</small><strong>{m.value}</strong>{m.detail&&<small>{m.detail}</small>}{m.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={m.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.percent)}><i style={{width:Math.max(0,Math.min(100,m.percent))+"%"}}/></div>}</div>)}</div>}
     {visibleRows.length>0&&<div className="tcx-rows">{visibleRows.map(row=><Row row={row} key={row.id} open={props.open}/>)}</div>}
     {remaining.length>0&&<details className="tcx-details"><summary>{remaining.length} more {kind==="items"||kind==="market"?"items":"observations"}</summary>{remaining.map(row=><Row row={row} key={row.id} open={props.open}/>)}</details>}
-    {kind==="gym"&&<GymComparison extra={props.extra} now={props.now}/>}
+    {kind==="gym"&&<GymComparison extra={props.extra} now={props.now} profile={props.profile}/>}
     {kind==="awards"&&<AwardSearch extra={props.extra} now={props.now} open={props.open}/>}
     {kind==="travel"&&<TravelComparison props={props}/>}
     {kind==="stocks"&&<StockComparison props={props}/>}

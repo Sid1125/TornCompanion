@@ -35,6 +35,7 @@ export interface FinanceSnapshot {
   capturedAt: number;
   source: "torn-api";
   money: unknown;
+  walletAt?:number;
   networth: unknown;
   stocks: unknown;
   travel?: unknown;

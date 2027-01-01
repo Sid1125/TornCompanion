@@ -340,3 +340,9 @@
 }
 
 .tc-quick-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:6px;margin-top:5px}.tc-quick-links a{text-decoration:none;text-align:center;white-space:normal;overflow-wrap:anywhere}
+
+/* Personal priorities: compact responsive controls, details only when needed. */
+.tc-focus-picker{display:grid;gap:8px}.tc-focus-buttons{display:flex;flex-wrap:wrap;gap:6px}.tc-focus-buttons button{flex:0 1 auto;min-width:0;white-space:normal}
+.tc-goal-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--tc-border,#3a4245);min-width:0;overflow-wrap:anywhere}
+.tc-goal-row>small,.tc-focus-picker>small{color:var(--tc-muted,#aab4b8);line-height:1.45}.tc-goal-title{font-size:1.1rem}
+.tc-goal-row .tc-trend{margin:2px 0}.tc-goal-row .tc-trend-bars{height:56px}.tc-focus-buttons .tc-tab-active{border-color:#b2d18b;color:#d8edc4}

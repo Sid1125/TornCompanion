@@ -59,7 +59,7 @@ export function withJumpRun(guide:JumpGuide,run:JumpRun|undefined):JumpGuide{
  if(!run||run.target!==guide.happyTarget||run.energyTarget!==guide.energyTarget||guide.stage==="train"||guide.stage==="paused"||guide.stage==="syncing"||run.status==="active")return guide;
  return {...guide,stage:run.status==="complete"?"complete":"review",title:run.status==="complete"?"Jump training logged":"Energy spent — review jump",detail:run.status==="complete"?`${run.gymEnergy?.toLocaleString()} energy recorded in gym logs during the jump window. Start the next cycle when you choose.`:"Energy decreased after training readiness. Gym logs have not yet verified the full jump.",ready:false,url:T+"gym.php",forecast:undefined,steps:guide.steps.map((s,i)=>i===4?{...s,done:run.status==="complete",detail:run.status==="complete"?"Verified gym log":"Check your gym results"}:i===1||i===3?{...s,done:true,detail:"Observed at jump readiness"}:s),nextCheckAt:undefined};
 }
-export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Date.now()):JumpGuide{
+export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Date.now(),cashFloor=0):JumpGuide{
  const p=jumpPreferences(raw);
  const g:JumpGuide={stage:"syncing",title:"Checking Happy Jump",detail:"Waiting for fresh account data.",ready:false,energyTarget:p.energyTarget,happyTarget:p.target,supplies:[],warnings:[],steps:[]};
  const finish=(stage:JumpStage,title:string,detail:string,url?:string)=>({...g,stage,title,detail,url,ready:["prepare","ecstasy","train"].includes(stage)});
@@ -142,7 +142,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  const instant=n===0&&(!needsEcstasy||d.seconds===0)&&planNow.feasible&&resetAt-now>=Math.min(12*MIN,Math.max(3*MIN,(120+planNow.count*3)*1000));
  const plan=instant?planNow:planFuture;
  const wallet=fresh(core.money,now,6*MIN)?num(rec(rec(body(core.money))?.money)?.wallet):undefined;g.wallet=wallet;
- const budget=Math.min(wallet??0,p.cashLimit??Infinity);
+ const budget=Math.min(Math.max(0,(wallet??0)-Math.max(0,Number.isSafeInteger(cashFloor)?cashFloor:0)),p.cashLimit??Infinity);
  const missingDrugs=drugs.filter(x=>x.buy>0),drugCost=missingDrugs.every(x=>x.price!==undefined)?missingDrugs.reduce((a,x)=>a+x.buy*x.price!,0):undefined;
  const planSupplies=()=>[...drugs,...plan.amounts.map(a=>({...requirement(a.item.name,a.owned+a.buy),buy:a.buy,price:a.buy?a.item.unitPrice:undefined}))];
  const missingVerified=()=>planSupplies().filter(x=>x.buy>0);

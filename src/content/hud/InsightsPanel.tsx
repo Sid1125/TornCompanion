@@ -1,9 +1,12 @@
+import {DEFAULT_PROFILE,type GoalProfile} from "../../api/goal-profile";
+import {spendingCapacity} from "../../api/travel-planning";
+import type {JumpGuide} from "../../api/jump-guide";
 import React,{useMemo,useState} from "react";
 import { ACTIVITY_KINDS,ACTIVITY_LABELS,compareProgress,utcDay, type ActivityDay, type ProgressComparison } from "../../api/activity";
 import type { Sections } from "../../api/account-sync";
 import type { CompanionSettings } from "../../api/account-settings";
 import type { ActivityObservation } from "../../shared/history-client";
-import { ownedInventoryValues,stockPayoutCandidates } from "../../api/portfolio-intelligence";
+import { ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates } from "../../api/portfolio-intelligence";
 import type { ReadResult } from "../../api/request-governor";
 
 const number=(n:number|undefined)=>n===undefined?"—":Math.round(n).toLocaleString();
@@ -80,11 +83,13 @@ export function InsightsPanel({extra,settings,history,now,mode="all"}:{extra:Sec
  </div>
 }
 
-export function PortfolioIntelligencePanel({core,extra,now}:{core:Sections;extra:Sections;now:number}){
+export function PortfolioIntelligencePanel({core,extra,now,profile=DEFAULT_PROFILE,jump}:{core:Sections;extra:Sections;now:number;profile?:GoalProfile;jump?:JumpGuide}){
  const [showProtected,setShowProtected]=useState(false),[allStocks,setAllStocks]=useState(false);
- const items=useMemo(()=>ownedInventoryValues(extra,now),[extra,Math.floor(now/60_000)]),stocks=useMemo(()=>stockPayoutCandidates(extra,core,now),[extra,core,Math.floor(now/60_000)]);
+ const items=useMemo(()=>ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra)),[core,extra,profile.keepIds,Math.floor(now/60_000)]),stocks=useMemo(()=>stockPayoutCandidates(extra,core,now),[extra,core,Math.floor(now/60_000)]);
  const eligible=items.filter(x=>!x.protected&&(x.quotedNet!==undefined||x.shopNet!==undefined)),visible=showProtected?items:eligible;
- const affordable=stocks.filter(s=>s.walletGap===0),longTerm=stocks.filter(s=>s.walletGap!==0),shown=allStocks?[...affordable,...longTerm]:affordable.slice(0,6);
+ const spend=jump?spendingCapacity(core,jump,now,profile.cashFloor):undefined;
+ const gap=(cost:number,walletGap:number|undefined)=>spend?spend.available===undefined?undefined:Math.max(0,cost-spend.available):walletGap;
+ const affordable=stocks.filter(s=>gap(s.capital,s.walletGap)===0),longTerm=stocks.filter(s=>gap(s.capital,s.walletGap)!==0),shown=allStocks?[...affordable,...longTerm]:affordable.slice(0,6);
  const observedValue=items.reduce((s,x)=>s+(x.catalogueValue??0),0);
  return <div className="tc-portfolio tc-planner-grid">
  <div className="tc-planner-col"><section className="tc-intel-card"><div className="tc-intel-heading"><strong>Inventory value & sale review</strong><span>{eligible.length} reviewable items</span></div>
@@ -95,7 +100,7 @@ export function PortfolioIntelligencePanel({core,extra,now}:{core:Sections;extra
  <p className="tc-muted">Subtotal covers only observed tradable items, not total inventory or cash available. Museum materials and consumables are protected from sale suggestions. Market estimate uses 5% sale tax; listing prices are not guaranteed sales.</p><a href="https://www.torn.com/item.php" target="_blank" rel="noreferrer">Review inventory in Torn ↗</a>
  </section></div>
  <div className="tc-planner-col"><section className="tc-intel-card"><div className="tc-intel-heading"><strong>Stock benefit opportunities</strong><span>{stocks.filter(x=>x.annualYield!==undefined).length} priced payouts</span></div>
- {shown.map(s=><div key={s.id} className="tc-task"><div className="tc-task-main"><strong>{s.name} · {s.benefit}</strong><small>Price observed {new Date(s.priceAt).toLocaleTimeString()} · {number(s.ownedShares)} held · {number(s.totalTargetShares)} total target · {number(s.remainingShares)} remaining · {s.days}d payout cycle</small><small>{s.walletGap===undefined?"Wallet unavailable":s.walletGap?money(s.walletGap)+" wallet shortfall":"Within observed wallet, before other needs"}</small></div><div className="tc-task-side"><strong>{money(s.capital)}</strong><small>{s.annualYield!==undefined?s.annualYield.toFixed(2)+"% est. annual payout / full block":"Payout value unverified"}</small>{s.cycleNet!==undefined&&<small>{money(s.cycleNet)} est./cycle</small>}</div></div>)}
+ {shown.map(s=><div key={s.id} className="tc-task"><div className="tc-task-main"><strong>{s.name} · {s.benefit}</strong><small>Price observed {new Date(s.priceAt).toLocaleTimeString()} · {number(s.ownedShares)} held · {number(s.totalTargetShares)} total target · {number(s.remainingShares)} remaining · {s.days}d payout cycle</small><small>{gap(s.capital,s.walletGap)===undefined?"Spendable balance unavailable":gap(s.capital,s.walletGap)!>0?money(gap(s.capital,s.walletGap))+" shortfall after reserves":"Within observed cash after reserves"}</small></div><div className="tc-task-side"><strong>{money(s.capital)}</strong><small>{s.annualYield!==undefined?s.annualYield.toFixed(2)+"% est. annual payout / full block":"Payout value unverified"}</small>{s.cycleNet!==undefined&&<small>{money(s.cycleNet)} est./cycle</small>}</div></div>)}
  {!stocks.length&&<p className="tc-muted">Waiting for fresh holdings and public stock catalogue.</p>}
  {stocks.length>0&&!affordable.length&&<p className="tc-muted">No verified affordable stock blocks. Long-term goals are not immediate actions.</p>}{stocks.length>0&&<button className="tc-secondary" onClick={()=>setAllStocks(v=>!v)}>{allStocks?"Hide long-term goals":"Show long-term stock goals ("+longTerm.length+")"}</button>}
  <p className="tc-muted">Only clearly matched cash/item payouts are priced. Annual payout divided by the full additional block value, not just remaining cash; share price changes, trade fees, and payout timing may affect returns. Passive bonuses are not monetized.</p><a href="https://www.torn.com/page.php?sid=stocks" target="_blank" rel="noreferrer">Review stocks in Torn ↗</a>

@@ -72,6 +72,12 @@ def main():
                     region.get_by_role("searchbox",name="Search owned inventory").fill("Xanax")
                     region.get_by_role("button",name="Xanax × 3",exact=True).click()
                     region.get_by_text("3 owned · Protected:",exact=False).wait_for()
+                    region.get_by_role("button",name="Keep item",exact=True).click()
+                    region.get_by_role("button",name="Kept · remove",exact=True).wait_for()
+                    region.get_by_text("Personal keep list",exact=False).first.wait_for()
+                    region.get_by_role("button",name="Kept · remove",exact=True).click()
+                    region.get_by_role("button",name="Keep item",exact=True).wait_for()
+                    checks+=1
                     region.get_by_role("button",name="Protected",exact=True).click()
                     region.get_by_role("button",name="Xanax × 3",exact=True).wait_for()
                     checks+=1
@@ -81,6 +87,11 @@ def main():
                     count=page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")
                     region.get_by_role("button",name="Check API price").click()
                     region.get_by_text("at lowest price",exact=False).wait_for()
+                    region.get_by_role("button",name="Watch price",exact=True).click()
+                    region.get_by_role("button",name="Watching · remove",exact=True).wait_for()
+                    region.get_by_role("button",name="Watching · remove",exact=True).click()
+                    region.get_by_role("button",name="Watch price",exact=True).wait_for()
+                    checks+=1
                     assert page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")==count+1
                     checks+=1
                     count=page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")

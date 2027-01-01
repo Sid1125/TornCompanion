@@ -29,7 +29,7 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
  }
  if(kind==="finance"){
    const f=summarizeFinance(r.money,r.networth);if(f.networthTotal===undefined||f.networthTotal<0)return;
-   return {id:i,capturedAt:time,source:"torn-api",money:f.wallet===undefined?undefined:{money:{wallet:f.wallet}},networth:{networth:{total:f.networthTotal,assets:{stock_market:f.stockMarketValue}}},stocks:undefined};
+   return {id:i,capturedAt:time,source:"torn-api",money:f.wallet===undefined?undefined:{money:{wallet:f.wallet}},walletAt:f.wallet!==undefined&&finite(r.walletAt)!>0&&Math.abs(finite(r.walletAt)!-time)<=15*60_000?finite(r.walletAt):undefined,networth:{networth:{total:f.networthTotal,assets:{stock_market:f.stockMarketValue}}},stocks:undefined};
  }
  if(kind==="jump"){
    const energyBefore=finite(r.energyBefore),happyBefore=finite(r.happyBefore),targetHappy=finite(r.targetHappy),projectedHappy=finite(r.projectedHappy),estimatedSpend=finite(r.estimatedSpend);
@@ -90,7 +90,7 @@ export async function captureHistory(owner:number,core:Sections,extra:Sections) 
    const summary=summarizeTraining(stats.data,body(extra.gym)), numbers=trainingStatsRecord(summary);
    values.push(historyPut(owner,"training",{id:hour(stats.updatedAt),capturedAt:stats.updatedAt,source:"torn-api",stats:numbers,gymName:summary.gymName,gymDots:summary.gymDots}));
  }
- if(fresh(nw,now,45*60_000))values.push(historyPut(owner,"finance",{id:hour(nw.updatedAt),capturedAt:nw.updatedAt,source:"torn-api",money:fresh(core.money,now,10*60_000)?core.money.data:undefined,networth:nw.data}));
+ if(fresh(nw,now,45*60_000))values.push(historyPut(owner,"finance",{id:hour(nw.updatedAt),capturedAt:nw.updatedAt,source:"torn-api",money:fresh(core.money,now,10*60_000)?core.money.data:undefined,walletAt:fresh(core.money,now,10*60_000)?core.money.updatedAt:undefined,networth:nw.data}));
  if(fresh(skills,now,30*60_000))values.push(historyPut(owner,"skill",{id:"day-"+new Date(skills.updatedAt).toISOString().slice(0,10),capturedAt:skills.updatedAt,skills:Object.fromEntries(skillRows(skills.data).map(s=>[s.slug,s.level]))}));
  for(const [k,v] of Object.entries(extra))if(k.startsWith("quote:")&&fresh(v,now,30*60_000)){
    const quote=rec(v.data),itemId=Number(k.slice(6)), observed=num(quote?.cacheTimestamp),price=num(quote?.lowestListingPrice);

@@ -1,4 +1,13 @@
-# Intelligent Companion — RC8
+# Intelligent Companion — RC9
+
+## Personalize once, not every day
+
+- Pick your focus on Home or Settings. Critical Happy Jump, deadline and resource checks retain precedence. Switch focus whenever your priorities change.
+- In Settings → Personal goals & spending guard, optionally set a cash floor, wallet/stat/stock goal, daily gym energy target or specialist stat. Unknown progress remains unknown until verified; daily gym energy requires complete current-day coverage. Spending suggestions honor cash reserved for the jump and the personal floor.
+- Mark a reviewable item as Keep directly in Items or workspace inventory. Undo the mark when appropriate. Known own active organized-crime requirements are also protected. Other collection, consumable, equipment and restricted-item safeguards remain.
+- On Item Market, add a watched item; in Money → Money & stocks, review the watchlist, recent prices and optional threshold. Alerts require fresh listing quantity, availability and spendable cash. Monitoring happens during existing sync, not guaranteed realtime. All transactions are manual.
+- Open Merits & progress → Progress for the 24h/7d observation recap. It compares actual nearest recorded snapshots within a documented tolerance, not estimated profit or returns; recorded previous-day gym energy requires complete applicable journal coverage.
+- Export your preference JSON or preview an import in Settings. This transfers supported goals, watch thresholds and keep IDs, not the key, account ID, history, or older manual jump presets. Changes target the connected verified account and cannot silently overwrite a newer tab revision.
 
 ## Inside Torn's menus
 

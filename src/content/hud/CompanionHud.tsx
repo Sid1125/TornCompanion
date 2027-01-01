@@ -1,9 +1,14 @@
+import {RecapPanel} from "./RecapPanel";
+import type {TrainingSnapshot,FinanceSnapshot} from "../../shared/history-client";
+import {DEFAULT_PROFILE,normalizeProfile,toggleKeep,MAX_KEEP,FOCUS_LABELS,type GoalProfile} from "../../api/goal-profile";
+import {FocusPicker,GoalSettings,GoalProgressCards,TrainingDirectionCard,SpendingCard,PersonalWatchlist} from "./GoalPanel";
+import {spendingCapacity} from "../../api/travel-planning";
 import {QuickNavigation} from "./QuickNavigation";
 import { ContextualCompanion } from "../ContextualCompanion";
 import type { ContextView } from "../../api/page-context";
 import { ActionCard, ActionQueue, nearAlerts } from "./ActionHome";
 import { deriveActionQueue, primaryAction, syncMode } from "../../api/action-queue";
-import { ownedInventoryValues } from "../../api/portfolio-intelligence";
+import { ownedInventoryValues,reservedInventoryIds } from "../../api/portfolio-intelligence";
 import { HappyJumpGuide } from "./HappyJumpGuide";
 import { deriveJumpGuide, jumpPreferences, withJumpRun, type JumpPreferences, type JumpRun } from "../../api/jump-guide";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -44,7 +49,7 @@ type ApiReply = {
   error?: string;
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection } & Sections;
-  settings?: CompanionSettings; stale?: boolean;
+  settings?: CompanionSettings; profile?:GoalProfile; stale?: boolean;
   health?:Health;reminders?:Record<string,ReminderRecord>;jumpRun?:JumpRun;
   category?: string;
 };
@@ -107,8 +112,15 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
   const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
   const [activityHistory,setActivityHistory]=useState<ActivityObservation[]>([]);
+  const [trainingRecords,setTrainingRecords]=useState<TrainingSnapshot[]>([]),[financeRecords,setFinanceRecords]=useState<FinanceSnapshot[]>([]);
   const [migrationMessage,setMigrationMessage]=useState("");
   const [settings,setSettings]=useState<CompanionSettings>(DEFAULT_SETTINGS);
+  const [profile,setProfile]=useState<GoalProfile>(DEFAULT_PROFILE);
+  const [profileReady,setProfileReady]=useState(false),[profileBusy,setProfileBusy]=useState(false);
+  const [profileMessage,setProfileMessage]=useState("");
+  const profileLock=useRef(false);
+  const acceptProfile=(p:GoalProfile|undefined)=>{if(p){setProfile(old=>p.revision>=old.revision?normalizeProfile(p):old);setProfileReady(true);}};
+
   const [rememberKey,setRememberKey]=useState(false);
   const [extraSections,setExtraSections]=useState<Sections>({});
   const [happyData,setHappyData]=useState<unknown>();
@@ -224,7 +236,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     send({ type: "COMPANION_GET_STATUS" }).then(r => {
       const ready = Boolean(r.connected);
       setConnected(ready); connectedRef.current=ready;
-      if (r.settings) setSettings(r.settings);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);
+      if (r.settings) setSettings(r.settings);acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);
       if (!ready && workspace) setTab("settings");
     }).catch(() => setConnected(false));
     chrome.storage.local.get("jumpPresets").then(async result => {
@@ -268,12 +280,12 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(j.status==="fulfilled")setJumpHistory(j.value);
     if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
     if(t.status==="fulfilled"){
-      setTrainingHistoryCount(t.value.length);
+      setTrainingRecords(t.value);setTrainingHistoryCount(t.value.length);
       setTrainingTrend(t.value.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));
       setTrainingDelta(t.value.length>=2?calculateStatDelta(t.value[1].stats,t.value[0].stats):{});
     }
     if(f.status==="fulfilled"){
-      const rows=f.value.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];});
+      setFinanceRecords(f.value);const rows=f.value.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];});
       setFinanceTrend(rows);setFinanceNetworthDelta(rows.length>=2?rows[0].value-rows[1].value:undefined);
     }
     if(q.status==="fulfilled")setQuoteHistory(q.value);
@@ -281,7 +293,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(a.status==="fulfilled")setActivityHistory(a.value);
   }
   async function refreshStatus(){
-    try{const r=await send({type:"COMPANION_GET_STATUS"});if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
+    try{const e=epoch.current,r=await send({type:"COMPANION_GET_STATUS"});if(e!==epoch.current)return;acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
   }
   async function alertAction(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number){
     const r=await send({type:"COMPANION_ALERT_ACTION",id,action,minutes});if(r.ok&&r.reminders)setReminders(r.reminders);else if(!r.ok)setError(r.error??"Could not update reminder.");
@@ -311,6 +323,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     return()=>{clearInterval(timer);clearInterval(slow);document.removeEventListener("visibilitychange",run);document.removeEventListener("visibilitychange",load);};
   },[connected,settings.autoSync]);
   useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);
+    if(area==="local"&&changes["tc:profile-revision"])void refreshStatus();
     if(area==="local"&&changes.hudDock)setDock(changes.hudDock.newValue==="left"?"left":"right");
     if(area==="local"&&changes.happyPreferences){const p=jumpPreferences(changes.happyPreferences.newValue);setGuidePrefs(p);setHappyTarget(p.target);setHappyMultiplier(p.multiplier);setEcstasyEnabled(p.ecstasy);}
     if(area==="local"&&changes["tc:connection-state"]){const state=changes["tc:connection-state"].newValue;
@@ -325,10 +338,23 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   async function changeSettings(next:CompanionSettings){
     setSettings(next);const r=await send({type:"COMPANION_SETTINGS",settings:next});if(r.settings)setSettings(r.settings);
   }
+  async function saveProfile(next:GoalProfile):Promise<boolean>{
+    if(profileLock.current||!connectedRef.current||!profileReady)return false;
+    profileLock.current=true;setProfileBusy(true);setProfileMessage("");const e=epoch.current;
+    try{
+      const r=await send({type:"COMPANION_PROFILE",action:"save",profile:next,expectedRevision:next.revision});
+      if(e!==epoch.current)return false;
+      acceptProfile(r.profile);
+      if(!r.ok){setProfileMessage(r.error??"Preferences could not be saved.");return false;}
+      if(next.watch.some(w=>!profile.watch.some(old=>old.id===w.id))&&settings.autoSync)void syncAccount(true);
+      return true;
+    }catch{if(e===epoch.current)setProfileMessage("Preference update unavailable. Retry when connected.");return false;}
+    finally{profileLock.current=false;setProfileBusy(false);}
+  }
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
-    setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setProfile(DEFAULT_PROFILE);setProfileReady(false);setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
@@ -339,7 +365,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       if(epoch.current!==e)return;
       if(r.connected===false){resetAccountView();return;}
       if(!r.ok||!r.data){if(r.error==="Automatic sync is paused.")return;setExtraFault(r.error??"Optional account sync unavailable; retained previous observations.");setExtraSections(old=>staleObservations(old));return;}
-      const next=r.data as Sections;setExtraSections(next);setExtraFault("");
+      acceptProfile(r.profile);const next=r.data as Sections;setExtraSections(next);setExtraFault("");
       const selections=Object.fromEntries(Object.entries(next).filter(([k,v])=>v.ok&&!k.includes(":")).map(([k,v])=>[k,body(v)]));
       setSelectionData(old=>({...Object.fromEntries(Object.entries(old).filter(([k])=>!(k in next))),...selections}));
       setSelectionErrors(Object.fromEntries(Object.entries(next).filter(([,v])=>!v.ok||v.stale).map(([k,v])=>[k,v.ok?v.warning??"Cached data":v.error])));
@@ -429,7 +455,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
         if(result.error==="Automatic sync is paused.")return;setCoreFault(result.error??"Account refresh unavailable; previous observations retained.");setSections(old=>old?staleObservations(old):old);return;
       }
 
-      setSections(result.data);setCoreFault("");
+      acceptProfile(result.profile);setSections(result.data);setCoreFault("");
       setSelectionData(old=>({...old,money:body(result.data?.money),travel:body(result.data?.travel)}));
       const basic=body(result.data.basic),bars=body(result.data.bars),cooldowns=body(result.data.cooldowns);
       setUpdatedAt(result.updatedAt);
@@ -724,7 +750,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
   const companyGain=company.confirmed?company.specialGain:companySpecialGain;
   const availableWallet=fresh(sections?.money,clockNow,10*60_000)?num(rec(rec(body(sections?.money))?.money)?.wallet):undefined;
-  const walletBudget=activePreset?.cashBudget&&activePreset.cashBudget>0?activePreset.cashBudget:availableWallet;
+  const walletBudget=activePreset?.cashBudget&&activePreset.cashBudget>0?activePreset.cashBudget:availableWallet===undefined?undefined:Math.max(0,availableWallet-profile.cashFloor);
   const suggestedCompanyUses=company.confirmed&&companyGain>0&&company.specialCost&&company.points!==undefined
     ?Math.min(Math.floor(company.points/company.specialCost),Math.ceil(Math.max(0,(ecstasyEnabled?Math.ceil(happyTarget/2):happyTarget)-(snapshot?.bars.happy?.current??0))/companyGain)):0;
   const uses=company.confirmed?Math.min(companySpecialUses,company.points!==undefined&&company.specialCost?Math.floor(company.points/company.specialCost):0):companySpecialUses;
@@ -754,7 +780,6 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const travel=rec(rec(selectionData.travel)?.travel);
   const intelligenceMinute=Math.floor(clockNow/60_000);
   const meritRank=useMemo(()=>rankTrackedHonors(honorRows,settings.progressSync?extraSections:{},clockNow,meritSort),[honorRows,extraSections,settings.progressSync,intelligenceMinute,meritSort]);
-  const advice=useMemo(()=>moneyAdvice(sections??{},extraSections,clockNow),[sections,extraSections,intelligenceMinute]);
   const plannerTasks=useMemo(()=>derivePlannerTasks(sections??{},extraSections,clockNow),[sections,extraSections,intelligenceMinute]);
   const actions=sections?.bars?.ok&&!sections.bars.stale?prioritiseDailyActions({
     energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,
@@ -766,13 +791,16 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const todayJournal=settings.activityLogs&&rawJournal?.ok&&(rawJournal.data as ActivityDay)?.day===utcDay(clockNow)?rawJournal.data as ActivityDay:undefined;
   const typicalGym=useMemo(()=>personalGymBaseline(activityHistory,utcDay(clockNow)),[activityHistory,utcDay(clockNow)]);
   const knownGymEnergy=todayJournal&&(todayJournal.gymEnergy>0||todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0)?todayJournal.gymEnergy:undefined;
-  const jumpGuide=useMemo(()=>withJumpRun(deriveJumpGuide(sections??{},extraSections,guidePrefs,clockNow),jumpRun),[sections,extraSections,guidePrefs,jumpRun,Math.floor(clockNow/5000)]);
+  const jumpGuide=useMemo(()=>withJumpRun(deriveJumpGuide(sections??{},extraSections,guidePrefs,clockNow,profile.cashFloor),jumpRun),[sections,extraSections,guidePrefs,jumpRun,profile.cashFloor,Math.floor(clockNow/5000)]);
   const monitoring=settings.autoSync&&settings.notifications&&settings.jumpMonitoring&&settings.alerts.jump!==false;
   const guideProps={guide:jumpGuide,prefs:guidePrefs,now:clockNow,change:changeJumpPrefs,next:async()=>{const r=await send({type:"COMPANION_JUMP_NEXT"});if(r.ok)setJumpRun(undefined);},monitoring};
-  const queue=useMemo(()=>deriveActionQueue(sections??{},extraSections,jumpGuide,clockNow),[sections,extraSections,jumpGuide,Math.floor(clockNow/5000)]);
+  const queue=useMemo(()=>deriveActionQueue(sections??{},extraSections,jumpGuide,clockNow,profile),[sections,extraSections,jumpGuide,profile,Math.floor(clockNow/5000)]);
   const best=primaryAction(queue,jumpGuide);
+  const goalProps={profile,ready:profileReady,busy:profileBusy,save:saveProfile,core:sections??{},extra:extraSections,jump:jumpGuide,now:clockNow};
+  const spendable=spendingCapacity(sections??{},jumpGuide,clockNow,profile.cashFloor);
+  const advice=useMemo(()=>moneyAdvice(sections??{},extraSections,clockNow,jumpGuide,profile.cashFloor,queue),[sections,extraSections,intelligenceMinute,jumpGuide,profile.cashFloor,queue]);
   const alerts=nearAlerts(reminders,clockNow);
-  const inventoryValues=useMemo(()=>ownedInventoryValues(extraSections,clockNow),[extraSections,intelligenceMinute]);
+  const inventoryValues=useMemo(()=>ownedInventoryValues(extraSections,clockNow,profile.keepIds,reservedInventoryIds(sections??{},extraSections)),[sections,extraSections,intelligenceMinute,profile.keepIds]);
   const neededIds=new Set(jumpGuide.supplies.map(x=>x.id));
   const visibleInventory=inventoryValues.filter(x=>x.name.toLowerCase().includes(inventorySearch.toLowerCase())&&(inventoryFilter==="all"||inventoryFilter==="needed"&&neededIds.has(x.id)||inventoryFilter==="protected"&&x.protected||inventoryFilter==="review"&&!x.protected));
   const barsFresh=fresh(sections?.bars,clockNow,95_000);
@@ -792,7 +820,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     else void send({type:"COMPANION_OPEN_WORKSPACE",view});
   };
   return (<>
-    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
+    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} profile={profile} profileReady={profileReady} profileBusy={profileBusy} saveProfile={saveProfile} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
     <aside className={"tc-hud"+(workspace?" tc-workspace":" tc-dock-"+dock)} aria-label="Torn Companion" onWheel={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!workspace){if(tab!=="home")setTab("home");else setExpanded(false);}}}>
       {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
         <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
@@ -812,17 +840,19 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           {tab==="settings" && (
             <div className="tc-settings">
               <h2>Connection & automation</h2><p className="tc-muted">{syncMode(settings)}</p>{(syncFault||syncReasons)&&<p role="status" className="tc-section-warning">{syncFault||syncReasons}</p>}<label className="tc-label">HUD position<select className="tc-input" value={dock} onChange={e=>{const v=e.target.value as "left"|"right";setDock(v);void chrome.storage.local.set({hudDock:v});}}><option value="right">Right edge</option><option value="left">Left edge</option></select></label>
-              <p className="tc-muted">API reads only; no gameplay actions. A Minimal key enables bars and inventory; Limited enables finances and battle stats. Higher access is optional.</p>
+              <p className="tc-muted">API reads only; no gameplay actions. Start with a restricted key; Companion checks its actual permitted selections. Full or custom log access is optional for the activity journal.</p>
               {!connected&&workspace&&<><label className="tc-label">Torn API key<input className="tc-input" type="password" autoComplete="off" placeholder="16-character API key" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label><label className="tc-step"><input type="checkbox" checked={rememberKey} onChange={e=>setRememberKey(e.target.checked)}/>Remember on this device (extension-owned storage)</label><button className="tc-primary" onClick={connect} disabled={apiKey.trim().length!==16||loading}>Connect</button></>}
               {!connected&&!workspace&&<button className="tc-primary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})}>Connect securely in workspace</button>}
               {connected&&<button className="tc-secondary" onClick={disconnect}>Disconnect & clear account cache</button>}
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
+              {connected&&<GoalSettings {...goalProps}/>}
               <label className="tc-step"><input type="checkbox" checked={settings.inlinePages!==false} onChange={e=>void changeSettings({...settings,inlinePages:e.target.checked})}/>Show companion inside supported Torn pages</label>
               <details className="tc-advanced"><summary>In-page modules & compatibility</summary><p className="tc-muted">Presets change placement only, not the underlying account sync. Other independent extensions share Torn's user-level request cap; reduce the Companion budget if using several tools.</p><div className="tc-plan-input-grid">{(["all","trainer","money","minimal"] as const).map(p=><button key={p} className="tc-secondary" onClick={()=>void changeSettings({...settings,inlineModules:inlinePreset(p)})}>{p==="all"?"All pages":p==="trainer"?"Trainer":p==="money"?"Trader":"Minimal"}</button>)}</div>
               {INLINE_MODULES.map(k=><label className="tc-step" key={k}><input type="checkbox" checked={settings.inlineModules?.[k]!==false} disabled={settings.inlinePages===false} onChange={e=>void changeSettings({...settings,inlineModules:{...settings.inlineModules,[k]:e.target.checked}})}/>{INLINE_LABELS[k]}</label>)}</details>
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
               <label className="tc-step"><input type="checkbox" checked={settings.jumpMonitoring} disabled={!settings.autoSync||!settings.notifications} onChange={e=>void changeSettings({...settings,jumpMonitoring:e.target.checked})}/>Check Happy Jump even when Torn is closed</label>
+              <div className="tc-action-buttons"><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:false,progressSync:false})}>Basic reads</button><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:true,progressSync:true})}>Detailed insights</button></div><small>Basic reads skips optional activity-log and historical progress queries. Detailed insights enables both when the key permits.</small>
               <label className="tc-step"><input type="checkbox" checked={settings.activityLogs} onChange={e=>void changeSettings({...settings,activityLogs:e.target.checked})}/>Selected activity journal (Full / Custom key)</label>
               <label className="tc-step"><input type="checkbox" checked={settings.progressSync} onChange={e=>void changeSettings({...settings,progressSync:e.target.checked})}/>Historical progress comparisons</label>
               <label className="tc-step"><input type="checkbox" checked={settings.notifications} onChange={e=>void changeSettings({...settings,notifications:e.target.checked})}/>Notifications enabled</label>
@@ -853,13 +883,14 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {prefsReady&&<HappyJumpGuide {...guideProps} compact open={()=>setTab("jump")}/>}
               <section className="tc-alert-preview"><div className="tc-items-heading"><strong>Alerts</strong><button className="tc-secondary" onClick={()=>setTab("daily")}>All alerts {alerts.length} →</button></div>{alerts.filter(r=>r.id!=="jump").slice(0,2).map(r=><button key={r.id} className="tc-alert-line" onClick={()=>setTab("daily")}>{r.label}<span>{r.dueAt<=clockNow?"Due":"Soon"}</span></button>)}{!alerts.length&&<small className="tc-muted">No near-term alerts.</small>}</section>
               <QuickNavigation/>
+              <details className="tc-advanced"><summary>Personal focus · {FOCUS_LABELS[profile.focus]}</summary><FocusPicker {...goalProps} compact/><GoalProgressCards {...goalProps}/><button className="tc-secondary" onClick={()=>setTab("settings")}>Personal goals & settings →</button></details>
               {workspace&&<><ActionQueue queue={queue} open={a=>go(a.view)} now={clockNow}/><div className="tc-bars-grid">{(["energy","nerve","happy","life"] as const).map(k=><BarCard key={k} label={k[0].toUpperCase()+k.slice(1)} metric={snapshot?.bars[k]} observedAt={barAt} now={clockNow}/>)}</div><div className="tc-cooldown-grid">{(["drug","medical","booster"] as const).map(k=><div key={k} className="tc-cooldown-card"><small>{k}</small><strong>{snapshot?.cooldowns[k]?formatDuration(remainingCooldownSeconds(snapshot.cooldowns[k]!.seconds,cooldownAt,clockNow)):"Unavailable"}</strong></div>)}</div></>}
               </>}
             </div>
           ) : tab === "planner" ? (
             <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
           ) : tab === "insights" ? (
-            <InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
+            <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
           ) : tab === "jump" ? (
             <div className="tc-jump">
               <HappyJumpGuide {...guideProps}/>
@@ -1027,7 +1058,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             <div className="tc-module"><h2>Owned inventory</h2><p className="tc-muted">Automatically synced observed categories. Missing or stale categories are not zero stock.</p>
               <div className="tc-plan-input-grid"><label className="tc-label">Search owned items<input className="tc-input" value={inventorySearch} onChange={e=>{setInventorySearch(e.target.value);setInventoryLimit(30);}}/></label><label className="tc-label">Group<select className="tc-input" value={inventoryFilter} onChange={e=>{setInventoryFilter(e.target.value);setInventoryLimit(30);}}><option value="all">All observed</option><option value="needed">Needed for jump</option><option value="protected">Protected</option><option value="review">Reviewable for sale</option></select></label></div>
               <p className="tc-muted">{visibleInventory.length} matching item types · inventory cache may lag 15 minutes.</p><details className="tc-advanced"><summary>Inventory coverage & freshness</summary>{Object.entries(extraSections).filter(([k])=>k.startsWith("inventory:")).map(([k,r])=><div className="tc-health-row" key={k}><span>{k.slice(10)}</span><small>{r.ok?(fresh(r,clockNow,30*60_000)&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true?"Observed ":"Partial / cached ")+new Date(r.updatedAt).toLocaleTimeString():"Unavailable"}</small></div>)}</details>
-              {visibleInventory.slice(0,inventoryLimit).map(x=><div className="tc-task" key={x.id}><div className="tc-task-main"><strong>{x.name} × {x.quantity.toLocaleString()}</strong><small>{neededIds.has(x.id)?"Needed for jump · ":""}{x.category} · {x.reason}</small><small>{x.quoteTime?"Listing observed "+new Date(x.quoteTime).toLocaleTimeString()+" · 5% tax included":"No fresh listing quote"}</small></div><div className="tc-task-side"><strong>{x.quotedNet!==undefined?"$"+x.quotedNet.toLocaleString():x.shopNet!==undefined?"$"+x.shopNet.toLocaleString():"—"}</strong><small>{x.quotedNet!==undefined?"Est. net, not guaranteed":x.shopNet!==undefined?"Catalogue shop payout":"No verified sale value"}</small>{x.catalogueValue!==undefined&&<small>Catalogue ${x.catalogueValue.toLocaleString()}</small>}</div></div>)}
+              {visibleInventory.slice(0,inventoryLimit).map(x=><div className="tc-task" key={x.id}><div className="tc-task-main"><strong>{x.name} × {x.quantity.toLocaleString()}</strong><small>{neededIds.has(x.id)?"Needed for jump · ":""}{x.category} · {x.reason}</small><small>{x.quoteTime?"Listing observed "+new Date(x.quoteTime).toLocaleTimeString()+" · 5% tax included":"No fresh listing quote"}</small></div><div className="tc-task-side"><strong>{x.quotedNet!==undefined?"$"+x.quotedNet.toLocaleString():x.shopNet!==undefined?"$"+x.shopNet.toLocaleString():"—"}</strong><small>{x.quotedNet!==undefined?"Est. net, not guaranteed":x.shopNet!==undefined?"Catalogue shop payout":"No verified sale value"}</small>{x.catalogueValue!==undefined&&<small>Catalogue ${x.catalogueValue.toLocaleString()}</small>}<button className="tc-secondary" disabled={!profileReady||profileBusy||(!profile.keepIds.includes(x.id)&&profile.keepIds.length>=MAX_KEEP)} onClick={()=>void saveProfile(toggleKeep(profile,x.id))}>{profile.keepIds.includes(x.id)?"Remove keep":"Keep item"}</button></div></div>)}
               {!visibleInventory.length&&<p className="tc-muted">No matching fresh observed items. Check sync coverage in Settings.</p>}
               {visibleInventory.length>inventoryLimit&&<button className="tc-secondary" onClick={()=>setInventoryLimit(v=>v+30)}>Show 30 more</button>}
               <details className="tc-advanced"><summary>Additional categories & catalogue</summary><label className="tc-label">Request a specific category<select className="tc-input" value={inventoryCategory} onChange={e=>setInventoryCategory(e.target.value)}>{USER_INVENTORY_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label><button className="tc-secondary" disabled={!connected||inventoryLoading} onClick={()=>void loadInventory()}>Load selected category</button><p className="tc-muted">{itemCatalogue.length} catalogue items; not personal inventory.</p>{happyInventory.map(x=><div className="tc-health-row" key={x.itemId}><span>{x.name}</span><small>{x.ownedQuantity} observed · {x.happyGain} base happy</small></div>)}</details>
@@ -1035,7 +1066,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "training" ? (
             <div className="tc-module">
               <h2>Training & verified progress</h2><div className="tc-cash-card"><small>Observed total battle stats</small><strong>{summarizeTraining(selectionData.battlestats,selectionData.gym).total?.toLocaleString()??"Unavailable"}</strong><small>{fresh(extraSections.battlestats,clockNow,60*60_000)?"Observed · ":"Cached / unavailable · "}{trainingDelta.total!==undefined?(trainingDelta.total>=0?"+":"")+trainingDelta.total.toLocaleString()+" since previous snapshot":"No comparable total snapshot"}</small></div><ActionCard action={queue.find(a=>a.id==="jump"&&a.phase!=="completed")??queue.find(a=>a.id==="energy")??{id:"training",title:"Review gym when ready",reason:"No immediate verified training recommendation.",phase:"next",score:0,view:"training",url:"https://www.torn.com/gym.php"}} open={()=>setTab("jump")}/>
-              <InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
+              <TrainingDirectionCard profile={profile} extra={extraSections} now={clockNow}/><GoalProgressCards {...goalProps}/><InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Battle stat details & history</summary>
               {(() => {
                 const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
@@ -1062,7 +1093,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "finance" ? (
             <div className="tc-module">
               <h2>Money & stocks</h2><div className="tc-cash-card"><small>Cash available now · wallet only</small><strong>{availableWallet===undefined?"Unavailable":"$"+availableWallet.toLocaleString()}</strong><p className="tc-muted">Bank, stock and inventory values are not spendable cash.</p><button className="tc-secondary" onClick={()=>setTab("inventory")}>Review owned inventory →</button></div>
-              {queue.filter(a=>a.id==="bank"||a.id==="sell-review"||a.id.startsWith("stock:")).map(a=><ActionCard key={a.id} action={a} open={()=>go(a.view==="finance"?"advisor":a.view)}/>)}
+              {queue.filter(a=>a.id==="bank"||a.id==="sell-review"||a.id.startsWith("stock:")||a.id==="goal:stock").map(a=><ActionCard key={a.id} action={a} open={()=>go(a.view==="finance"?"advisor":a.view)}/>)}
               <div className="tc-plan-editor">
                 <div className="tc-items-heading"><b>SYM benefit-block tracker</b><small>{fresh(extraSections.stocks,clockNow,15*60_000)&&fresh(extraSections.stockCatalogue,clockNow,15*60_000)?"Fresh observed holdings and price":"Cached or unavailable price / holdings"}</small></div>
                 {symStockProgress ? (
@@ -1073,7 +1104,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                     <div><small>Total next target</small><strong>{symStockProgress.nextTargetShares.toLocaleString()}</strong></div><div><small>Shares remaining</small><strong>{symStockProgress.sharesRemaining.toLocaleString()}</strong></div>
                     <div><small>Current share price</small><strong>{symStockProgress.currentSharePrice === undefined ? "Unavailable" : "$" + symStockProgress.currentSharePrice.toLocaleString()}</strong></div>
                     <div><small>Estimated next block cost</small><strong>{symStockProgress.estimatedNextBlockCost === undefined ? "Unavailable" : "$" + symStockProgress.estimatedNextBlockCost.toLocaleString()}</strong></div>
-                    <div><small>Wallet shortfall</small><strong>{availableWallet===undefined||symStockProgress.estimatedNextBlockCost===undefined?"Unavailable":"$"+Math.max(0,Math.ceil(symStockProgress.estimatedNextBlockCost-availableWallet)).toLocaleString()}</strong></div><div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Unavailable"}</strong></div>
+                    <div><small>Shortfall after reserves</small><strong>{spendable.available===undefined||symStockProgress.estimatedNextBlockCost===undefined?"Unavailable":"$"+Math.max(0,Math.ceil(symStockProgress.estimatedNextBlockCost-spendable.available)).toLocaleString()}</strong></div><div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Unavailable"}</strong></div>
                     <div><small>Payout frequency</small><strong>{symStockProgress.frequencyDays === undefined?"Unavailable":symStockProgress.frequencyDays+" days"}</strong></div>
                   </div>
                 ) : <p className="tc-muted">A Limited-access key enables automatic SYM holdings sync to calculate your real share count, next increment and current estimated cost.</p>}
@@ -1085,7 +1116,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
                 <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button></details>
               </div>
-              <PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow}/>
+              <SpendingCard {...goalProps}/><GoalProgressCards {...goalProps}/><PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow} profile={profile} jump={jumpGuide}/><PersonalWatchlist {...goalProps} history={quoteHistory}/>
               <details className="tc-advanced"><summary>Stock holdings, payouts and cost basis</summary>{stockBenefits(body(extraSections.stocks),body(extraSections.stockCatalogue)).map(x=><div key={x.id} className="tc-task"><div className="tc-task-main"><strong>{x.name} · {x.shares.toLocaleString()} shares</strong><small>{x.description??"Benefit unknown"} · {fresh(extraSections.stocks,clockNow,15*60_000)?x.passive?"Passive":x.available?"Claim reported available":"Not claimable":"Cached holding"}</small></div><div className="tc-task-side"><strong>{x.net===undefined?"—":"$"+Math.round(x.net).toLocaleString()}</strong><small>Est. sale net (0.1% fee); {x.unrealized===undefined?"basis unknown":"gain/loss $"+Math.round(x.unrealized).toLocaleString()}</small></div></div>)}</details><MarketWatch extra={extraSections} history={quoteHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Balances, holdings and networth history</summary>
               {(() => {
@@ -1113,7 +1144,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "progress" ? (
             <div className="tc-module">
               <strong>Progress & history</strong>
-              <InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
+              <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
 
             </div>
           ) : tab === "daily" ? (
@@ -1148,7 +1179,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><select className="tc-input" value={moneyKind} onChange={e=>setMoneyKind(e.target.value as OpportunityKind)}><option value="bank">Bank</option><option value="stock">Stocks</option><option value="travel">Travel</option><option value="trading">Item trading</option></select><select className="tc-input" value={moneyRisk} onChange={e=>setMoneyRisk(e.target.value as "low"|"medium"|"high")}><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option></select><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" min="0" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;setMoneyOpportunities(v=>{const next=[...v,{id:crypto.randomUUID(),name:moneyName.trim(),kind:moneyKind,principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:moneyRisk,updatedAt:Date.now(),source:"manual" as const}];void chrome.storage.local.set({moneyOpportunities:next});return next;});setMoneyName("");}}>Compare</button></div>
               {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name} · {o.kind}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</details></div>
           ) : null}
-          {syncFault&&tab!=="settings"&&<p role="status" className="tc-section-warning">{syncFault}</p>}
+          {profileMessage&&<p role="status" className="tc-section-warning">{profileMessage}</p>}{syncFault&&tab!=="settings"&&<p role="status" className="tc-section-warning">{syncFault}</p>}
           {error && <div className="tc-error" role="alert">{error}</div>}
           {reminderMessage && <p className="tc-muted">{reminderMessage}</p>}
           <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>

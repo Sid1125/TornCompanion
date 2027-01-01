@@ -1,9 +1,11 @@
 /** Contextual UI routing and read-only projections. No DOM content is inspected here. */
+import {spendingCapacity} from "./travel-planning";
+import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
 import type {InlineModule} from "./account-settings";
 import { body, num, rec, type Sections } from "./account-sync";
 import { buildDashboardSnapshot, formatDuration } from "./dashboard";
 import { educationPlan, fresh, gymOptions, museumSets, skillRows, stockBenefits } from "./life-planner";
-import { ownedInventoryValues } from "./portfolio-intelligence";
+import { ownedInventoryValues,reservedInventoryIds } from "./portfolio-intelligence";
 import { detailedHonors, detailedMedals, rankTrackedHonors, companyModifiers } from "./recommendations";
 import { summarizeFinance } from "./finance";
 import { summarizeSymStock } from "./stocks";
@@ -66,7 +68,7 @@ export function contextualAwards(extra:Sections,now:number){
 export function contextualGyms(extra:Sections,now:number){
  return fresh(extra.gym,now,30*MIN)&&fresh(extra.gymCatalogue,now,48*HOUR)?gymOptions(body(extra.gym),body(extra.gymCatalogue)):[];
 }
-export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number):ContextModel {
+export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,profile:GoalProfile=DEFAULT_PROFILE):ContextModel {
  const m:ContextModel={title:PAGE_LABELS[kind],metrics:[],rows:[],view:"planner",tone:"neutral"};
  const data=(key:string,age=30*MIN)=>fresh(extra[key],now,age)?body(extra[key]):undefined;
  const coreData=(key:string,age=6*MIN)=>fresh(core[key],now,age)?body(core[key]):undefined;
@@ -99,7 +101,7 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    track(core.bars);break;
   }
   case "items":case "market":{
-   m.view="inventory";const inv=ownedInventoryValues(extra,now),supplies=jump.supplies;
+   m.view="inventory";const inv=ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra)),supplies=jump.supplies;
    m.metrics=[metric("Wallet",cash(wallet)),metric("Inventory coverage",n(Object.entries(extra).filter(([k,r])=>k.startsWith("inventory:")&&fresh(r,now,30*MIN)&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true).length)+" categories","Synced categories only")];
    m.notice=jump.title;m.detail=jump.detail;m.tone=jump.stage==="blocked"?"warn":jump.ready?"good":"neutral";m.action=jumpAction;
    m.rows=supplies.filter(s=>s.needed>0).slice(0,4).map(s=>({id:"jump:"+s.name,label:s.name,value:n(s.owned)+" owned / "+n(s.needed)+" needed",detail:s.buy>0?n(s.buy)+" to acquire · "+(s.price!==undefined?cash(s.price)+" quoted each":"No verified quote"):"Supply covered",url:s.buy>0&&s.id!==undefined?marketItemUrl(s.id):undefined,linkLabel:"Market ↗"}));
@@ -119,7 +121,8 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    m.metrics=[metric("Wallet",cash(wallet))];if(sym){
     const gap=wallet!==undefined&&sym.estimatedNextBlockCost!==undefined?Math.max(0,Math.ceil(sym.estimatedNextBlockCost-wallet)):undefined;
     m.metrics.push(metric("SYM shares",n(sym.sharesOwned)+" / "+n(sym.nextTargetShares),n(sym.sharesRemaining)+" remaining",Math.min(100,sym.sharesOwned/sym.nextTargetShares*100)),metric("Extra capital",cash(sym.estimatedNextBlockCost),gap===undefined?"Wallet gap unknown":cash(gap)+" wallet shortfall"));
-    m.notice=gap!==undefined&&gap>0?"Next SYM block is not affordable from your wallet":"SYM next-block estimate";m.detail="Price snapshot only; market value is not cash or a guaranteed execution price.";m.tone=gap!==undefined&&gap>0?"warn":"neutral";
+    const spend=spendingCapacity(core,jump,now,profile.cashFloor);
+    m.notice=gap!==undefined&&gap>0?"Next SYM block is not affordable from your wallet":"SYM next-block estimate";m.detail="Price snapshot only; market value is not cash or a guaranteed execution price. "+(spend.available===undefined?"Cash after goal reserves unavailable.":"Cash after reserves: "+cash(spend.available)+".");m.tone=gap!==undefined&&gap>0?"warn":"neutral";
    }else m.notice="Stock holdings or prices unavailable";
    m.rows=stockBenefits(user,catalogue).filter(s=>s.available&&s.passive===false).slice(0,4).map(s=>({id:String(s.id),label:s.name,value:"Benefit available",detail:s.description??"Review manually in Torn"}));track(extra.stockCatalogue);break;
   }

@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.6
+# Live-account acceptance gate — 1.0.0-rc.9
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -41,3 +41,12 @@ Release only after installed browser and live account checks, fixing any blockin
 - Test each native page switch and preset alongside installed TornTools/CAT; verify real Chrome and Brave, Edge if available, at desktop and narrow widths. Verify keyboard navigation and native controls remain usable. No actions are required for these checks.
 - Verify the blocked jump report matches expected owned/missing counts and quoted quantities, quote age, affordability and feasible lower-target alternatives; do not consume supplies merely to exercise a fixture.
 - Compare the native travel baseline and stock blocks against actual Torn menu values. Differences due to personal perks/method, stock availability, transaction and sale costs must remain clearly labelled. Ensure travel conflict warnings and market reserve are visible.
+
+
+## RC9 personal intelligence acceptance
+- [ ] Choose each focus and confirm that stacked jump, immediate deadlines and blocked states remain authoritative. Changes reflect across open HUD/workspace/native panels.
+- [ ] Test optional cash floor and wallet/stock target using observed account values only; check jump cost guard and travel/stock affordability. Restore preferred values afterward.
+- [ ] Protect/unprotect a reviewable item; own active OC requirement is protected even without a keep flag. Do not sell anything for acceptance.
+- [ ] Add an item from Item Market, check the watchlist and edit/remove a threshold. A recent affordable below-threshold listing should alert at most once until rearmed; unknown/stale/unfunded values are not ready. Do not buy anything for acceptance.
+- [ ] Check previous-day gym coverage and 24h/7d observation windows; missing history must show unavailable, not zero or estimated earnings.
+- [ ] Export preferences, verify no key/account ID/history, preview import, cancel and confirm no changes; optionally import own settings. Basic reads turns off log and historical requests. Confirm reconnection retains this account's own goals. Do not share credentials or private account data in bug reports.

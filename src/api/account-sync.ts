@@ -174,7 +174,7 @@ export class AccountSync {
     for(const id of ids)out["quote:"+id]=await safeRead(()=>this.quote(id,8));
     return out;
   }
-  async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean}={}): Promise<Sections> {
+  async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean;watchIds?:readonly number[];keepIds?:readonly number[]}={}): Promise<Sections> {
     const out: Sections={};
     const pairs = [
       ...["networth","stocks","job","jobpoints","perks","refills","battlestats","gym","travelinventory","merits"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
@@ -235,7 +235,7 @@ export class AccountSync {
       const ids=[...new Set([...names.flatMap(name=>{
         const id=catalog.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id??owned.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
         return id?[id]:[];
-      }),...liquidationQuoteCandidates(observed,this.now()),...stockPayoutQuoteCandidates(observed,this.now())])];
+      }),...liquidationQuoteCandidates(observed,this.now(),options.keepIds),...stockPayoutQuoteCandidates(observed,this.now()),...(observed.itemCatalogue?.ok&&!observed.itemCatalogue.stale?(options.watchIds??[]).slice(0,8).filter(id=>catalog.some(i=>i.id===id)):[])])];
       await run("quotes",ids.map(id=>["quote:"+id,()=>this.quote(id,5)] as const));
     };
     const awards: Array<readonly [string,()=>Promise<ReadResult>]>=[];

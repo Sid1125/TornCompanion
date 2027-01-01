@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.8
+# Install v1.0.0-rc.9
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -24,3 +24,6 @@ Select the resulting `dist/` directory. Requires Node 22.12+.
 
 ## Acceptance
 This is an unpacked release candidate, not Chrome Web Store distribution. Test with a real account using [the acceptance checklist](REAL_ACCOUNT_TEST_PLAN.md). A full-access key is accepted, but a scoped key is preferable. You can disconnect at any time.
+
+## After upgrading to RC9
+Choose a focus on Home or Settings once. All targets, wallet reserves and market thresholds are optional. Goals load only after the account is verified, so the first cold sync may take a moment. Use **Basic reads** to disable optional journal and historical-progress queries or **Detailed insights** to enable them where your key permits. Keep/watch buttons appear inside Items/Item Market and the workspace. Personal preferences can be copied from Settings → Personal goals & spending guard → Transfer preferences; the JSON contains no credentials, account ID or history. Preserve the existing extension directory when upgrading.

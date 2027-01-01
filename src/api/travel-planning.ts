@@ -16,12 +16,13 @@ export const STANDARD_TRIPS:Readonly<Record<string,{minutes:number;fee:number}>>
  China:{minutes:229,fee:35000},"United Arab Emirates":{minutes:257,fee:32000},"South Africa":{minutes:282,fee:40000}
 };
 export interface SpendingCapacity {wallet?:number;reserved?:number;available?:number;reason:string}
-export function spendingCapacity(core:Sections,jump:JumpGuide,now:number):SpendingCapacity{
+export function spendingCapacity(core:Sections,jump:JumpGuide,now:number,cashFloor=0):SpendingCapacity{
+ const floor=Number.isSafeInteger(cashFloor)&&cashFloor>0?cashFloor:0;
  const wallet=fresh(core.money,now,6*MIN)?num(rec(rec(body(core.money))?.money)?.wallet):undefined;
  if(wallet===undefined||wallet<0)return {reason:"Recent wallet unavailable."};
- if(jump.stage==="paused"||jump.stage==="complete"||jump.stage==="review"||jump.stage==="train"&&jump.ready)return {wallet,reserved:0,available:wallet,reason:"No pending quoted jump purchases."};
+ if(jump.stage==="paused"||jump.stage==="complete"||jump.stage==="review"||jump.stage==="train"&&jump.ready)return {wallet,reserved:floor,available:Math.max(0,wallet-floor),reason:floor?"Personal wallet reserve retained.":"No pending quoted jump purchases."};
  if(jump.cost!==undefined&&Number.isFinite(jump.cost)&&jump.cost>=0){
-  return {wallet,reserved:jump.cost,available:Math.max(0,wallet-jump.cost),reason:"Reserve the quoted pending Happy Jump purchases."};
+  return {wallet,reserved:jump.cost+floor,available:Math.max(0,wallet-jump.cost-floor),reason:"Reserve the quoted pending Happy Jump purchases."+(floor?" Personal wallet reserve retained.":"")};
  }
  return {wallet,reason:"Pending jump budget cannot be verified; spendable cash beyond that goal is unknown."};
 }
@@ -43,8 +44,8 @@ export function tripConflicts(core:Sections,jump:JumpGuide,queue:CompanionAction
  return [...new Set(warnings)];
 }
 export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;warnings:string[]}
-export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
- const spending=spendingCapacity(core,jump,now),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
+export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
+ const spending=spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
  const result=(reason:string,capacity?:number,rows:TravelScenario[]=[])=>({rows,reason,capacity,spending});
  if(t?.destination!=="Torn"||t.time_left!==0||status?.state!=="Okay")return result("Start-of-trip scenarios require recent available-in-Torn status.");
  if(spending.available===undefined)return result(spending.reason);
