@@ -1,34 +1,117 @@
 import React, { useEffect, useState } from "react";
-type ApiReply = { ok:boolean; connected?:boolean; error?:string; updatedAt?:number; data?:{basic:unknown;bars:unknown;cooldowns:unknown} };
-type Preset = { id:string; name:string; targetEnergy:number; happinessMethod:string; notes:string };
-type JumpProgress = { presetId:string; checked:string[]; updatedAt:number };
-const DEFAULT_PRESETS:Preset[]=[{id:"standard",name:"My first jump plan",targetEnergy:1000,happinessMethod:"Configure your method",notes:"Edit this preset to match your own verified routine."}];
-const STEPS=[["prep","Check energy, cooldowns and available items"],["stack","Finish energy preparation"],["happiness","Complete your chosen happiness preparation"],["drug","Review drug cooldown and your own risk checklist"],["train","Train manually at the gym"],["finish","Record results and review expenditure"]] as const;
-function send<T extends ApiReply>(message:object):Promise<T>{return chrome.runtime.sendMessage(message) as Promise<T>;}
-function pretty(value:unknown){return JSON.stringify(value,null,2)??String(value);}
-export function CompanionHud(){
- const [expanded,setExpanded]=useState(false),[showSettings,setShowSettings]=useState(false),[apiKey,setApiKey]=useState(""),[connected,setConnected]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(""),[snapshot,setSnapshot]=useState<ApiReply["data"]>(),[updatedAt,setUpdatedAt]=useState<number>(),[tab,setTab]=useState<"home"|"jump">("home"),[presets,setPresets]=useState<Preset[]>(DEFAULT_PRESETS),[selectedPreset,setSelectedPreset]=useState("standard"),[progress,setProgress]=useState<JumpProgress>({presetId:"standard",checked:[],updatedAt:Date.now()}),[newName,setNewName]=useState("");
- useEffect(()=>{send({type:"COMPANION_GET_STATUS"}).then(r=>setConnected(Boolean(r.connected))).catch(()=>setConnected(false));chrome.storage.sync.get("jumpPresets").then(r=>{if(Array.isArray(r.jumpPresets)&&r.jumpPresets.length){setPresets(r.jumpPresets);setSelectedPreset(r.jumpPresets[0].id);}});chrome.storage.local.get("activeJump").then(r=>{if(r.activeJump){setProgress(r.activeJump);setSelectedPreset(r.activeJump.presetId);}});},[]);
- async function persistProgress(next:JumpProgress){setProgress(next);await chrome.storage.local.set({activeJump:next});}
- async function connect(){setError("");const r=await send({type:"COMPANION_SET_KEY",key:apiKey});if(!r.ok){setError(r.error??"Could not save API key.");return;}setApiKey("");setConnected(true);await refresh();}
- async function disconnect(){await send({type:"COMPANION_CLEAR_KEY"});setConnected(false);setSnapshot(undefined);setUpdatedAt(undefined);setError("");}
- async function refresh(){setLoading(true);setError("");try{const r=await send({type:"COMPANION_REFRESH"});if(!r.ok)throw new Error(r.error??"Refresh failed.");setSnapshot(r.data);setUpdatedAt(r.updatedAt);setConnected(true);}catch(e){setError(e instanceof Error?e.message:"Could not refresh Torn data.");}finally{setLoading(false);}}
- async function savePreset(){const p:Preset={id:crypto.randomUUID(),name:newName.trim()||"New jump preset",targetEnergy:1000,happinessMethod:"Configure method",notes:"Edit these details to match your routine."};const next=[...presets,p];setPresets(next);setSelectedPreset(p.id);setNewName("");try{await chrome.storage.sync.set({jumpPresets:next});}catch{setError("Could not sync preset. Chrome Sync storage may be full.");}}
- const activePreset=presets.find(p=>p.id===selectedPreset)??presets[0],checkedCount=progress.presetId===selectedPreset?progress.checked.length:0;
- return <aside className="tc-hud" aria-label="Torn Companion">
-  <button className="tc-pill" onClick={()=>setExpanded(v=>!v)} style={{pointerEvents:"auto"}}><span className={connected?"tc-dot tc-dot-live":"tc-dot"}/> TORN COMPANION <span aria-hidden>{expanded?"⌃":"⌄"}</span></button>
-  {expanded&&<section className="tc-panel" style={{pointerEvents:"auto"}}>
-   <header><div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.1.0</div></div><button className="tc-icon-button" onClick={()=>setShowSettings(v=>!v)} aria-label="Settings">⚙</button></header>
-   <nav className="tc-tabs"><button className={tab==="home"?"tc-tab tc-tab-active":"tc-tab"} onClick={()=>setTab("home")}>Overview</button><button className={tab==="jump"?"tc-tab tc-tab-active":"tc-tab"} onClick={()=>setTab("jump")}>Jump planner</button></nav>
-   {showSettings&&<div className="tc-settings"><strong>Torn API connection</strong><p className="tc-muted">Your key is held in Chrome session storage and sent only to the official Torn API. It is not synced or sent to our servers.</p>{!connected&&<input className="tc-input" type="password" autoComplete="off" placeholder="Paste 16-character API key" value={apiKey} onChange={e=>setApiKey(e.target.value)}/>}<div className="tc-actions">{!connected?<button className="tc-primary" onClick={connect} disabled={apiKey.trim().length!==16}>Connect</button>:<button className="tc-secondary" onClick={disconnect}>Disconnect</button>}<a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a></div></div>}
-   {tab==="home"?<><div className="tc-status-row"><span className={connected?"tc-status tc-status-on":"tc-status"}>{connected?"API key stored for this session":"Not connected"}</span><button className="tc-secondary" onClick={refresh} disabled={!connected||loading}>{loading?"Loading…":"Refresh"}</button></div>{snapshot?<div className="tc-data"><div className="tc-data-heading">Latest API response <span>{updatedAt?new Date(updatedAt).toLocaleTimeString():""}</span></div><details><summary>Basic</summary><pre>{pretty(snapshot.basic)}</pre></details><details><summary>Bars</summary><pre>{pretty(snapshot.bars)}</pre></details><details><summary>Cooldowns</summary><pre>{pretty(snapshot.cooldowns)}</pre></details></div>:<div className="tc-grid"><div className="tc-card"><small>Account data</small><b>{connected?"Refresh to load":"Connect API"}</b></div><div className="tc-card"><small>Jump plan</small><b>{activePreset?.name??"Not configured"}</b></div><div className="tc-card"><small>Checklist</small><b>{checkedCount}/{STEPS.length} completed</b></div><div className="tc-card"><small>SYM goal</small><b>Coming next</b></div></div>}</>:<div className="tc-jump">
-    <label className="tc-label">Saved jump preset</label><select className="tc-input" value={selectedPreset} onChange={e=>{setSelectedPreset(e.target.value);void persistProgress({presetId:e.target.value,checked:[],updatedAt:Date.now()});}}>{presets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
-    {activePreset&&<div className="tc-preset-info"><div><small>Target energy</small><b>{activePreset.targetEnergy.toLocaleString()}</b></div><div><small>Happiness method</small><b>{activePreset.happinessMethod}</b></div><p>{activePreset.notes}</p></div>}
-    <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div><div className="tc-progress-track"><div style={{width:`${checkedCount/STEPS.length*100}%`}}/></div>
-    {STEPS.map(([id,label])=>{const checked=progress.presetId===selectedPreset&&progress.checked.includes(id);return <label className="tc-step" key={id}><input type="checkbox" checked={checked} onChange={e=>{const base=progress.presetId===selectedPreset?progress.checked:[];const next=e.target.checked?[...base,id]:base.filter(x=>x!==id);void persistProgress({presetId:selectedPreset,checked:next,updatedAt:Date.now()});}}/><span>{label}</span></label>;})}
-    <div className="tc-create-preset"><input className="tc-input" placeholder="New preset name" value={newName} onChange={e=>setNewName(e.target.value)}/><button className="tc-secondary" onClick={savePreset}>Save preset</button></div><p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-   </div>}
-   {error&&<div className="tc-error" role="alert">{error}</div>}<p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-  </section>}
- </aside>;
+
+type ApiReply = {
+  ok: boolean;
+  connected?: boolean;
+  error?: string;
+  updatedAt?: number;
+  data?: { basic: unknown; bars: unknown; cooldowns: unknown };
+};
+
+function send<T extends ApiReply>(message: object): Promise<T> {
+  return chrome.runtime.sendMessage(message) as Promise<T>;
+}
+
+function pretty(value: unknown) {
+  return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+export function CompanionHud() {
+  const [expanded, setExpanded] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [snapshot, setSnapshot] = useState<ApiReply["data"]>();
+  const [updatedAt, setUpdatedAt] = useState<number>();
+
+  useEffect(() => {
+    send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
+  }, []);
+
+  async function connect() {
+    setError("");
+    const result = await send({ type: "COMPANION_SET_KEY", key: apiKey });
+    if (!result.ok) { setError(result.error ?? "Could not save API key."); return; }
+    setApiKey("");
+    setConnected(true);
+    await refresh();
+  }
+
+  async function disconnect() {
+    await send({ type: "COMPANION_CLEAR_KEY" });
+    setConnected(false);
+    setSnapshot(undefined);
+    setUpdatedAt(undefined);
+    setError("");
+  }
+
+  async function refresh() {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await send({ type: "COMPANION_REFRESH" });
+      if (!result.ok) throw new Error(result.error ?? "Refresh failed.");
+      setSnapshot(result.data);
+      setUpdatedAt(result.updatedAt);
+      setConnected(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not refresh Torn data.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <aside className="tc-hud" aria-label="Torn Companion">
+      <button className="tc-pill" onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
+        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> TORN COMPANION <span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
+      </button>
+      {expanded && (
+        <section className="tc-panel" style={{ pointerEvents: "auto" }}>
+          <header>
+            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.1.0</div></div>
+            <button className="tc-icon-button" onClick={() => setShowSettings(v => !v)} aria-label="Settings">⚙</button>
+          </header>
+
+          {showSettings && (
+            <div className="tc-settings">
+              <strong>Torn API connection</strong>
+              <p className="tc-muted">Your key is held in Chrome's session storage and sent only to the official Torn API. It is not synced or sent to our servers.</p>
+              {!connected && <input className="tc-input" type="password" inputMode="text" autoComplete="off" placeholder="Paste 16-character API key" value={apiKey} onChange={e => setApiKey(e.target.value)} />}
+              <div className="tc-actions">
+                {!connected ? <button className="tc-primary" onClick={connect} disabled={apiKey.trim().length !== 16}>Connect</button> : <button className="tc-secondary" onClick={disconnect}>Disconnect</button>}
+                <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
+              </div>
+            </div>
+          )}
+
+          <div className="tc-status-row">
+            <span className={connected ? "tc-status tc-status-on" : "tc-status"}>{connected ? "API key stored for this session" : "Not connected"}</span>
+            <button className="tc-secondary" onClick={refresh} disabled={!connected || loading}>{loading ? "Loading…" : "Refresh"}</button>
+          </div>
+
+          {error && <div className="tc-error" role="alert">{error}</div>}
+
+          {snapshot ? (
+            <div className="tc-data">
+              <div className="tc-data-heading">Latest API response <span>{updatedAt ? new Date(updatedAt).toLocaleTimeString() : ""}</span></div>
+              <details><summary>Basic</summary><pre>{pretty(snapshot.basic)}</pre></details>
+              <details><summary>Bars</summary><pre>{pretty(snapshot.bars)}</pre></details>
+              <details><summary>Cooldowns</summary><pre>{pretty(snapshot.cooldowns)}</pre></details>
+            </div>
+          ) : (
+            <div className="tc-grid">
+              <div className="tc-card"><small>Energy</small><b>{connected ? "Refresh to load" : "Connect API"}</b></div>
+              <div className="tc-card"><small>Cooldowns</small><b>{connected ? "Not loaded" : "Not connected"}</b></div>
+              <div className="tc-card"><small>Jump plan</small><b>No active plan</b></div>
+              <div className="tc-card"><small>SYM goal</small><b>Not configured</b></div>
+            </div>
+          )}
+          <p className="tc-muted">Read-only integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
 }

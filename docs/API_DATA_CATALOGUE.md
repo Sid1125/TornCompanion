@@ -1,25 +1,34 @@
 # Torn API Data Catalogue
 
-## Official v2 request format
+## Verified request pattern
 
-Torn's official API documentation shows v2 user resources in the form `https://api.torn.com/v2/user/basic?key=YOUR_KEY`.
+Torn's official API documentation currently shows API v2 requests in the form:
 
-The extension currently requests `user/basic`, `user/bars` and `user/cooldowns` only when the player presses Refresh. Responses are displayed as raw JSON until the exact field schemas and access levels are verified against the official v2 Swagger/playground.
+- `https://api.torn.com/v2/user/basic?key=YOUR_KEY`
+
+The extension currently tests these documented v2 user resource paths individually:
+
+- `user/basic`
+- `user/bars`
+- `user/cooldowns`
+
+The response is displayed as raw JSON during this integration milestone. Field-level mapping is deliberately deferred until each response schema and access requirement has been verified against the current v2 Swagger/playground.
 
 ## API key handling
 
-- User enters their own 16-character key.
-- Service worker stores it in `chrome.storage.session`.
-- It is not written to sync storage, IndexedDB, repository files or logs.
+- Key is entered by the user.
+- Key is held in `chrome.storage.session` by the extension service worker.
+- Key is never written to `chrome.storage.sync`, IndexedDB, repository files or logs.
 - Requests go directly to `api.torn.com`.
-- Disconnect removes the session key; it is not persisted across browser sessions.
+- Disconnect removes the session key.
 
 ## Request policy
 
-- Explicit user refresh only; no automatic polling.
+- Only explicit user refresh currently triggers API requests.
 - Three selected resource requests are made concurrently.
-- Errors are surfaced without logging the key.
-- Add endpoints only when required and verified.
+- No automatic polling is enabled yet.
+- API errors are surfaced without logging the key.
+- Add additional endpoints only when required by a feature and verified in official docs.
 
 ## Official reference
 
