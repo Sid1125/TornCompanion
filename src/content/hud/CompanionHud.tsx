@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { buildDashboardSnapshot, formatDuration, type DashboardSnapshot } from "../../api/dashboard";
+import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type DashboardSnapshot } from "../../api/dashboard";
 import { calculateJumpPlan } from "../../api/jump-planner";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
@@ -58,6 +58,7 @@ export function CompanionHud() {
   const [snapshot, setSnapshot] = useState<DashboardSnapshot>();
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
+  const [clockNow, setClockNow] = useState(Date.now());
   const [tab, setTab] = useState<"home" | "jump">("home");
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState("standard");
@@ -149,7 +150,7 @@ export function CompanionHud() {
     setError("");
     try {
       const result = await send({ type: "COMPANION_REFRESH" });
-      if (!result.ok || !result.data) throw new Error(result.error ?? "Refresh failed.");
+      if (!result.ok || !result.data) {\n        if (result.connected === false) setConnected(false);\n        throw new Error(result.error ?? "Refresh failed.");\n      }
 
       setSections(result.data);
       const basic = result.data.basic.ok ? result.data.basic.data : {};
@@ -248,12 +249,12 @@ export function CompanionHud() {
                     <BarCard label="Happy" metric={snapshot.bars.happy} />
                     <BarCard label="Life" metric={snapshot.bars.life} />
                   </div>
-                  <div className="tc-section-title">Cooldowns <small>At last refresh</small></div>
+                  <div className="tc-section-title">Cooldowns <small>Live estimate from last refresh</small></div>
                   <div className="tc-cooldown-grid">
                     {(["drug", "medical", "booster"] as const).map(key => (
                       <div className="tc-cooldown-card" key={key}>
                         <small>{key[0].toUpperCase() + key.slice(1)}</small>
-                        <strong>{snapshot.cooldowns[key] ? formatDuration(snapshot.cooldowns[key]!.seconds) : "Unavailable"}</strong>
+                        <strong>{snapshot.cooldowns[key] && updatedAt ? formatDuration(remainingCooldownSeconds(snapshot.cooldowns[key]!.seconds, updatedAt, clockNow)) : "Unavailable"}</strong>
                       </div>
                     ))}
                   </div>
