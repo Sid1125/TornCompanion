@@ -457,9 +457,11 @@ export function CompanionHud() {
       const travelInventory = await loadSelection("travelinventory");
       const bankRatesResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"bank"});
       const bankRates = bankRatesResult.ok ? bankRatesResult.data : undefined;
-      if (bankRates !== undefined) setSelectionData(current=>({...current,bankRates}));
-      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined || bankRates !== undefined) {
-        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory, bankRates });
+      const stockCatalogueResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"stocks"});
+      const stockCatalogue = stockCatalogueResult.ok ? stockCatalogueResult.data : undefined;
+      if (bankRates !== undefined || stockCatalogue !== undefined) setSelectionData(current=>({...current,bankRates,stockCatalogue}));
+      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined || bankRates !== undefined || stockCatalogue !== undefined) {
+        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory, bankRates, stockCatalogue });
         const rows = await listFinanceSnapshots();
         if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
       }
@@ -933,11 +935,11 @@ export function CompanionHud() {
                   <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
                   {financeNetworthDelta !== undefined && <div><small>Networth change vs previous snapshot</small><strong className={financeNetworthDelta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{financeNetworthDelta >= 0 ? "+" : ""}${financeNetworthDelta.toLocaleString()}</strong></div>}
                   <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
-                  {summarizeStockPortfolio(selectionData.stocks, selectionData.bankRates?.stocks ?? selectionData.stocks).slice(0,8).map(stock=><div key={stock.id}><small>{stock.name} · {stock.shares.toLocaleString()} shares</small><strong>{stock.marketValue===undefined?"Price unavailable":"$"+stock.marketValue.toLocaleString()}</strong></div>)}
+                  {summarizeStockPortfolio(selectionData.stocks, selectionData.stockCatalogue).slice(0,8).map(stock=><div key={stock.id}><small>{stock.name} · {stock.shares.toLocaleString()} shares</small><strong>{stock.marketValue===undefined?"Price unavailable":"$"+stock.marketValue.toLocaleString()}</strong></div>)}
                 </div>;
               })()}
               {["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
-              <details className="tc-raw-data"><summary>Inspect financial API data & public bank rates</summary>{["money", "networth", "stocks", "travel", "travelinventory", "bankRates"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
+              <details className="tc-raw-data"><summary>Inspect financial API data & public bank rates</summary>{["money", "networth", "stocks", "travel", "travelinventory", "bankRates", "stockCatalogue"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
             </div>
           ) : tab === "progress" ? (
             <div className="tc-module">
