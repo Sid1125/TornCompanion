@@ -71,7 +71,8 @@
 
 - Daily Command Center tab: ranks energy/nerve opportunities, local SYM cash-goal progress and local reminder scheduling. Uses the most recent dashboard snapshot and shows its age; no background Torn polling.
 - Merit Hunter tab: ranks locally entered honor candidates by estimated effort. These are explicitly marked user-entered; automatic honor unlock detection and verified requirement catalogue are not yet implemented.
-- Money-Making Advisor tab: compares locally entered opportunities after fees and time, showing net profit, ROI, profit/hour, quote age and uncertainty. Live ingestion of bank rates, stock opportunities, travel costs and item-market spreads is not yet implemented.
+- Money-Making Advisor tab: compares locally entered bank, stock, travel and item-trading opportunities after fees and time, showing net profit, ROI, profit/hour, quote age and uncertainty. Live ingestion of bank rates, stock opportunities, travel costs and item-market spreads is not yet implemented.
 - Merit candidates and money opportunity entries persist in Chrome local storage.
 - All modules remain advisory; no game actions, purchases, stock trades or travel actions are automated.
-- CI validation is in progress for the integrated HUD build. Do not treat these prototypes as a stable release until typecheck, tests, build and packaging pass and the new tabs are smoke-tested in Torn.
+- CI validation passed on 2027-01-01 for commit `9d68c9e` (typecheck, 67 tests, production build and ZIP packaging). A subsequent UI commit adds opportunity-kind and risk selectors; it is also validated by the passing CI run `53129087645`.
+- The generated preview artifact is `torn-companion-extension-preview` (7-day/retention-limited Actions artifact). It is a preview build, not a v1.0 stable release; real-account smoke testing in Torn remains outstanding.
