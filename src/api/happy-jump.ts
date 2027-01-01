@@ -121,15 +121,22 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
         chunk *= 2;
       }
     }
-    if (Number.isFinite(costs[targetPurchaseHappy])) {
-      let path = paths[targetPurchaseHappy];
+    let bestState = targetPurchaseHappy;
+    if (!Number.isFinite(costs[bestState])) {
+      bestState = targetPurchaseHappy - 1;
+      while (bestState > 0 && !Number.isFinite(costs[bestState])) bestState--;
+    }
+    if (bestState > 0) {
+      let path = paths[bestState];
+      let purchasedHappy = 0;
       while (path) {
         const item = pricedItems[path.itemIndex];
         const existing = quantities.get(item.itemId);
         quantities.set(item.itemId, { owned: existing?.owned ?? 0, buy: (existing?.buy ?? 0) + path.quantity, item });
+        purchasedHappy += path.quantity * item.happyPerItem;
         path = path.previous;
       }
-      remaining = 0;
+      remaining = Math.max(0, remaining - purchasedHappy);
     }
   }
   // Items without a current market quote are never treated as free.
