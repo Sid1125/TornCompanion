@@ -649,7 +649,7 @@ export function CompanionHud() {
                       <div><small>Estimated Xanax cost</small><strong>{energyPrep.priceKnown ? "$" + energyPrep.estimatedCost.toLocaleString() : "Quote needed"}</strong></div>
                       <div><small>Xanax happy bonus</small><strong>+{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
                       <div><small>Projected energy</small><strong>{energyPrep.projectedEnergy.toLocaleString()} / 1,000</strong></div>
-                      <div><small>Overflow wasted</small><strong>{energyPrep.overflowEnergy.toLocaleString()}</strong></div>
+                      <div><small>Above 1,000 cap</small><strong>{energyPrep.overflowEnergy.toLocaleString()}</strong></div>
                     </div>
                     <p className="tc-muted">Xanax is a drug (+250 energy, +75 happy, 360–480 minute cooldown). Review cooldown, addiction, overdose risk and your own plan before doing anything in-game. The same planned Xanax doses are counted once for energy and happy; no drug is ever used automatically.</p>
                     <label className="tc-step"><input type="checkbox" checked={groceryAbsorption} onChange={e => setGroceryAbsorption(e.target.checked)} /><span>7* Grocery Store Absorption (+10% candy happy; confirm you have it)</span></label>
@@ -696,7 +696,7 @@ export function CompanionHud() {
                     {(!inventoryCoverage.includes("Candy") || !inventoryCoverage.includes("Booster") || !inventoryCoverage.includes("Drug") || !inventoryCoverage.includes("Special") || itemCatalogue.length === 0) && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadHappyJumpData(); }} disabled={!connected || inventoryLoading || itemCatalogueLoading}>Load complete happy-jump data</button>}
                     {happyPlan.boosterCooldownMinutes > 0 && <button className="tc-secondary" onClick={() => void setCooldownReminder("Booster cooldown", happyPlan.boosterCooldownMinutes * 60)}>Remind me when booster cooldown ends</button>}
                     <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
-                    <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Candy modifiers and company specials are assumptions; confirm your faction, book, event, company star level and available job points. Your 8* Sweet Shop setting preselects the 5* Gluttony special, but no uses are assumed until you enter them. Market prices are fetched only when you request a quote.</p>
+                    <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Candy modifiers and company specials are assumptions; confirm your faction, book, event, company star level and available job points. The 5*+ Sweet Shop option is preselected; no uses are assumed until you enter them. Confirm that your company type and job-point balance qualify. Market prices are fetched only when you request a quote.</p>
                   </div>
                 </div>
               )}
