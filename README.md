@@ -55,7 +55,7 @@ See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-u
 
 ## Compliance
 
-- Use documented Torn API endpoints and read-only requests; user inventory currently uses its documented API v1 selection.
+- Use documented Torn API endpoints and read-only requests; user inventory uses the documented API v2 endpoint.
 - Request only the selections needed by a feature.
 - No CAPTCHA bypass or undocumented endpoints.
 - No background scraping of Torn pages.
