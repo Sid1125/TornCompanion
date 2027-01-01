@@ -53,6 +53,18 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
   }
 }
 
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name.startsWith("tc-reminder:")) {
+    const label = alarm.name.slice("tc-reminder:".length) || "Torn reminder";
+    void chrome.notifications.create({
+      type: "basic",
+      iconUrl: "icons/icon128.png",
+      title: "Torn Companion",
+      message: label + " is ready to check. Open Torn and confirm in-game."
+    });
+  }
+});
+
 chrome.runtime.onInstalled.addListener(() => {
   // Reserved for local reminders; no background API polling is enabled.
 });
@@ -71,6 +83,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type === "COMPANION_CLEAR_KEY") {
         await chrome.storage.session.remove(KEY_NAME);
         sendResponse({ ok: true });
+        return;
+      }
+
+      if (message?.type === "COMPANION_SET_REMINDER") {
+        const seconds = Number(message.seconds);
+        const label = String(message.label ?? "Cooldown").replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 32);
+        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 7 * 24 * 60 * 60) {
+          throw new Error("Reminder duration must be between 1 second and 7 days.");
+        }
+        const alarmName = "tc-reminder:" + label;
+        await chrome.alarms.clear(alarmName);
+        await chrome.alarms.create(alarmName, { when: Date.now() + Math.ceil(seconds * 1000) });
+        sendResponse({ ok: true, reminderAt: Date.now() + Math.ceil(seconds * 1000) });
         return;
       }
 
