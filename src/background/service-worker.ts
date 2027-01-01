@@ -62,7 +62,7 @@ async function requestInventory(category: string, key: string): Promise<unknown>
     pagination: { offset: 0, limit: pageSize, total: Number.isFinite(total) ? total : items.length },
     pagesFetched,
     schemaRecognised,
-    truncated: Number.isFinite(total) && items.length < total,
+    truncated: (Number.isFinite(total) && items.length < total) || (pagesFetched === maxPages && items.length === pageSize * maxPages),
     rawFirstPage: firstRaw
   };
 }
@@ -190,7 +190,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
               items,
               pagesFetched,
               pagination: { total: Number.isFinite(total) ? total : items.length },
-              truncated: Number.isFinite(total) && items.length < total,
+              truncated: (Number.isFinite(total) && items.length < total) || (pagesFetched === maxPages && items.length === pageSize * maxPages),
               rawFirstPage
             },
             selection,
