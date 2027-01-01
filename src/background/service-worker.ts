@@ -32,23 +32,43 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
-  // User inventory is API v1-only. Fetch once: this selection has no v2
-  // offset/limit pagination contract, and repeated calls would return duplicates.
-  const url = buildUserInventoryUrl(key, category);
-  const response = await fetch(url, { method: "GET", cache: "no-store" });
-  const payload = await response.json() as { error?: { error?: string; code?: number } };
-  if (!response.ok || payload?.error) {
-    const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
-    error.code = payload?.error?.code;
-    throw error;
+  const pageSize = 250;
+  const maxPages = 10;
+  const items: unknown[] = [];
+  let firstRaw: unknown;
+  let total = Number.POSITIVE_INFINITY;
+  let pagesFetched = 0;
+  let schemaRecognised = true;
+
+  for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
+    const url = buildUserInventoryUrl(key, category, offset, pageSize);
+    const response = await fetch(url, { method: "GET", cache: "no-store" });
+    const payload = await response.json() as {
+      error?: { error?: string; code?: number };
+      pagination?: { total?: number; limit?: number };
+    };
+    if (!response.ok || payload?.error) {
+      const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
+      error.code = payload?.error?.code;
+      throw error;
+    }
+    if (pagesFetched === 0) firstRaw = payload;
+    if (!hasInventoryRowsSchema(payload)) { schemaRecognised = false; break; }
+    const rows = summarizeInventory(payload);
+    if (!rows.length) break;
+    items.push(...rows);
+    pagesFetched += 1;
+    if (typeof payload.pagination?.total === "number") total = payload.pagination.total;
+    else if (rows.length < pageSize) break;
   }
+
   return {
-    ...((payload && typeof payload === "object") ? payload : {}),
-    inventory: summarizeInventory(payload),
-    pagesFetched: 1,
-    schemaRecognised: hasInventoryRowsSchema(payload),
-    truncated: false,
-    rawFirstPage: payload
+    inventory: items,
+    pagination: { offset: 0, limit: pageSize, total: Number.isFinite(total) ? total : items.length },
+    pagesFetched,
+    schemaRecognised,
+    truncated: (Number.isFinite(total) && items.length < total) || (pagesFetched === maxPages && items.length === pageSize * maxPages),
+    rawFirstPage: firstRaw
   };
 }
 
