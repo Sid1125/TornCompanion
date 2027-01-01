@@ -18,10 +18,15 @@ export function jumpPreferences(raw:unknown):JumpPreferences{
 }
 export type JumpStage="paused"|"syncing"|"blocked"|"buy"|"stack"|"wait"|"prepare"|"ecstasy"|"train"|"complete"|"review";
 export interface JumpSupply {name:string;owned:number;needed:number;buy:number;price?:number;id?:number;quoteAt?:number;quoteQuantity?:number}
+export interface JumpBlocker {
+ kind:"data"|"capacity"|"drug"|"funding"; budget?:number; requiredHappy?:number; verifiedGain?:number;
+ quotedTotal?:number; shortfall?:number; missing:JumpSupply[];
+ unknownQuotes?:string[]; categories?:string[];
+}
 export interface JumpGuide {
  stage:JumpStage; title:string; detail:string; url?:string; ready:boolean; energy?:number; happy?:number;
  energyTarget:number;happyTarget:number; drugSeconds?:number; boosterSeconds?:number; supplies:JumpSupply[];
- cost?:number; wallet?:number; warnings:string[]; forecast?:{earliest:number;latest:number}; nextCheckAt?:number;
+ cost?:number; wallet?:number; blocker?:JumpBlocker; warnings:string[]; forecast?:{earliest:number;latest:number}; nextCheckAt?:number;
  alternative?:{target:number;ecstasy:boolean;cost:number;minutes:number}; shortfall?:number; resetAt?:number; observedAt?:number; inventoryAt?:number; steps:{label:string;detail:string;done:boolean}[];
 }
 export interface JumpRun {readyAt:number;resetAt:number;energy:number;happy:number;target:number;energyTarget:number;status:"active"|"complete"|"review"; gymEnergy?:number}
@@ -100,7 +105,11 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    const r=extra["inventory:"+c], data=body(r), o=rec(data), ts=num(o?.timestamp);
    return fresh(r,now,16*MIN)&&o?.schemaRecognised===true&&o.truncated!==true&&ts!==undefined&&ts*1000<=now+5000&&now-ts*1000<=20*MIN&&summarizeInventory(data).every(i=>Number.isSafeInteger(i.id)&&Number.isSafeInteger(i.quantity)&&i.quantity!>=0);
  });
- if(!inventoryOk)return finish("syncing","Checking jump supplies","Complete, recent Candy, Booster and Drug inventory is needed. Torn caches inventory, so changes may take time to appear.");
+ if(!inventoryOk){
+   const categories=JUMP_CATEGORIES.filter(c=>{const r=extra["inventory:"+c],o=rec(body(r)),ts=num(o?.timestamp);return !fresh(r,now,16*MIN)||o?.schemaRecognised!==true||o.truncated===true||ts===undefined||ts*1000>now+5000||now-ts*1000>20*MIN||summarizeInventory(body(r)).some(i=>!Number.isSafeInteger(i.id)||!Number.isSafeInteger(i.quantity)||i.quantity!<0);});
+   g.blocker={kind:"data",missing:[],categories};
+   return finish("syncing","Checking jump supplies","Recent, complete inventory needed: "+categories.join(", ")+". Torn caches inventory, so changes may take time to appear.");
+ }
  g.inventoryAt=Math.min(...JUMP_CATEGORIES.map(c=>num(rec(body(extra["inventory:"+c]))?.timestamp)!*1000));
  const catalogue=fresh(extra.itemCatalogue,now,26*HOUR)?summarizeItemCatalogue(body(extra.itemCatalogue)):[];
  const lookup=(name:string)=>{
@@ -135,6 +144,9 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  const wallet=fresh(core.money,now,6*MIN)?num(rec(rec(body(core.money))?.money)?.wallet):undefined;g.wallet=wallet;
  const budget=Math.min(wallet??0,p.cashLimit??Infinity);
  const missingDrugs=drugs.filter(x=>x.buy>0),drugCost=missingDrugs.every(x=>x.price!==undefined)?missingDrugs.reduce((a,x)=>a+x.buy*x.price!,0):undefined;
+ const planSupplies=()=>[...drugs,...plan.amounts.map(a=>({...requirement(a.item.name,a.owned+a.buy),buy:a.buy,price:a.buy?a.item.unitPrice:undefined}))];
+ const missingVerified=()=>planSupplies().filter(x=>x.buy>0);
+ const unknownQuotes=items.filter(i=>i.ownedQuantity===0&&(!i.unitPrice||!i.marketQuantity)).map(i=>i.name);
  const alternative=()=>{
    const ec=requirement("Ecstasy",1),xan=requirement("Xanax",n);
    for(const useEcstasy of [false,true]){
@@ -148,11 +160,11 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
      if(target>=1000&&target<p.target&&(!g.alternative||target>g.alternative.target))g.alternative={target,ecstasy:useEcstasy,cost:mix.cost+fixed,minutes:mix.boosterCooldownMinutes};
    }
  };
- if(!plan.feasible){alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Target cannot fit verified supplies","Target needs "+required(instant?base:futureBase,needsEcstasy).toLocaleString()+" additional happy; verified supplies can provide only "+plan.gain.toLocaleString()+" within the conservative 24-hour booster limit."+ (drugCost===undefined?" Missing verified drug supply: "+missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+".":"")+" Compare fresh quotes or lower the target.",T+"page.php?sid=ItemMarket");}
- if(drugCost===undefined){alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Missing verified drug supply",missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+" missing or lacking a recent quote with sufficient quantity. Wait for sync or compare in Torn.",T+"page.php?sid=ItemMarket");}
+ if(!plan.feasible){g.blocker={kind:"capacity",budget:wallet===undefined?undefined:budget,requiredHappy:required(instant?base:futureBase,needsEcstasy),verifiedGain:plan.gain,missing:missingDrugs,unknownQuotes};alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Target cannot fit verified supplies","Target needs "+required(instant?base:futureBase,needsEcstasy).toLocaleString()+" additional happy; verified supplies can provide only "+plan.gain.toLocaleString()+" within the conservative 24-hour booster limit."+ (drugCost===undefined?" Missing verified drug supply: "+missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+".":"")+" Compare fresh quotes or lower the target.",T+"page.php?sid=ItemMarket");}
+ if(drugCost===undefined){g.blocker={kind:"drug",budget:wallet===undefined?undefined:budget,missing:missingVerified(),unknownQuotes};alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Missing verified drug supply",missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+" missing or lacking a recent quote with sufficient quantity. Wait for sync or compare in Torn.",T+"page.php?sid=ItemMarket");}
  g.cost=plan.cost+drugCost;
- if(g.cost>budget){alternative();g.shortfall=wallet===undefined?undefined:g.cost-budget;return finish("blocked","Jump supplies not funded",wallet===undefined?"Current wallet is unavailable.":("Quoted preparation costs $"+g.cost.toLocaleString()+"; available budget $"+budget.toLocaleString()+"; shortfall $"+(g.cost-budget).toLocaleString()+"."),T+"page.php?sid=ItemMarket");}
- g.supplies=[...drugs,...plan.amounts.map(a=>({...requirement(a.item.name,a.owned+a.buy),buy:a.buy,price:a.buy?a.item.unitPrice:undefined}))];
+ if(g.cost>budget){alternative();g.shortfall=wallet===undefined?undefined:g.cost-budget;g.blocker={kind:"funding",budget:wallet===undefined?undefined:budget,quotedTotal:g.cost,shortfall:g.shortfall,missing:missingVerified()};return finish("blocked","Jump supplies not funded",wallet===undefined?"Current wallet is unavailable.":("Quoted preparation costs $"+g.cost.toLocaleString()+"; available budget $"+budget.toLocaleString()+"; shortfall $"+(g.cost-budget).toLocaleString()+"."),T+"page.php?sid=ItemMarket");}
+ g.supplies=planSupplies();
  const missing=g.supplies.filter(x=>x.buy>0);
  g.steps[0]={label:"Supplies",detail:missing.length?missing.map(x=>x.buy+"× "+x.name+" missing").join(" · "):"Required supplies in last complete inventory",done:!missing.length};
  // A conservative future window: 6–8 h per successful Xanax dose; the final
@@ -166,7 +178,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  g.forecast={earliest,latest};
  g.nextCheckAt=Math.min(earliest>now?earliest:now+5*MIN,g.drugSeconds!>0?now+g.drugSeconds!*1000+5000:d.seconds>0?now+35_000:Infinity);
  if(n>0)g.warnings.push("Forecast assumes successful manual Xanax doses as soon as each cooldown clears; excess energy stops natural regeneration. Overdose or delays change the window.");
- if(missing.length){const first=missing[0];return finish("buy","Prepare "+first.name,"Review "+first.buy+"× "+first.name+" manually at the quoted quantity and price; wait for inventory sync before progressing.",T+"page.php?sid=ItemMarket");}
+ if(missing.length){const first=missing[0];return finish("buy","Prepare "+first.name,"Review "+first.buy+"× "+first.name+" manually at the quoted quantity and price; wait for inventory sync before progressing.",first.id!==undefined?T+"page.php?sid=ItemMarket#/market/view=search&itemID="+first.id:T+"page.php?sid=ItemMarket");}
  if(n>0){
    if(d.seconds>0)return finish("wait","Stacking — wait for drug cooldown","Next Xanax dose when the API confirms drug cooldown is clear.",T+"item.php");
    return finish("stack","Stack energy — Xanax available",`Use one Xanax manually if appropriate. ${n} successful dose${n===1?"":"s"} estimated from observed energy.`,T+"item.php");

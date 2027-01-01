@@ -1,8 +1,10 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {pageKind,marketItemId,marketItemUrl,contextModel,contextualQuote,contextualAwards,contextualGyms,marketCatalogue,type PageKind,type ContextView,type ContextRow} from "../api/page-context";
+import {travelScenarios,spendingCapacity,TRAVEL_REFERENCE} from "../api/travel-planning";
+import {formatDuration} from "../api/dashboard";
 import type {Sections} from "../api/account-sync";
-import {ownedInventoryValues} from "../api/portfolio-intelligence";
+import {ownedInventoryValues,stockPayoutCandidates} from "../api/portfolio-intelligence";
 import type {JumpGuide} from "../api/jump-guide";
 import type {CompanionAction} from "../api/action-queue";
 import css from "./contextual.css?inline";
@@ -12,7 +14,7 @@ type Mount={kind:PageKind;root:HTMLElement;host:HTMLElement;anchor:Element;itemI
 /** We locate a structural insertion point only. Never read page text, IDs,
  * balances, game element attributes, internal state, requests or websockets.
  * No fallback into arbitrary containers or native action controls. */
-export function useContextMount(enabled:boolean){
+export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind,boolean>>){
  const [mount,setMount]=useState<Mount>();
  useEffect(()=>{
   if(!enabled){setMount(undefined);return;}
@@ -21,7 +23,7 @@ export function useContextMount(enabled:boolean){
   function update(){
    timer=undefined;if(stopped||document.visibilityState!=="visible")return;
    const kind=pageKind(location.href),itemId=marketItemId(location.href);
-   if(!kind){remove();return;}
+   if(!kind||modules?.[kind]===false){remove();return;}
    // Existing DOM is only used for placement. The host is an ordinary block
    // sibling of the page title, not a descendant of Torn's form or controls.
    const candidates=document.querySelectorAll("#mainContainer .content-title, .content-wrapper .content-title, main .content-title, [role=main] .content-title");
@@ -49,18 +51,18 @@ export function useContextMount(enabled:boolean){
   window.addEventListener("popstate",schedule);window.addEventListener("hashchange",schedule);window.addEventListener("focus",schedule);
   document.addEventListener("visibilitychange",schedule);schedule();
   return ()=>{stopped=true;if(timer!==undefined)clearTimeout(timer);clearInterval(tick);observer.disconnect();window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);window.removeEventListener("focus",schedule);document.removeEventListener("visibilitychange",schedule);remove();};
- },[enabled]);
+ },[enabled,modules]);
  return mount;
 }
 interface Props{
- enabled:boolean;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ enabled:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
  open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
 }
 function Row({row,open}:{row:ContextRow;open:Props["open"]}){
  return <div className="tcx-row"><div><strong>{row.label}</strong>{row.detail&&<small>{row.detail}</small>}</div><div className="tcx-row-end">{row.value&&<b>{row.value}</b>}{row.url&&<a href={row.url} target="_blank" rel="noopener noreferrer">{row.linkLabel??"Review ↗"}</a>}{!row.url&&row.view&&<button type="button" onClick={()=>open(row.view!)}>Review</button>}</div>{row.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(row.percent*10)/10}><i style={{width:Math.max(0,Math.min(100,row.percent))+"%"}}/></div>}</div>;
 }
 const dollars=(x:number|undefined)=>x===undefined?"Unavailable":"$"+Math.round(x).toLocaleString("en-US");
-function ItemLookup({kind,extra,now,jump,quote,quoteLoading,routeItemId,autoSync}:{kind:"items"|"market";extra:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean}){
+function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,autoSync}:{kind:"items"|"market";extra:Sections;core:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean}){
  const [search,setSearch]=useState(""),[chosen,setChosen]=useState<number|undefined>(routeItemId),[message,setMessage]=useState("");
  const attempted=useRef<number|undefined>(undefined);
  useEffect(()=>{setChosen(routeItemId);setSearch("");setMessage("");attempted.current=undefined;},[routeItemId]);
@@ -85,10 +87,12 @@ function ItemLookup({kind,extra,now,jump,quote,quoteLoading,routeItemId,autoSync
  const defaults=[...featured,...inv.filter(i=>!i.protected).slice(0,4)].filter((item,index,all)=>all.findIndex(i=>i.id===item.id)===index).slice(0,5);
  const options=kind==="market"&&!search.trim()?defaults:matches.slice(0,8);
  async function fetchQuote(id:number){setMessage("");const ok=await quote(id);if(!ok)setMessage("Quote unavailable. Check the sync status or try again later.");}
+ const spending=spendingCapacity(core,jump,now);
  const result=item&&<div className="tcx-item-result">
     <div className="tcx-lookup-head"><strong>{item.name}</strong>{kind==="items"&&<a href={marketItemUrl(item.id)} target="_blank" rel="noopener noreferrer">Open market ↗</a>}<button type="button" disabled={quoteLoading!==undefined} onClick={()=>void fetchQuote(item.id)}>{quoteLoading===item.id?"Checking…":"Check API price"}</button></div>
     <small>{owned?owned.quantity.toLocaleString()+" owned · "+(owned.protected?"Protected: "+owned.reason:"Reviewable · "+owned.reason):"Owned quantity not verified"}</small>
     {q?<><div className="tcx-price"><b>{dollars(q.price)} each</b><span>{q.quantity.toLocaleString()} at lowest price · {Math.max(0,Math.floor((now-q.at)/60_000))}m old</span></div><small>Listing snapshot, not guaranteed execution or resale. {owned?.shopNet!==undefined?"Shop estimate "+dollars(owned.shopNet)+". ":""}{owned?.quotedNet!==undefined?"Net listing proxy "+dollars(owned.quotedNet)+" for owned quantity (5% fee assumption).":""}</small></>:<small>No recent, quantity-verified listing. Catalogue values are not buy prices.</small>}
+    {q&&kind==="market"&&<small>{spending.available===undefined?spending.reason:("Cash after jump reserve "+dollars(spending.available)+" · at most "+Math.min(q.quantity,Math.floor(spending.available/q.price)).toLocaleString()+" at observed lowest price. "+spending.reason)}</small>}
     {message&&<small role="status">{message}</small>}
    </div>;
  const controls=<>
@@ -120,13 +124,34 @@ function AwardSearch({extra,now,open}:{extra:Sections;now:number;open:Props["ope
  {!found.length&&<small>No matching verified incomplete progress. Unknown and earned awards are in the workspace.</small>}
  {found.length>6&&<small>Showing 6 of {found.length}. Refine your search.</small>}</details>;
 }
+function StockComparison({props}:{props:Props}){
+ const spending=spendingCapacity(props.core,props.jump,props.now);
+ const [longTerm,setLongTerm]=useState(false);
+ const rows=useMemo(()=>stockPayoutCandidates(props.extra,props.core,props.now),[props.extra,props.core,Math.floor(props.now/60000)]);
+ const funded=rows.filter(r=>spending.available!==undefined&&r.capital<=spending.available);
+ const other=rows.filter(r=>!funded.includes(r)).sort((a,b)=>a.capital-b.capital);
+ return <details className="tcx-details"><summary>Compare next benefit blocks</summary>
+ <small>{spending.available!==undefined?"Available after jump reserve: "+dollars(spending.available)+". ":""}{spending.reason}</small>
+ {!funded.length&&<small>No verified affordable next blocks after goal reservations.</small>}
+ <label className="tcx-search"><span>Include longer-term goals</span><input type="checkbox" checked={longTerm} onChange={e=>setLongTerm(e.target.checked)}/></label>
+ {[...funded,...(longTerm?other:[])].slice(0,6).map(r=><div className="tcx-row" key={r.id}><div><strong>{r.name} · {r.benefit}</strong><small>{r.ownedShares.toLocaleString()} held · {r.totalTargetShares.toLocaleString()} total target · {r.remainingShares.toLocaleString()} remaining</small><small>{r.incrementShares.toLocaleString()} shares in next block · {r.days}d cycle · price observed {new Date(r.priceAt).toLocaleTimeString()}</small></div><div className="tcx-row-end"><b>{dollars(r.capital)}</b><small>{spending.available===undefined?"Spendable cash unknown":r.capital>spending.available?dollars(r.capital-spending.available)+" shortfall":"Within reserved budget"}</small><small>{r.annualYield!==undefined?r.annualYield.toFixed(2)+"% est. annual payout on full block":"Payout estimate unknown"}</small></div></div>)}
+ <small>Observed prices and item-listing proxies; execution, resale and returns are not guaranteed. Share-price changes and sale fees can reduce returns.</small>
+ </details>;
+}
+function TravelComparison({props}:{props:Props}){
+ const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now),[props.core,props.extra,props.jump,props.queue,Math.floor(props.now/60000)]);
+ return <details className="tcx-details"><summary>Compare conditional travel trades</summary>
+ <small>{plan.reason} {plan.capacity!==undefined?"· "+plan.capacity+" observed free slots.":""}</small>
+ {plan.rows.map(r=><div key={r.destination+":"+r.itemId} className="tcx-row"><div><strong>{r.destination} · {r.name} × {r.quantity}</strong><small>{formatDuration(r.roundTripMinutes*60)} standard flight time (round trip) · {dollars(r.cost)} total cost incl. {dollars(r.flightAllowance)} conservative flight allowance · {dollars(r.buyPrice)} catalogue buy / {dollars(r.listingPrice)} listing proxy each</small><small>Quote observed {new Date(r.quoteAt).toLocaleTimeString()} · assumed 5% selling fee · foreign stock unverified</small>{r.warnings.map(w=><small key={w}>⚠ {w}</small>)}</div><div className="tcx-row-end"><b>{dollars(r.net)} proxy net</b><small>{dollars(r.perHour)}/flight hour</small></div></div>)}
+ <small>Do not assume items will be available or sell. Personal travel method, perks, waiting time and current charges may differ. <a href={TRAVEL_REFERENCE} target="_blank" rel="noopener noreferrer">Published travel reference ↗</a></small></details>;
+}
 function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
  const [collapsed,setCollapsed]=useState(false);
  const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now),[kind,props.core,props.extra,props.jump,props.queue,Math.floor(props.now/5000)]);
  const selectedMarket=kind==="market"&&routeItemId!==undefined;
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
  const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
- const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync}/>;
+ const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync}/>;
  return <section className="tcx-panel" data-kind={kind} aria-label={model.title}>
    <header className="tcx-header"><div><span className="tcx-emblem" aria-hidden="true">TC</span><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
    {!collapsed&&<div id="tcx-body" className="tcx-body">
@@ -137,12 +162,14 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
     {remaining.length>0&&<details className="tcx-details"><summary>{remaining.length} more {kind==="items"||kind==="market"?"items":"observations"}</summary>{remaining.map(row=><Row row={row} key={row.id} open={props.open}/>)}</details>}
     {kind==="gym"&&<GymComparison extra={props.extra} now={props.now}/>}
     {kind==="awards"&&<AwardSearch extra={props.extra} now={props.now} open={props.open}/>}
+    {kind==="travel"&&<TravelComparison props={props}/>}
+    {kind==="stocks"&&<StockComparison props={props}/>}
     {kind==="market"&&lookup}{kind==="items"&&<details className="tcx-details"><summary>Search owned items &amp; prices</summary>{lookup}</details>}
     <footer>{props.loading?"Syncing account · ":model.observedAt?"Observed "+new Date(model.observedAt).toLocaleTimeString()+" · ":""}Read-only guidance; Torn controls remain manual.</footer></>}
    </div>}
  </section>;
 }
 export function ContextualCompanion(props:Props){
- const mount=useContextMount(props.enabled);
+ const mount=useContextMount(props.enabled,props.modules);
  return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={props} routeItemId={mount.itemId}/>,mount.root):null;
 }

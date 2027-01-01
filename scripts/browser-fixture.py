@@ -134,6 +134,14 @@ def main():
                     assert panel["y"]>=cat["y"]+cat["height"],("CAT overlap",panel,cat)
                     alert=page.locator(".tc-alert-preview").bounding_box()
                     assert alert["y"]+alert["height"]<=panel["y"]+panel["height"]+1,("Alert preview below fold",alert,panel)
+                quick=page.get_by_text("Quick navigation",exact=True)
+                quick.focus();page.keyboard.press("Enter")
+                page.get_by_role("searchbox",name="Find a Torn menu").fill("racing")
+                racing=page.get_by_role("link",name="Racing ↗",exact=True)
+                assert racing.get_attribute("href")=="https://www.torn.com/page.php?sid=racing"
+                assert racing.get_attribute("target")=="_blank"
+                quick.click()
+                page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=1
                 if mode=='workspace':
                     nav=page.get_by_role('navigation',name='Workspace sections')
                     for group,sub,needle in [('Training','Training & journal','Automatic activity journal'),('Money','Money & stocks','Cash available now'),('Money','Owned inventory','Owned inventory'),('Money','Advanced scenarios','Conditional money scenarios'),('Merits & progress','Merit Hunter','Merit Hunter'),('Merits & progress','Progress','Progress over time'),('Activities',None,'Education planner'),('Inbox',None,'Notification inbox'),('Settings',None,'Connection & automation')]:

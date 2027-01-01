@@ -20,7 +20,7 @@ HTML="""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" c
 <aside id="cat" style="position:fixed;top:65px;right:0;width:90px;height:45px;background:#474747">CAT fixture</aside>
 <script>window.nativeClicks=0;document.getElementById("native-action").addEventListener("click",()=>nativeClicks++)</script>
 <script src="https://www.torn.com/content.js"></script></body></html>"""
-ROUTES=[("gym.php","Training companion"),("item.php","Inventory companion"),("page.php?sid=ItemMarket","Market companion"),("bank.php","Investment companion"),("page.php?sid=stocks","Stock companion"),("awards.php","Merit companion"),("education.php","Education companion"),("page.php?sid=crimes","Crime companion"),("mission.php","Mission companion"),("factions.php?step=your&type=1","Faction companion"),("travelagency.php","Travel companion"),("museum.php","Collection companion"),("points.php","Refill companion"),("job.php","Employment companion"),("index.php","Account priorities")]
+ROUTES=[("gym.php","Training companion"),("item.php","Inventory companion"),("page.php?sid=ItemMarket","Market companion"),("bank.php","Investment companion"),("page.php?sid=stocks","Stock companion"),("awards.php","Merit companion"),("education.php","Education companion"),("page.php?sid=crimes","Crime companion"),("mission.php","Mission companion"),("factions.php?step=your&type=1","Faction companion"),("travelagency.php","Travel companion"),("museum.php","Collection companion"),("points.php","Refill companion"),("job.php","Employment companion"),("index.php","Account priorities"),("page.php?sid=racing","Racing companion"),("hospitalview.php","Hospital companion"),("jailview.php","Jail companion")]
 js=base.js.replace("this.id==='torn-companion-root'","['torn-companion-root','torn-companion-inline'].includes(this.id)")
 # Exact Soldier observation in the same sync fixture.
 js=js.replace("const utcStart=", """extra['honor:attacking']=success({honors:[{id:999,name:'Soldier',description:'Win 2,500 attacks',current:2498,requirement:2500,unlocked:false}]});delete extra['quote:197'];delete extra['quote:366'];const utcStart=""")
@@ -89,6 +89,17 @@ def main():
                     region.get_by_text("at lowest price",exact=False).wait_for()
                     assert page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")==count+1
                     checks+=1
+                if path=="page.php?sid=stocks":
+                    region.get_by_text("Compare next benefit blocks",exact=True).click()
+                    region.get_by_text("Observed prices and item-listing proxies",exact=False).wait_for()
+                    region.get_by_label("Include longer-term goals",exact=True).check()
+                    region.get_by_text("total target",exact=False).first.wait_for()
+                    checks+=1
+                if path=="travelagency.php":
+                    region.get_by_text("Compare conditional travel trades",exact=True).click()
+                    region.get_by_role("link",name="Published travel reference ↗").wait_for()
+                    region.get_by_text("Compare conditional travel trades",exact=True).click()
+                    checks+=1
                 if path=="awards.php":
                     region.get_by_text("Search verified remaining awards").click()
                     region.get_by_role("searchbox",name="Award name or requirement").fill("Soldier")
@@ -121,6 +132,11 @@ def main():
             page.locator("#torn-companion-inline").wait_for(state="detached")
             page.get_by_text("Show companion inside supported Torn pages",exact=True).click()
             placement(page,w,"Training companion");checks+=1
+            page.get_by_text("In-page modules & compatibility",exact=True).click()
+            page.get_by_label("Gym",exact=True).uncheck()
+            page.locator("#torn-companion-inline").wait_for(state="detached")
+            page.get_by_label("Gym",exact=True).check()
+            placement(page,w,"Training companion");checks+=2
             page.get_by_text("Automatically refresh on active Torn tabs",exact=True).click()
             page.keyboard.press("Escape");page.keyboard.press("Escape")
             count=page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")
@@ -133,7 +149,7 @@ def main():
             assert page.evaluate("nativeClicks")==0
             assert net==["https://www.torn.com/gym.php","https://www.torn.com/content.js"],net
             assert not errors,errors
-            print(f"PASS contextual interaction & 15 page routes at {w}×{h}",flush=True)
+            print(f"PASS contextual interaction & 18 page routes at {w}×{h}",flush=True)
             ctx.close()
         # Disconnected account does not show account data or key entry.
         ctx=browser.new_context(viewport={"width":360,"height":800});ctx.route("**/*",serve);ctx.add_init_script(js.replace("let connected=true","let connected=false"))

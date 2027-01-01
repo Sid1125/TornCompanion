@@ -6,8 +6,9 @@ import { summarizeItemCatalogue } from "../../api/item-catalogue";
 import type { QuoteObservation, SkillObservation } from "../../shared/history-client";
 import type { ReminderRecord } from "../../api/reminders";
 import type { CompanionSettings } from "../../api/account-settings";
+import {FAILURE_LABELS,type FailureInfo} from "../../api/request-governor";
 import type { MarketPriceSummary } from "../../api/market";
-export interface Health {used:number;budget:number;blockedUntil:number;core:Record<string,{ok:boolean;updatedAt?:number;stale?:boolean;errorCode?:number}>;extras:Record<string,{ok:boolean;updatedAt?:number;stale?:boolean;errorCode?:number}>}
+export interface Health {auxiliaryWarning?:string;used:number;budget:number;blockedUntil:number;core:Record<string,{ok:boolean;updatedAt?:number;stale?:boolean;errorCode?:number;failure?:FailureInfo}>;extras:Record<string,{ok:boolean;updatedAt?:number;stale?:boolean;errorCode?:number;failure?:FailureInfo}>}
 const money=(n:number|undefined)=>n===undefined?"Unavailable":"$"+Math.round(n).toLocaleString();
 const due=(t:number|undefined,now:number)=>t===undefined?"Review":t<=now?"Due / verify":formatDuration(Math.ceil((t-now)/1000));
 const observed=(n:number|undefined)=>n===undefined?"Not observed":new Date(n).toLocaleString();
@@ -22,8 +23,9 @@ export function HealthPanel({health,now}:{health?:Health;now:number}){
   <div className="tc-intel-heading"><strong>Sync health</strong><span>{health.used}/{health.budget} calls · rolling minute</span></div>
   <div className="tc-progress-track"><div style={{width:Math.min(100,health.used/Math.max(1,health.budget)*100)+"%"}}/></div>
   <div className="tc-mini-grid"><div><small>Fresh sections</small><strong>{ok}</strong></div><div><small>Cached stale</small><strong>{stale}</strong></div><div><small>Deferred / unavailable</small><strong>{unavailable}</strong></div></div>
+  {health.auxiliaryWarning&&<p className="tc-section-warning">{health.auxiliaryWarning} · API data is retained.</p>}
   {health.blockedUntil>now&&<p className="tc-section-warning">API cooldown · retry after {formatDuration((health.blockedUntil-now)/1000)}</p>}
-  <details className="tc-advanced"><summary>Endpoint observations</summary>{records.map(([k,v])=><div className="tc-health-row" key={k}><span>{k}</span><small>{v.ok?(v.stale?"Cached · ":"Observed · ")+observed(v.updatedAt):v.errorCode===16?"Permission unavailable":v.errorCode===5?"Deferred by budget":"Unavailable"}</small></div>)}</details>
+  <details className="tc-advanced"><summary>Endpoint observations</summary>{records.map(([k,v])=><div className="tc-health-row" key={k}><span>{k}</span><small>{v.ok?(v.stale?"Cached · ":"Observed · ")+observed(v.updatedAt)+(v.failure?" · "+FAILURE_LABELS[v.failure.kind]:""):v.failure?FAILURE_LABELS[v.failure.kind]:v.errorCode===16?"Permission unavailable":v.errorCode===5?"Deferred by budget":"Unavailable"}</small></div>)}</details>
  </section>
 }
 export function AlertPanel({reminders,settings,now,onAction,onJump}:{reminders:Record<string,ReminderRecord>;settings:CompanionSettings;now:number;onAction:(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number)=>void;onJump?:()=>void}){

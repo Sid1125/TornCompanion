@@ -1,4 +1,4 @@
-# Torn Companion — Intelligent Companion v1.0 RC7
+# Torn Companion — Intelligent Companion v1.0 RC8
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -7,6 +7,15 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
 This is **1.0.0-rc.7**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC8
+
+- Partial account refresh is resilient to individual read, HTTP response, optional processing, local storage and reminder failures; valid sections survive. Explicit error classes, backoff timing and stale observation labels replace generic failure messages. Multiple tabs share the existing deduplicated worker budget; other extensions have independent budgets and share Torn's user-level cap.
+- Blocked Happy Jumps expose verified missing items, unavailable/stale categories, quote depth/age, observed spending budget, achievable gain and shortfall where known. Unknown candidate prices are not a shopping list.
+- Eighteen native contexts now include racing, hospital and jail, plus individual module switches and placement presets (All pages, Trainer, Trader, Minimal). Searchable manual page navigation is available from Home.
+- Market and stock comparisons reserve verified pending jump purchases; when that reserve is unknown, the available spendable cash is unknown. Stock comparisons separate held, incremental block, total target and remaining shares, and long-term goals are opt-in.
+- Travel comparison uses published standard flight times/fees, recent observed free slots, wallet after jump reserve, documented catalogue buy prices and recent item-market listing proxies, with warnings about stacked energy, cap timing and overlapping goals/deadlines. No foreign stock, sale execution or actual personal flight cost is assumed.
+- See [development status](docs/DEVELOPMENT_STATUS.md) and [public release roadmap](docs/PUBLIC_RELEASE_ROADMAP.md) for measured validation and outstanding real-account acceptance.
 
 ## What changed in RC7
 
@@ -26,7 +35,7 @@ No gameplay page text, forms, item rows, account data, requests or websockets ar
 ## Automatic intelligence
 
 - On opening Torn or the workspace, sync current resources, cooldowns, wallet and travel; refresh core data on a thirty-second cadence and richer data on a five-minute cadence. Endpoint freshness, server cache timestamps, deduplication, pagination, shared rolling budget and backoff govern actual HTTP requests.
-- Default request budget: 55 requests per rolling minute, configurable 10–70, below Torn's documented 100 per minute. Additional clients using the same key can consume its available budget. Five slots are reserved for core reads; deferred extras resume automatically in subsequent budget windows. Rotating optional groups and cache-only candidate recovery preserve progress across MV3 worker suspension. Ordinary background sync is off by default; the separately switchable Happy Jump watcher is on by default when automatic sync and jump notifications are enabled.
+- Default request budget: 55 requests per rolling minute, configurable 10–70, below Torn's documented 100 per minute. Additional clients using any key for the same Torn user consume the shared Torn-level allowance; the extension cannot see their request counts. Five slots are reserved for core reads; deferred extras resume automatically in subsequent budget windows. Rotating optional groups and cache-only candidate recovery preserve progress across MV3 worker suspension. Ordinary background sync is off by default; the separately switchable Happy Jump watcher is on by default when automatic sync and jump notifications are enabled.
 - Insights automatically compares ten selected account counters over approximately 7/30 days using actual returned timestamps. A filtered, optional Full/Custom-key activity journal shows gym energy, selected drug and refill records, and evidence of Ecstasy followed by training. A personal training reference uses the median of at least three complete observed prior days; no fabricated daily goals.
 - Money Advisor adds personal inventory sale review (with museum and consumable protection), bounded quotes for high-value reviewable holdings, local shop payout comparison and stock benefit-block scenarios with known cash or exact item payouts.
 - The Account Planner surfaces education eligibility, mission and organized-crime deadlines, virus completion, hospital/jail release, claimable stock benefits, daily refills, museum collections, available gym modifiers, crime skill and property/work stats. The notification inbox and per-endpoint sync health explain what needs attention.

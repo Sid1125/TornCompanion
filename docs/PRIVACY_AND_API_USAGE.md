@@ -1,4 +1,4 @@
-# Privacy and API use — RC7
+# Privacy and API use — RC8
 
 - There is no Companion backend, telemetry or third-party API provider. Requests go only to the official Torn API v2 via GET and the key is in the Authorization header, never the URL.
 - Session-only is the default. Optional “remember key” persists only in extension-origin IndexedDB, not in Chrome Sync, page storage, or exported diagnostics. This is local storage, not an encrypted vault. Protect the browser profile and revoke a compromised key in Torn.
@@ -18,3 +18,8 @@ The dedicated jump watcher is on by default only while a key is connected, autom
 The content script reads the current public URL solely for route and Item Market item-ID selection. A structural title selector is used only to insert an isolated block; no page text, account values, seller rows, hidden fields, game internals, network responses or websocket data are extracted. No page-origin storage, telemetry, new host permission or API selection is added. Native game controls are neither modified nor invoked. Item IDs in market fragments are validated against the recent official API catalogue, ignoring URL-supplied names/categories. A visible market selection may trigger one existing governed read when automatic sync is enabled, with five calls of reserve and the existing quote TTL. No automatically issued non-API requests or navigation. Turn off inline panels or automatic sync to stop this behavior.
 
 Current scripting guidance: [official Torn rule thread](https://www.torn.com/forums.php?p=threads&t=16037108) and [staff clarification](https://www.torn.com/forums.php?p=threads&t=16534470). Public Market route syntax was cross-checked with [Torn forum support](https://www.torn.com/forums.php?p=threads&t=16449600) and [admin-confirmed route example](https://www.torn.com/forums.php?p=threads&t=16553918). Public userscripts inspired the placement convention only; no source code or assets copied.
+
+
+### RC8 request reliability
+
+The worker classifies HTTP statuses even for non-JSON responses. It records safe status/code/kind and retry time, not raw HTTP response bodies or fetch exceptions. It preserves prior observations as stale for transient failures, not for a denied or invalid key. If the local rolling request budget cannot be persisted, no API request is sent. Optional sync, local history and notification failures are isolated from successful observations. The budget applies across Companion tabs; Torn's official 100-request-per-minute cap is per user across keys and clients. Other extensions cannot be coordinated by this worker. Leave headroom or lower the local budget when running multiple tools. No API credentials, raw logs or private account data are sent to other tools.

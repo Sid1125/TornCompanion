@@ -1,4 +1,5 @@
 /** Contextual UI routing and read-only projections. No DOM content is inspected here. */
+import type {InlineModule} from "./account-settings";
 import { body, num, rec, type Sections } from "./account-sync";
 import { buildDashboardSnapshot, formatDuration } from "./dashboard";
 import { educationPlan, fresh, gymOptions, museumSets, skillRows, stockBenefits } from "./life-planner";
@@ -12,15 +13,16 @@ import type { CompanionAction } from "./action-queue";
 import type { JumpGuide } from "./jump-guide";
 import type { MarketPriceSummary } from "./market";
 const MIN=60_000,HOUR=60*MIN,T="https://www.torn.com/";
-export type PageKind="home"|"gym"|"items"|"market"|"bank"|"stocks"|"awards"|"education"|"crimes"|"missions"|"faction"|"travel"|"museum"|"points"|"company";
+export type PageKind=InlineModule;
 export type ContextView="home"|"jump"|"training"|"inventory"|"finance"|"merits"|"planner"|"settings";
-const paths:Record<string,PageKind>={"/index.php":"home","/gym.php":"gym","/item.php":"items","/bank.php":"bank","/awards.php":"awards","/education.php":"education","/mission.php":"missions","/travelagency.php":"travel","/museum.php":"museum","/points.php":"points","/job.php":"company"};
+const paths:Record<string,PageKind>={"/index.php":"home","/gym.php":"gym","/item.php":"items","/bank.php":"bank","/awards.php":"awards","/education.php":"education","/mission.php":"missions","/travelagency.php":"travel","/museum.php":"museum","/points.php":"points","/job.php":"company","/hospitalview.php":"hospital","/jailview.php":"jail"};
 export function pageKind(url:string):PageKind|undefined{
  try{
   const u=new URL(url);if(u.origin!=="https://www.torn.com")return;
   const p=u.pathname.toLowerCase(),sid=u.searchParams.get("sid")?.toLowerCase();
   if(p==="/page.php"||p==="/loader.php"){
    if(sid==="gym")return "gym";
+   if(sid==="racing")return "racing";
    if(p==="/page.php"&&sid==="itemmarket")return "market";
    if(p==="/page.php"&&sid==="stocks")return "stocks";
    if(p==="/page.php"&&sid==="crimes")return "crimes";
@@ -42,7 +44,7 @@ export function marketItemId(url:string):number|undefined{
 export function marketItemUrl(id:number):string|undefined{
  return Number.isSafeInteger(id)&&id>0?T+"page.php?sid=ItemMarket#/market/view=search&itemID="+id:undefined;
 }
-export const PAGE_LABELS:Record<PageKind,string>={home:"Account priorities",gym:"Training companion",items:"Inventory companion",market:"Market companion",bank:"Investment companion",stocks:"Stock companion",awards:"Merit companion",education:"Education companion",crimes:"Crime companion",missions:"Mission companion",faction:"Faction companion",travel:"Travel companion",museum:"Collection companion",points:"Refill companion",company:"Employment companion"};
+export const PAGE_LABELS:Record<PageKind,string>={home:"Account priorities",gym:"Training companion",items:"Inventory companion",market:"Market companion",bank:"Investment companion",stocks:"Stock companion",awards:"Merit companion",education:"Education companion",crimes:"Crime companion",missions:"Mission companion",faction:"Faction companion",travel:"Travel companion",museum:"Collection companion",points:"Refill companion",company:"Employment companion",racing:"Racing companion",hospital:"Hospital companion",jail:"Jail companion"};
 export interface ContextMetric { label:string; value:string; detail?:string; percent?:number }
 export interface ContextRow {id:string;label:string;detail?:string;value?:string;percent?:number;url?:string;linkLabel?:string;view?:ContextView}
 export interface ContextModel { title:string; notice?:string; tone?:"good"|"warn"|"neutral"; metrics:ContextMetric[]; rows:ContextRow[]; detail?:string; view:ContextView; action?:{label:string;url?:string;view?:ContextView}; observedAt?:number }
@@ -168,6 +170,18 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    m.metrics=[metric("Points",n(num(rec(rec(coreData("money"))?.money)?.points))),metric("Energy",bars.energy?n(bars.energy.current)+" / "+n(bars.energy.maximum):"Unavailable"),metric("Nerve",bars.nerve?n(bars.nerve.current)+" / "+n(bars.nerve.maximum):"Unavailable")];
    m.notice=bars.energy&&bars.energy.current>=bars.energy.maximum?"Energy refill not recommended":"Refill status";
    m.rows=[...tasks(["refill"]),...queue.filter(a=>a.id.startsWith("used:")).map(a=>taskRow(a,now))];m.detail="Only eligible refills are recommended; do not spend points on full or stacked bars.";track(core.bars);break;
+  }
+  case "racing":{
+   const skill=skillRows(data("skills",60*MIN)).find(s=>s.slug==="racing");
+   m.notice="Personal racing progression";m.metrics=[metric("Racing skill",n(skill?.level),"API skill, not class or predicted race result")];
+   m.detail="Class, upgrades and active race results are not established by the current selections. Review racing manually.";track(extra.skills);break;
+  }
+  case "hospital":case "jail":{
+   const status=rec(rec(rec(coreData("basic"))?.profile)?.status),until=num(status?.until);
+   m.metrics=[metric("Personal status",typeof status?.state==="string"?status.state:"Unavailable"),metric("Expected release",until&&until>0?time(until*1000,now):"Unavailable")];
+   const cd=buildDashboardSnapshot(undefined,undefined,coreData("cooldowns",95_000)).cooldowns.medical;
+   if(kind==="hospital")m.metrics.push(metric("Medical cooldown",cd?formatDuration(cd.seconds):"Unavailable","Last API observation"));
+   m.notice="Personal status only";m.detail="Confirm eligibility before using any resource. No medication, bail or other action is automated.";m.rows=tasks(["status"]);track(core.basic);break;
   }
   case "company":{
    const c=companyModifiers(data("job",35*MIN),data("jobpoints",20*MIN),data("companies",26*HOUR));

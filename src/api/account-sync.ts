@@ -3,7 +3,7 @@ import { hasInventoryRowsSchema, summarizeInventory } from "./inventory";
 import { summarizeMarketPrice } from "./market";
 import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES, GUIDED_JUMP_QUOTE_NAMES } from "./happy-items";
-import { ApiFailure, RequestGovernor, type ReadResult } from "./request-governor";
+import { ApiFailure, RequestGovernor, failureFrom, type ReadResult } from "./request-governor";
 import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
 import { liquidationQuoteCandidates, stockPayoutQuoteCandidates } from "./portfolio-intelligence";
 export type Sections = Record<string, ReadResult>;
@@ -15,6 +15,26 @@ const hours = 60*min;
 const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min,education:5*min,missions:5*min,organizedcrime:5*min,virus:5*min,skills:15*min,criminalrecord:15*min,property:30*min,workstats:30*min,medals:60*min };
 const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours,logtypes:24*hours };
 export function body(s: ReadResult | undefined): unknown { return s?.ok ? s.data : undefined; }
+/** Preserve a previous observation only for transient/unknown read failures.
+ * Permissions and key changes must never revive earlier private data. */
+export function mergeObserved(previous:Sections,next:Sections):Sections{
+ const merged:Sections=Object.fromEntries(Object.entries(previous).filter(([k])=>!k.startsWith("sync:group:")));
+ for(const [key,value] of Object.entries(next)){
+  const prior=previous[key],failure=failureFrom(value);
+  if(!value.ok&&prior?.ok&&failure?.kind!=="key"&&failure?.kind!=="permission"&&failure?.kind!=="paused"){
+   merged[key]={...prior,stale:true,warning:value.error,failure};
+  }else merged[key]=value;
+ }
+ return merged;
+}
+export function staleObservations<T extends Sections>(previous:T):T{
+ return Object.fromEntries(Object.entries(previous).map(([k,v])=>[k,v.ok?{...v,stale:true,warning:"Worker response unavailable.",failure:{kind:"internal"}}:v])) as T;
+}
+export async function safeRead(read:()=>Promise<ReadResult>):Promise<ReadResult>{
+ try{return await read();}catch(e){
+  return e instanceof ApiFailure?{ok:false,error:e.message,errorCode:e.code,failure:e.info}:{ok:false,error:"Selection could not be processed safely; other sections continue.",failure:{kind:"internal"}};
+ }
+}
 export class AccountSync {
   private groupStart=0;
   private groupCursors=new Map<string,string>();
@@ -75,7 +95,14 @@ export class AccountSync {
   async user(selection: string, category?: string, reserve=0): Promise<ReadResult> {
     const url = buildUserSelectionUrl(selection, this.key,category);
     const permissions = await this.permissions();
-    if (!permissions.ok) return permissions;
+    if(!permissions.ok){
+      const f=failureFrom(permissions);
+      if(f?.kind!=="permission"&&f?.kind!=="key"){
+        const cached=await this.governor.peek("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min);
+        if(cached?.ok)return {...cached,stale:true,warning:permissions.error,failure:f};
+      }
+      return permissions;
+    }
     const available = rec(rec(rec(permissions.data)?.info)?.selections)?.user;
     if (Array.isArray(available) && !available.includes(selection)) return { ok:false,error:"Not included in this API key.",errorCode:16 };
     return this.governor.read("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min, get=>get(url),reserve);
@@ -129,9 +156,9 @@ export class AccountSync {
     return this.governor.read("quote:"+itemId,15*min,async get=>summarizeMarketPrice(await get(url)),reserve);
   }
   async core(): Promise<Sections> {
-    const basic=await this.user("basic");
+    const basic=await safeRead(()=>this.user("basic"));
     if(!basic.ok && basic.errorCode===2) return { basic,bars:basic,cooldowns:basic };
-    const [bars,cooldowns,travel,money]=await Promise.all(["bars","cooldowns","travel","money"].map(s=>this.user(s)));
+    const [bars,cooldowns,travel,money]=await Promise.all(["bars","cooldowns","travel","money"].map(s=>safeRead(()=>this.user(s))));
     return { basic,bars,cooldowns,travel,money };
   }
   /** Narrow, rate-governed reads for the off-page Happy Jump watcher. */
@@ -139,12 +166,12 @@ export class AccountSync {
     const out:Sections={};
     const jobs=[...GUIDED_JUMP_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c,8)] as const),
       ["itemCatalogue",()=>this.public("items",8)] as const,["job",()=>this.user("job",undefined,8)] as const,["companies",()=>this.public("companies",8)] as const];
-    for(const [k,read] of jobs)out[k]=await read();
+    for(const [k,read] of jobs)out[k]=await safeRead(read);
     const catalogue=summarizeItemCatalogue(body(out.itemCatalogue));
     const owned=GUIDED_JUMP_CATEGORIES.flatMap(c=>summarizeInventory(body(out["inventory:"+c])));
     const names=GUIDED_JUMP_QUOTE_NAMES;
     const ids=[...new Set(names.flatMap(name=>{const id=catalogue.find(x=>x.name===name)?.id??owned.find(x=>x.name===name)?.id;return id?[id]:[];}))];
-    for(const id of ids)out["quote:"+id]=await this.quote(id,8);
+    for(const id of ids)out["quote:"+id]=await safeRead(()=>this.quote(id,8));
     return out;
   }
   async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean}={}): Promise<Sections> {
@@ -166,7 +193,7 @@ export class AccountSync {
       const index=jobs.findIndex(([key])=>key===this.groupCursors.get(group)),start=Math.max(0,index);
       let resume:string|undefined;
       for(const [key,read] of [...jobs.slice(start),...jobs.slice(0,start)]){
-        const result=await read();out[key]=result;
+        const result=await safeRead(read);out[key]=result;
         if(!resume&&(!result.ok&&result.errorCode===5||result.ok&&result.stale&&/budget|deferred|cooling down/i.test(result.warning??""))){resume=key;deferred=true;}
       }
       if(resume)this.groupCursors.set(group,resume);else this.groupCursors.delete(group);
@@ -176,7 +203,7 @@ export class AccountSync {
       // Worker can be recreated between foreground minute ticks. Rebuild
       // candidate context from cache without spending the rotating request slots.
       const hydrate=async(key:string,id:string,ttlMs:number)=>{
-        if(observed[key]?.ok)return;
+        if(observed[key]?.ok||["key","permission"].includes(failureFrom(observed[key])?.kind??""))return;
         const cached=await this.governor.peek(id,ttlMs);
         if(cached)observed[key]=cached;
       };
@@ -223,7 +250,10 @@ export class AccountSync {
     if(options.progressSync!==false)for(const days of [0,7,30] as const)insights.push([days?"progress"+days:"progressCurrent",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Historical progress paused."}):this.historicalProgress(days)]);
     if(options.activityLogs!==false)insights.push(["activityToday",()=>this.journal(0,5,options.activityEnabled)],["activityYesterday",()=>this.journal(1,5,options.activityEnabled)]);
     const groups=[()=>run("base",pairs),quoteJobs,()=>run("insights",insights),()=>run("awards",awards)];
-    for(let i=0;i<groups.length;i++)await groups[(i+this.groupStart)%groups.length]();
+    for(let i=0;i<groups.length;i++){
+      const index=(i+this.groupStart)%groups.length;
+      try{await groups[index]();}catch{out["sync:group:"+index]={ok:false,error:"Optional sync group could not be processed; remaining groups continue.",failure:{kind:"internal"}};deferred=true;}
+    }
     if(deferred)this.groupStart=(this.groupStart+1)%groups.length;else this.groupStart=0;
     this.previousExtras=out;
     return out;

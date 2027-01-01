@@ -1,8 +1,8 @@
-# Intelligent Companion — RC7
+# Intelligent Companion — RC8
 
 ## Inside Torn's menus
 
-RC7 augments the native page itself rather than requiring you to open the floating panel for every task. Below the normal page title:
+The companion augments the native page itself rather than requiring you to open the floating panel for every task. Below the normal page title:
 
 - **Gym:** next Happy Jump or training action, observed energy/happiness and four-stat proportions. Open the gym comparison to compare unlocked modifiers for a selected stat; no predicted gains.
 - **Items:** feasible jump supplies and manual links to their market pages. Expand the inventory lookup to filter needed, protected or reviewable owned items, inspect price availability or open a manual market link.
@@ -41,3 +41,14 @@ Follow one suggested step at a time. The guide checks observed energy, happiness
 - **Settings:** account connection, one sync policy, optional background and activity-log reads, API budget, private history import/clear, redacted advanced diagnostics and notification controls. Your key is entered only in the extension workspace, never in Torn or chat.
 
 All gameplay is manual. No purchases, sales, investments, attacks, training, item use or refills are automated.
+
+
+## RC8 compatibility and travel
+
+Use Settings → In-page modules & compatibility to select one placement preset or toggle pages individually. These controls do not switch the account sync or notifications off. Home → Quick navigation opens a chosen Torn menu in a new tab only when clicked.
+
+If Happy Jump is blocked, open its full guided view for the blocking evidence. The missing item rows are not a viable purchase list unless the guide separately establishes a feasible, funded supply plan. A lower target is optional. Recent wallet, complete inventory and quotes with matching quantity matter; data may be delayed by Torn's cache.
+
+On the native Travel page, open **Compare conditional travel trades**. This is a baseline estimate from standard published times and a conservative two-fee allowance, observed free slots and latest listing prices. Actual personal flight method/charge, foreign stock, future resale and sale fees are not guaranteed. Goal conflicts are warnings, not instructions to travel. On Stocks, open **Compare next benefit blocks**: affordability is based on cash left after known jump purchases, and longer-term goals are opt-in. Unknown jump funding disables affordability claims. No purchases or other actions are performed.
+
+A sync warning distinguishes offline, rate limit, local budget, service, schema, permission and other observed failures. A retained observation is marked stale and must not establish readiness. If the worker or storage cannot respond, retry the global sync or reload Torn. Advanced sync health lists failed sections without raw exception details or secrets.

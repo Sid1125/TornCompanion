@@ -32,3 +32,12 @@ Release only after installed browser and live account checks, fixing any blockin
 - Upgrade without deleting extension-origin data. Open Gym, Items, Item Market, Bank, Stocks, Awards, Education, Crimes, Missions, own Faction, Travel, Museum, Points, Job and Home. On layouts with the supported heading, verify exactly one panel in normal page flow. If no panel appears, report page URL/viewport and a redacted screenshot; no API key or raw private responses.
 - Switch market items and browser back/forward; confirm API-backed selection and quote age, no auto-buy, and no duplicates. Disable automatic sync and confirm opening another item does not cause auto-quotes. Check the global inline-panel switch and independent HUD.
 - With TornTools/CAT installed, verify native controls remain reachable on the actual account. Collapse the panel if it blocks your preferred layout. Test manual review links only; no resources need be consumed.
+
+
+### RC8 release candidate checks (manual; pending)
+
+- Reproduce the prior generic sync error if possible, note the redacted category and HTTP/API code in Advanced Settings, and confirm cached values are retained but actions become stale. Reconnect on real invalid-key errors; never copy the key or raw responses into reports.
+- Use two normal Torn tabs, close/reopen them, suspend and resume the worker/browser, test both low-access and authorized high-access keys, confirm no duplicate native panels or excessive requests. Test account switching and disconnect retention/migration as above. Lower the budget when TornTools/CAT or other API tools are in use.
+- Test each native page switch and preset alongside installed TornTools/CAT; verify real Chrome and Brave, Edge if available, at desktop and narrow widths. Verify keyboard navigation and native controls remain usable. No actions are required for these checks.
+- Verify the blocked jump report matches expected owned/missing counts and quoted quantities, quote age, affordability and feasible lower-target alternatives; do not consume supplies merely to exercise a fixture.
+- Compare the native travel baseline and stock blocks against actual Torn menu values. Differences due to personal perks/method, stock availability, transaction and sale costs must remain clearly labelled. Ensure travel conflict warnings and market reserve are visible.

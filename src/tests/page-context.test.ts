@@ -26,7 +26,7 @@ const model=(kind:Parameters<typeof contextModel>[0],core:Sections,extra:Section
 };
 describe("Native-page context",()=>{
  it("routes exact allowlisted Torn paths and documented sid values",()=>{
-  const paths=["index.php","gym.php","item.php","page.php?sid=ItemMarket","bank.php","page.php?sid=stocks","awards.php","education.php","page.php?sid=crimes","mission.php","factions.php?step=your&type=1","travelagency.php","museum.php","points.php","job.php"];
+  const paths=["index.php","gym.php","item.php","page.php?sid=ItemMarket","bank.php","page.php?sid=stocks","awards.php","education.php","page.php?sid=crimes","mission.php","factions.php?step=your&type=1","travelagency.php","museum.php","points.php","job.php","page.php?sid=racing","hospitalview.php","jailview.php"];
   expect(paths.map(p=>pageKind("https://www.torn.com/"+p))).toEqual(Object.keys(PAGE_LABELS));
   expect(pageKind("https://www.torn.com/loader.php?sid=gym")).toBe("gym");
   for(const u of ["https://torn.com/gym.php","https://www.torn.com/forums.php?sid=stocks","https://www.torn.com/factions.php?step=profile","https://www.torn.com/page.php?sid=stockspoof","https://www.torn.com/loader.php?sid=attack","https://www.torn.com/notgym.php","https://www.torn.com.evil.test/gym.php","invalid"])expect(pageKind(u)).toBeUndefined();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Torn Companion",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Local-first Torn companion: guided Happy Jump, reminders and read-only account intelligence.",
   "permissions": [
     "storage",
@@ -32,7 +32,7 @@
       "128": "icons/icon128.png"
     }
   },
-  "version_name": "1.0.0-rc.7",
+  "version_name": "1.0.0-rc.8",
   "icons": {
     "128": "icons/icon128.png"
   },

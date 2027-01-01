@@ -12,6 +12,7 @@ const makeStorage=()=> {
 };
 it("integrates worker messages, private key transport, deduped notifications and global shutoff",async()=>{
  const local=makeStorage(),session=makeStorage(),alarms=new Map<string,{name:string;scheduledTime:number}>();
+ let failHealthWrite=false;const save=session.set;session.set=async data=>{if(failHealthWrite&&"tc:last-sync-health" in data)throw Error(fixtureKey);await save(data);};
  const onMessage=event<(msg:any,sender:any,respond:(value:any)=>void)=>boolean>();
  const onAlarm=event<(alarm:{name:string})=>void>();
  const onClicked=event<(id:string)=>void>();
@@ -55,7 +56,11 @@ it("integrates worker messages, private key transport, deduped notifications and
   const first=await send({type:"COMPANION_REFRESH"});
   expect(first).toMatchObject({ok:true,data:{bars:{ok:true}}});
   const count=fetcher.mock.calls.length;
-  const second=await send({type:"COMPANION_REFRESH"});
+  failHealthWrite=true;
+  const [second,third]=await Promise.all([send({type:"COMPANION_REFRESH"},"https://www.torn.com/gym.php"),send({type:"COMPANION_REFRESH"},"https://www.torn.com/item.php")]);
+  expect(second).toEqual(third);expect(second.ok).toBe(true);
+  expect((await send({type:"COMPANION_GET_STATUS"})).health.auxiliaryWarning).toBe("Sync health storage unavailable");
+  failHealthWrite=false;
   expect(second.updatedAt).toBe(first.updatedAt);
   expect(fetcher.mock.calls.length).toBe(count);
   expect(alarms.has("tc-auto:drug")).toBe(true);

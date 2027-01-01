@@ -1,9 +1,27 @@
 /** All reads go through this governor, including pagination. No key in cache identifiers. */
+export type FailureKind="key"|"permission"|"budget"|"rate-limit"|"offline"|"service"|"api"|"schema"|"storage"|"paused"|"internal";
+export interface FailureInfo {kind:FailureKind;code?:number;httpStatus?:number;retryAt?:number}
 export type ReadResult<T = unknown> =
-  | { ok: true; data: T; updatedAt: number; stale: boolean; warning?: string }
-  | { ok: false; error: string; errorCode?: number };
+  | { ok: true; data: T; updatedAt: number; stale: boolean; warning?: string; failure?:FailureInfo }
+  | { ok: false; error: string; errorCode?: number; failure?:FailureInfo };
+export function failureKind(code?:number,status?:number):FailureKind{
+ if(DEAD_KEY_CODES.includes(code??-1)||status===401)return "key";
+ if(code===7||code===16||status===403)return "permission";
+ if(code===5||code===8||status===429)return "rate-limit";
+ if([9,12,14,17,24].includes(code??-1)||status!==undefined&&status>=500)return "service";
+ return "api";
+}
+export function failureFrom(result:ReadResult|undefined):FailureInfo|undefined{
+ if(!result)return;
+ if(result.failure)return result.failure;
+ if(!result.ok)return {kind:result.errorCode!==undefined?failureKind(result.errorCode):"internal",code:result.errorCode};
+}
+export const FAILURE_LABELS:Record<FailureKind,string>={key:"API key unavailable",permission:"Permission unavailable",budget:"Deferred by local budget", "rate-limit":"Torn rate limit",offline:"Network / offline",service:"Torn service unavailable",api:"Torn API rejected request",schema:"Response schema unavailable",storage:"Local storage unavailable",paused:"Sync paused",internal:"Companion internal error"};
+export function failureLabel(r:ReadResult|undefined):string{
+ const f=failureFrom(r);return f?FAILURE_LABELS[f.kind]:"Not observed";
+}
 export interface CacheEntry { data: unknown; updatedAt: number }
-export interface GovernorState { calls: number[]; blockedUntil: number }
+export interface GovernorState { calls: number[]; blockedUntil: number; blockedBy?:FailureKind }
 export interface GovernorStorage {
   read(id: string): Promise<CacheEntry | undefined>;
   write(id: string, entry: CacheEntry): Promise<void>;
@@ -12,7 +30,7 @@ export interface GovernorStorage {
 }
 export const DEAD_KEY_CODES = [1, 2, 10, 13, 18];
 export class ApiFailure extends Error {
-  constructor(message: string, readonly code?: number) { super(message); }
+  constructor(message: string, readonly code?: number, readonly info:FailureInfo={kind:code===undefined?"schema":failureKind(code),code}) { super(message); }
 }
 export function redact(value: unknown, secret: string): unknown {
   if (typeof value === "string") {
@@ -49,13 +67,15 @@ export class RequestGovernor {
       address.searchParams.delete("key");
       address.searchParams.delete("api_key");
       const now = this.now();
-      const state = this.state ??= await this.storage.readBudget() ?? { calls: [], blockedUntil: 0 };
+      let state:GovernorState;
+      try{state=this.state??=await this.storage.readBudget()??{calls:[],blockedUntil:0};}
+      catch{throw new ApiFailure("Local request budget could not be read. No request sent.",undefined,{kind:"storage"});}
       state.calls = state.calls.filter(t => t > now - 60_000 && t <= now);
-      if (state.blockedUntil > now) throw new ApiFailure("API cooling down; will retry automatically.", 5);
+      if (state.blockedUntil > now) throw new ApiFailure("API cooling down; will retry automatically.", 5,{kind:state.blockedBy??"rate-limit",retryAt:state.blockedUntil});
       const ceiling=Math.max(1,this.budget()-reserve);
-      if (state.calls.length >= ceiling) throw new ApiFailure(reserve?"Optional sync deferred to reserve core account budget.":"Local request budget reached; will retry automatically.", 5);
+      if (state.calls.length >= ceiling) throw new ApiFailure(reserve?"Optional sync deferred to reserve core account budget.":"Local request budget reached; will retry automatically.", 5,{kind:"budget",retryAt:Math.min(...state.calls)+60_000});
       state.calls.push(now);
-      await this.storage.writeBudget(state);
+      try{await this.storage.writeBudget(state);}catch{throw new ApiFailure("Request budget could not be persisted. No request sent.",undefined,{kind:"storage"});}
       this.check();
       try {
         // Native browser fetch is a Web IDL method: invoking it as this.fetcher(...)
@@ -67,29 +87,39 @@ export class RequestGovernor {
           headers: { Authorization: "ApiKey " + this.secret },
           signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(15_000)])
         });
-        const payload = await response.json() as { error?: { code?: number } };
+        // Parse HTTP-level failures even if Torn/proxy returned HTML or an
+        // empty body. Never persist raw response text or exception details.
+        let payload:unknown;try{payload=await response.json();}catch{/* HTTP status remains available */}
         this.check();
-        if (!response.ok || payload?.error) {
-          const code = payload?.error?.code;
-          if (DEAD_KEY_CODES.includes(code ?? -1)) { this.stop(); throw new ApiFailure("API key invalid, paused or unavailable. Reconnect in the workspace.", code); }
-          if (code === 16) throw new ApiFailure("This selection is not included in your API key.", code);
-          if (response.status === 429 || [5, 8, 9, 14, 17, 24].includes(code ?? -1) || response.status >= 500) {
+        const root=payload&&typeof payload==="object"&&!Array.isArray(payload)?payload as {error?:{code?:unknown}}:undefined;
+        if(!response.ok||root?.error){
+          const code=typeof root?.error?.code==="number"?root.error.code:undefined;
+          const kind=failureKind(code,response.status);
+          const info:FailureInfo={kind,code,httpStatus:response.status};
+          if(DEAD_KEY_CODES.includes(code??-1)||response.status===401){this.stop();throw new ApiFailure("API key invalid, paused or unavailable. Reconnect in the workspace.",DEAD_KEY_CODES.includes(code??-1)?code:2,info);}
+          if(kind==="permission")throw new ApiFailure("This selection is not included in your API key.",code??16,info);
+          if(kind==="rate-limit"||kind==="service"){
             this.failures++;
-            state.blockedUntil = this.now() + Math.min(15 * 60_000, 60_000 * 2 ** Math.min(4, this.failures - 1));
-            await this.storage.writeBudget(state);
+            // Honour Retry-After when present, while retaining a bounded backoff.
+            const header=response.headers?.get("Retry-After"),numericRetry=header!==null&&header!==undefined&&/^\d+$/.test(header)?Number(header)*1000:header?Date.parse(header)-this.now():0;
+            state.blockedUntil=this.now()+Math.min(15*60_000,Math.max(Number.isFinite(numericRetry)?numericRetry:0,60_000*2**Math.min(4,this.failures-1)));
+            info.retryAt=state.blockedUntil;state.blockedBy=kind;
+            await this.storage.writeBudget(state).catch(()=>undefined);
           }
-          throw new ApiFailure(code !== undefined ? "Torn API error " + code + "." : "Torn API request failed (HTTP " + response.status + ").", code);
+          throw new ApiFailure(code!==undefined?"Torn API error "+code+".":"Torn API request failed (HTTP "+response.status+").",code??(response.status===429?5:undefined),info);
         }
+        if(!root)throw new ApiFailure("Torn API response was not a recognized JSON object.",undefined,{kind:"schema"});
         this.failures = 0;
         return redact(payload, this.secret);
       } catch (error) {
         if (error instanceof ApiFailure) throw error;
         if (this.invalid) this.check();
         this.failures++;
+        state.blockedBy="offline";
         state.blockedUntil = this.now() + Math.min(300_000, 15_000 * 2 ** Math.min(5, this.failures - 1));
-        await this.storage.writeBudget(state);
+        await this.storage.writeBudget(state).catch(()=>undefined);
         // Never propagate a fetch exception: URLs and request headers may contain credentials.
-        throw new ApiFailure("Torn API is unreachable; will retry automatically.");
+        throw new ApiFailure("Torn API is unreachable; will retry automatically.",undefined,{kind:"offline",retryAt:state.blockedUntil});
       }
     });
     this.queue = run.catch(() => undefined);
@@ -117,7 +147,7 @@ export class RequestGovernor {
     let cached: CacheEntry | undefined;
     try {
       this.check();
-      cached = this.cache.get(id) ?? await this.storage.read(id);
+      cached = this.cache.get(id) ?? await this.storage.read(id).catch(()=>undefined);
       this.check();
       if (cached && this.now() >= cached.updatedAt && this.now() - cached.updatedAt < ttl)
         return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: false };
@@ -131,10 +161,10 @@ export class RequestGovernor {
       this.check();
       return { ok: true, data: entry.data as T, updatedAt: entry.updatedAt, stale: false };
     } catch (err) {
-      const e = err instanceof ApiFailure ? err : new ApiFailure("Response could not be safely interpreted.");
+      const e = err instanceof ApiFailure ? err : new ApiFailure("Response could not be safely interpreted.",undefined,{kind:"internal"});
       if (e.code === 16 || e.code === 21 || e.code === 4) this.denied.set(id, { until: this.now() + 60 * 60_000, error: e });
-      if (!this.invalid && e.code !== 16 && cached) return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: true, warning: e.message };
-      return { ok: false, error: e.message, errorCode: e.code };
+      if (!this.invalid && e.info.kind !== "permission" && e.info.kind !== "key" && cached) return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: true, warning: e.message, failure:e.info };
+      return { ok: false, error: e.message, errorCode: e.code, failure:e.info };
     }
   }
 }

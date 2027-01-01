@@ -1,5 +1,5 @@
-import { AccountSync, body, rec, num, type Sections } from "../api/account-sync";
-import { RequestGovernor, DEAD_KEY_CODES, type CacheEntry, type GovernorState, type ReadResult } from "../api/request-governor";
+import { AccountSync, body, rec, num, mergeObserved, type Sections } from "../api/account-sync";
+import { RequestGovernor, DEAD_KEY_CODES, failureFrom, type CacheEntry, type GovernorState, type ReadResult } from "../api/request-governor";
 import { DEFAULT_SETTINGS, normalizeSettings, afterQuietHours, alertEnabled, type CompanionSettings } from "../api/account-settings";
 import { deriveSignals, reconcileReminders, observedPlannerCategories, type ReminderRecord } from "../api/reminders";
 import { openDB } from "idb";
@@ -43,8 +43,8 @@ async function clearConnection(removeKey:boolean) {
   await local.set({"tc:connection-state":{connected:false,revision:Date.now()}});
 }
 async function connection():Promise<AccountSync|undefined> {
-  const key=await storedKey();
-  if(!key) return undefined;
+  const started=generation,key=await storedKey();
+  if(!key||started!==generation) return undefined;
   if(account&&activeKey===key) return account;
   governor?.stop();activeKey=key;
   const epoch=generation;
@@ -57,6 +57,7 @@ async function connection():Promise<AccountSync|undefined> {
   account=new AccountSync(governor,key);return account;
 }
 async function verifiedOwner(a:AccountSync):Promise<number|undefined>{
+  if(a!==account)return undefined;
   if(ownerId!==undefined)return ownerId;
   const epoch=generation, info=await a.permissions();
   if(epoch!==generation)return;
@@ -128,7 +129,14 @@ async function checkResult(r:ReadResult, epoch:number) {
   if(!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1)) { await clearConnection(true); return {...r,connected:false}; }
   return r;
 }
-const healthSummary=(s:Sections)=>Object.fromEntries(Object.entries(s).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}]));
+const healthSummary=(s:Sections)=>Object.fromEntries(Object.entries(s).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale,failure:failureFrom(v)}:{ok:false,errorCode:v.errorCode,failure:failureFrom(v)}]));
+// Non-critical storage, history and notification operations must never turn
+// otherwise verified API observations into a failed account refresh.
+let auxiliaryWarning:string|undefined;
+async function auxiliary(label:string,work:()=>Promise<unknown>){
+ try{await work();}catch{auxiliaryWarning=label;}
+}
+
 // Health metadata (no payload) survives routine MV3 worker suspension, so a
 // foreground tab can continue deferred extras instead of waiting five minutes.
 let healthQueue:Promise<unknown>=Promise.resolve();
@@ -137,6 +145,7 @@ function saveHealth(part:"core"|"extras",data:Sections,epoch:number){
  healthQueue=task.catch(()=>undefined);return task;
 }
 async function refreshCore(a:AccountSync):Promise<Sections> {
+  if(a!==account)return {};
   if(corePending) return corePending;
   const epoch=generation;
   const p=(async()=>{
@@ -144,34 +153,44 @@ async function refreshCore(a:AccountSync):Promise<Sections> {
     if(epoch!==generation) return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid) {await clearConnection(true);return data;}
-    core=data;await saveHealth("core",data,epoch);await syncReminders();return data;
+    core=mergeObserved(core,data);
+    await auxiliary("Sync health storage unavailable",()=>saveHealth("core",core,epoch));
+    await auxiliary("Notification update unavailable",syncReminders);
+    return epoch===generation?core:{};
   })();
   corePending=p;try{return await p;}finally{if(corePending===p)corePending=undefined;}
 }
 async function refreshExtras(a:AccountSync):Promise<Sections> {
+  if(a!==account)return {};
   if(extraPending) return extraPending;
   const epoch=generation;
   const p=(async()=>{
     if(!core.basic)await refreshCore(a);
     if(epoch!==generation)return {};
-    a.restoreSchedule((await session.get(SCHEDULE))[SCHEDULE]);
+    await auxiliary("Optional schedule storage unavailable",async()=>a.restoreSchedule((await session.get(SCHEDULE))[SCHEDULE]));
     const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync});
     if(!settings.activityLogs){delete data.activityToday;delete data.activityYesterday;}
     if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;}
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
-    extras={...extras,...data};await session.set({[SCHEDULE]:a.scheduleState()});await saveHealth("extras",data,epoch);
-    const cache=await session.get(null), old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
-    if(old.length)await session.remove(old);
-    const id=await verifiedOwner(a);
+    extras=mergeObserved(extras,data);
+    if(!settings.activityLogs){delete extras.activityToday;delete extras.activityYesterday;}
+    if(!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;}
+    await auxiliary("Optional schedule storage unavailable",()=>session.set({[SCHEDULE]:a.scheduleState()}));
+    await auxiliary("Sync health storage unavailable",()=>saveHealth("extras",extras,epoch));
+    await auxiliary("Cache cleanup unavailable",async()=>{
+      const cache=await session.get(null),old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
+      if(old.length)await session.remove(old);
+    });
+    await auxiliary("Private history update unavailable",async()=>{const id=await verifiedOwner(a);if(id!==undefined&&epoch===generation)await captureHistory(id,core,extras);});
     if(epoch!==generation)return {};
-    if(id!==undefined)await captureHistory(id,core,extras).catch(()=>undefined);
-    await syncReminders();return extras;
+    await auxiliary("Notification update unavailable",syncReminders);return epoch===generation?extras:{};
   })();
   extraPending=p;try{return await p;}finally{if(extraPending===p)extraPending=undefined;}
 }
 async function refreshJump(a:AccountSync) {
+  if(a!==account)return;
   if(jumpPending)return jumpPending;
   const epoch=generation;
   const task=(async()=>{
@@ -180,7 +199,7 @@ async function refreshJump(a:AccountSync) {
     const data=await a.jumpInputs();
     if(epoch!==generation)return;
     if(Object.values(data).some(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1))){await clearConnection(true);return;}
-    extras={...extras,...data};
+    extras=mergeObserved(extras,data);
     const run=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
     if(run&&run.status!=="complete"&&settings.activityLogs){
       const journal=await a.journal(0,8,()=>settings.activityLogs);
@@ -269,10 +288,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")+(typeof message.view==="string"&&["home","jump","training","finance","inventory","advisor","merits","progress","planner","daily","settings"].includes(message.view)?"?view="+message.view:"")});return {ok:true};}
     if(type==="COMPANION_GET_STATUS"){
       const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
-      return {ok:true,connected:!!await storedKey(),settings,jumpRun:(await session.get(JUMP_RUN))[JUMP_RUN],reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
+      return {ok:true,connected:!!await storedKey(),settings,jumpRun:(await session.get(JUMP_RUN))[JUMP_RUN],reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{auxiliaryWarning,used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
     }
     if(type==="COMPANION_HISTORY"){
-      const a=await connection(), requestEpoch=generation;
+      const requestEpoch=generation,a=await connection();
       const id=a?await verifiedOwner(a):undefined;
       if(id===undefined||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account to access its private history."};
       const allowed=["jump","sym","training","finance","skill","quote","activity"];
@@ -342,20 +361,27 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const reminderAt=afterQuietHours(Date.now()+seconds*1000,settings);
       await chrome.alarms.create("tc-reminder:"+label,{when:reminderAt});return {ok:true,reminderAt};
     }
-    const a=await connection();const requestEpoch=generation;if(!a)return {ok:false,connected:false,error:"Connect your Torn API key in the workspace."};
+    const requestEpoch=generation,a=await connection();if(requestEpoch!==generation||a&&a!==account)return {ok:false,error:"Connection changed during refresh."};if(!a)return {ok:false,connected:false,error:"Connect your Torn API key in the workspace."};
     if(message.automatic===true&&!settings.autoSync)return {ok:false,error:"Automatic sync is paused."};
     if(type==="COMPANION_REFRESH") {
+      auxiliaryWarning=undefined;
       const data=await refreshCore(a);const disconnected=!await storedKey();
-      return disconnected?{ok:false,connected:false,error:"API key disconnected."}:{ok:true,data,updatedAt:data.bars?.ok?data.bars.updatedAt:undefined};
+      if(disconnected)return {ok:false,connected:false,error:"API key disconnected."};
+      if(requestEpoch!==generation)return {ok:false,error:"Connection changed during refresh."};
+      return {ok:true,data,updatedAt:data.bars?.ok?data.bars.updatedAt:undefined};
     }
     if(type==="COMPANION_ACCOUNT_SYNC") {
-      const data=await refreshExtras(a);return {ok:!!await storedKey(),connected:!!await storedKey(),data};
+      auxiliaryWarning=undefined;
+      const data=await refreshExtras(a),connected=!!await storedKey();
+      if(!connected)return {ok:false,connected:false,error:"API key disconnected."};
+      if(requestEpoch!==generation)return {ok:false,error:"Connection changed during refresh."};
+      return {ok:true,connected:true,data};
     }
     if(type==="COMPANION_SELECTION")return checkResult(await a.user(String(message.selection??""),typeof message.category==="string"?message.category:undefined),requestEpoch);
     if(type==="COMPANION_TORN_SELECTION")return checkResult(await a.public(String(message.selection??"")),requestEpoch);
     if(type==="COMPANION_INVENTORY"){const category=String(message.category??"");const result=await a.inventory(category);if(requestEpoch===generation&&result.ok)extras["inventory:"+category]=result;return checkResult(result,requestEpoch);}
     if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id,message.automatic===true?5:0);if(requestEpoch===generation&&result.ok)extras["quote:"+id]=result;return checkResult(result,requestEpoch);}
     return {ok:false,error:"Unknown companion message."};
-  })().then(respond,()=>respond({ok:false,error:"Companion could not complete the request safely."}));
+  })().then(respond,()=>respond({ok:false,error:"Companion worker could not finish the request. Check sync health and retry.",failure:{kind:"internal"}}));
   return true;
 });

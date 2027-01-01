@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.8 — Reliability and native workflows
+
+- Structured, redacted HTTP/API/network/schema/storage failure classifications, bounded retry and last-known stale data; isolated optional sync groups, history and reminder failures from successful refresh.
+- More precise Happy Jump blocker evidence and direct missing-item market links where a feasible, funded plan exists.
+- Added Racing, Hospital and Jail contexts; per-page toggles, placement presets, searchable manual navigation.
+- Conditional travel comparisons and conflict warnings; goal-reserved market cash and native stock block comparisons with total/remaining share distinctions.
+- Added failure-path, budget, permission, concurrency, travel, module and blocker regressions. No new API endpoints or permissions.
+
 ## 1.0.0-rc.7 — Companion inside Torn
 
 - Added fifteen URL-scoped, in-flow contextual enhancements with closed shadow-root isolation, responsive layout, collapse and a global off switch. No new permissions or endpoints.

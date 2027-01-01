@@ -36,6 +36,8 @@ describe("RC6 live account regressions",()=>{
  it("never turns the 349 Bon Bons and 8 Lollipops into an infeasible checklist",()=>{
   const {core,extra}=observation(),g=deriveJumpGuide(core,extra,{target:live.jumpTarget},now);
   expect(g.stage).toBe("blocked");expect(g.ready).toBe(false);expect(g.supplies).toEqual([]);expect(g.forecast).toBeUndefined();
+  expect(g.blocker).toMatchObject({kind:"capacity",budget:4637,missing:[{name:"Ecstasy",buy:1}]});
+  expect(g.blocker?.verifiedGain).toBeLessThan(g.blocker?.requiredHappy??0);
   expect(g.alternative).toMatchObject({ecstasy:false,cost:0,target:6225,minutes:1440});
   const adopted=deriveJumpGuide(core,extra,{target:g.alternative!.target,ecstasy:false},now);
   expect(adopted.supplies.reduce((a,s)=>a+s.needed,0)).toBe(48);

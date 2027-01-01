@@ -338,3 +338,5 @@
  .tc-hud:not(.tc-workspace) .tc-jump-compact .tc-jg-buttons .tc-secondary{min-height:29px;padding:5px 8px}
  .tc-hud:not(.tc-workspace) .tc-home .tc-alert-line{padding:4px 7px}
 }
+
+.tc-quick-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:6px;margin-top:5px}.tc-quick-links a{text-decoration:none;text-align:center;white-space:normal;overflow-wrap:anywhere}
