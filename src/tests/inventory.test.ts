@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { summarizeInventory } from "../api/inventory";
-import { buildInventoryRequestUrl } from "../api/torn-endpoints";
+import { buildUserInventoryUrl } from "../api/torn-endpoints";
 
 describe("inventory API request", () => {
   it("uses the documented v2 user inventory endpoint and category parameter", () => {
-    const url = new URL(buildInventoryRequestUrl("Candy", "abcdefghijklmnop"));
+    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Candy"));
     expect(url.origin).toBe("https://api.torn.com");
     expect(url.pathname).toBe("/v2/user/inventory");
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
   it("rejects blank categories and malformed API keys", () => {
-    expect(() => buildInventoryRequestUrl(" ", "abcdefghijklmnop")).toThrow();
-    expect(() => buildInventoryRequestUrl("Candy", "short")).toThrow();
+    expect(() => buildUserInventoryUrl("abcdefghijklmnop", " ")).toThrow();
+    expect(() => buildUserInventoryUrl("short", "Candy")).toThrow();
   });
 });
 
