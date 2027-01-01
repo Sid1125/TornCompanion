@@ -21,6 +21,7 @@ export interface HappyJumpLine {
   unitPrice: number;
   subtotal: number;
   happyPerItem: number;
+  priceKnown: boolean;
 }
 export interface HappyJumpPlan {
   targetBeforeEcstasy: number;
@@ -57,42 +58,71 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
       happyPerItem: Math.max(1, Math.floor(item.happyGain * multiplier)),
       ownedQuantity: Math.floor(safe(item.ownedQuantity)),
       unitPrice: safe(item.unitPrice)
-    }))
-    .sort((a, b) => {
-      const aCost = a.unitPrice / a.happyPerItem;
-      const bCost = b.unitPrice / b.happyPerItem;
-      return aCost - bCost || b.happyPerItem - a.happyPerItem;
-    });
-
-  for (const item of items) {
+    }));
+  // First consume items already owned. Among owned items, prefer larger
+  // happiness per item to minimise the number of clicks/items consumed.
+  const ownedFirst = [...items].sort((a, b) => b.happyPerItem - a.happyPerItem);
+  const purchaseFirst = [...items]
+    .filter(item => item.unitPrice > 0)
+    .sort((a, b) => (a.unitPrice / a.happyPerItem) - (b.unitPrice / b.happyPerItem));
+  const quantities = new Map<number, { owned: number; buy: number; item: typeof items[number] }>();
+  for (const item of ownedFirst) {
+    if (remaining <= 0) break;
+    const ownedUsed = Math.min(Math.ceil(remaining / item.happyPerItem), item.ownedQuantity);
+    if (ownedUsed > 0) {
+      quantities.set(item.itemId, { owned: ownedUsed, buy: 0, item });
+      remaining = Math.max(0, remaining - ownedUsed * item.happyPerItem);
+    }
+  }
+  const unpriced = new Map<number, number>();
+  for (const item of purchaseFirst) {
     if (remaining <= 0) break;
     const needed = Math.ceil(remaining / item.happyPerItem);
-    const ownedUsed = Math.min(needed, item.ownedQuantity);
-    const toBuy = needed - ownedUsed;
-    const gain = needed * item.happyPerItem;
+    const existing = quantities.get(item.itemId);
+    quantities.set(item.itemId, { owned: existing?.owned ?? 0, buy: needed, item });
+    remaining = Math.max(0, remaining - needed * item.happyPerItem);
+  }
+  // Items without a current market quote are never treated as free.
+  if (remaining > 0) {
+    for (const item of items.filter(candidate => candidate.unitPrice <= 0)) {
+      if (remaining <= 0) break;
+      const alreadyUsed = quantities.get(item.itemId)?.owned ?? 0;
+      const needed = Math.ceil(remaining / item.happyPerItem);
+      const buy = Math.max(0, needed);
+      if (buy > 0) {
+        unpriced.set(item.itemId, buy);
+        quantities.set(item.itemId, { owned: alreadyUsed, buy: 0, item });
+        remaining = Math.max(0, remaining - buy * item.happyPerItem);
+      }
+    }
+  }
+  for (const { owned, buy, item } of quantities.values()) {
+    const unpricedQuantity = unpriced.get(item.itemId) ?? 0;
+    const quantityToBuy = buy + unpricedQuantity;
     lines.push({
       itemId: item.itemId,
       name: item.name,
-      quantityOwnedUsed: ownedUsed,
-      quantityToBuy: toBuy,
+      quantityOwnedUsed: owned,
+      quantityToBuy,
       unitPrice: item.unitPrice,
-      subtotal: toBuy * item.unitPrice,
-      happyPerItem: item.happyPerItem
+      subtotal: buy * item.unitPrice,
+      happyPerItem: item.happyPerItem,
+      priceKnown: item.unitPrice > 0 || quantityToBuy === 0
     });
-    remaining = Math.max(0, remaining - gain);
   }
-
   const plannedHappyGain = lines.reduce((sum, line) => sum + (line.quantityOwnedUsed + line.quantityToBuy) * line.happyPerItem, 0);
   const projectedHappyBeforeEcstasy = currentHappy + plannedHappyGain;
   const projectedHappyAfterEcstasy = input.ecstasyEnabled ? Math.min(99999, projectedHappyBeforeEcstasy * 2) : projectedHappyBeforeEcstasy;
   const totalCost = lines.reduce((sum, line) => sum + line.subtotal, 0);
+  const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
   if (input.ecstasyEnabled) warnings.push("Ecstasy is a manual, optional action. Check drug cooldown, overdose risk and current game conditions yourself.");
   if (multiplier !== 1) warnings.push("The happiness multiplier is user-confirmed. Verify faction, book, event and company effects before relying on it.");
+  if (hasUnpricedPurchases) warnings.push("Some required items have no market quote. They are not treated as free; fetch a quote before relying on the total.");
   if (remaining > 0) warnings.push("Available configured items cannot reach the requested target.");
   if (targetHappy >= 99999) warnings.push("99,999 is the temporary happiness cap; excess happiness can be lost at the next quarter-hour reset.");
   return {
     targetBeforeEcstasy, happyRequiredBeforeEcstasy, plannedHappyGain,
     projectedHappyBeforeEcstasy, projectedHappyAfterEcstasy, totalCost,
-    lines, warnings, feasible: remaining <= 0
+    lines, warnings, feasible: remaining <= 0 && !hasUnpricedPurchases
   };
 }
