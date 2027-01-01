@@ -29,6 +29,14 @@ describe("inventory response adapter", () => {
       { id: undefined, name: "Unknown quantity", quantity: undefined, category: undefined }
     ]);
   });
+  it("supports item_id, amount and type fields and excludes equipped rows", () => {
+    expect(summarizeInventory({ inventory: [
+      { item_id: 321, name: "Candy Item", amount: 7, type: "Candy" },
+      { id: 654, name: "Equipped Item", quantity: 1, equipped: true }
+    ] })).toEqual([
+      { id: 321, name: "Candy Item", quantity: 7, category: "Candy" }
+    ]);
+  });
   it("supports a data array and ignores malformed rows", () => {
     expect(summarizeInventory({ data: [{ name: "Item", quantity: 1 }, null, { id: 2 }] }))
       .toEqual([{ id: undefined, name: "Item", quantity: 1, category: undefined }]);
