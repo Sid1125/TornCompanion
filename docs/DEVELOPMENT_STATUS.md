@@ -6,7 +6,7 @@
 - Session-only API key storage; no Companion backend or analytics.
 - Explicit read-only API v2 overview refresh for profile, bars and cooldowns, with projected live cooldown timers.
 - On-demand, paginated inventory requests for Candy, Booster, Drug and Special categories; item names and numeric quantities are schema-validated before the jump planner treats an inventory as complete.
-- Public Torn item catalogue retrieval with bounded pagination, allowing the planner to resolve item IDs for both owned and unowned items.
+- Public Torn item catalogue retrieval via the API v1 `torn -> items` selection in a single request, allowing the planner to resolve item IDs for both owned and unowned items.
 - On-demand public item-market quotes by item ID, with lowest listing price, available quantity and average price summaries. Market requests include the session API key; missing/disabled keys are handled explicitly.
 - Sequential bulk market quote action for all recognised happy-jump candidates.
 - Bounded minimum-cost happy-item purchase optimisation constrained by the quoted quantity at the lowest market listing; shortages beyond that quantity are marked unpriced.
@@ -14,7 +14,7 @@
 - Happy-jump planner with owned-item allocation, candy-only faction/book/event modifiers, optional Grocery Store absorption, Sweet Shop job-point bonuses, Adult Novelties DVD bonus, item-specific cooldowns and candy cooldown reductions.
 - Total preparation budget validation including quoted happy items and separately estimated Xanax cost; over-budget plans are marked infeasible.
 - Xanax energy and happiness contribution counted once across the energy and happiness plans; purchase quantities and costs are shown separately.
-- Minimum-cost unbounded purchase optimiser using currently quoted prices; missing prices or unknown item effects are not treated as free.
+- Bounded minimum-cost purchase optimiser using currently quoted prices and the available quantity at the lowest listing; missing prices or unknown item effects are not treated as free.
 - Energy preparation estimator respecting the 1,000-energy cap, preserving existing over-cap energy and flagging impossible targets above the cap.
 - Happy-jump market optimiser bounded by the quantity available at the lowest quoted listing; excess required quantity remains explicitly unpriced.
 - Saved jump presets, manual preparation checklist and local jump history.
