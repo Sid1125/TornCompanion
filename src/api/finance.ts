@@ -8,6 +8,10 @@ export interface FinanceSummary {
   wallet?: number;
   bank?: number;
   cityBank?: number;
+  cityBankInvested?: number;
+  cityBankTimeLeft?: number;
+  cityBankRate?: number;
+  cityBankProjectedProfit?: number;
   vault?: number;
   caymanBank?: number;
   company?: number;
@@ -24,6 +28,10 @@ export function summarizeFinance(money: unknown, networth: unknown): FinanceSumm
     wallet: numeric(moneyData?.wallet),
     bank: numeric(moneyData?.bank),
     cityBank: numeric(asRecord(moneyData?.city_bank)?.amount),
+    cityBankInvested: numeric(asRecord(moneyData?.city_bank)?.invested) ?? numeric(asRecord(moneyData?.city_bank)?.invested_amount) ?? numeric(asRecord(moneyData?.city_bank)?.original_amount),
+    cityBankTimeLeft: numeric(asRecord(moneyData?.city_bank)?.time_left),
+    cityBankRate: numeric(asRecord(moneyData?.city_bank)?.rate) ?? numeric(asRecord(moneyData?.city_bank)?.interest_rate) ?? numeric(asRecord(moneyData?.city_bank)?.bank_rate),
+    cityBankProjectedProfit: (() => { const bank=asRecord(moneyData?.city_bank); const amount=numeric(bank?.amount); const invested=numeric(bank?.invested)??numeric(bank?.invested_amount)??numeric(bank?.original_amount); return amount!==undefined&&invested!==undefined?amount-invested:undefined; })(),
     vault: numeric(moneyData?.vault),
     caymanBank: numeric(moneyData?.cayman_bank),
     company: numeric(moneyData?.company),
