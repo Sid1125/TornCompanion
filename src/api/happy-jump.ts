@@ -148,7 +148,7 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
       const buy = Math.max(0, needed);
       if (buy > 0) {
         unpriced.set(item.itemId, buy);
-        quantities.set(item.itemId, { owned: alreadyUsed, buy: 0, item });
+        quantities.set(item.itemId, { owned: alreadyUsed, buy: quantities.get(item.itemId)?.buy ?? 0, item });
         remaining = Math.max(0, remaining - buy * item.happyPerItem);
       }
     }
