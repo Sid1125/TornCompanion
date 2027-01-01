@@ -4,6 +4,8 @@ import { calculateJumpPlan } from "../../api/jump-planner";
 import { summarizeInventory } from "../../api/inventory";
 import { findVerifiedHappyItem } from "../../api/happy-items";
 import { calculateHappyJump } from "../../api/happy-jump";
+import { calculateEnergyPrep } from "../../api/energy-prep";
+import { calculateStatDelta } from "../../api/progress";
 import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market";
 import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
@@ -86,6 +88,7 @@ export function CompanionHud() {
   const [symCurrentInput, setSymCurrentInput] = useState("0");
   const [symTargetInput, setSymTargetInput] = useState("300000000");
   const [trainingHistoryCount, setTrainingHistoryCount] = useState(0);
+  const [trainingDelta, setTrainingDelta] = useState<Record<string, number>>({});
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState("standard");
   const [progress, setProgress] = useState<JumpProgress>({ presetId: "standard", checked: [], updatedAt: Date.now() });
@@ -95,7 +98,7 @@ export function CompanionHud() {
     send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
     void listJumpHistory().then(setJumpHistory).catch(() => undefined);
     void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
-    void listTrainingSnapshots().then(rows => setTrainingHistoryCount(rows.length)).catch(() => undefined);
+    void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);
     chrome.storage.sync.get("jumpPresets").then(result => {
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
         const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
@@ -259,7 +262,9 @@ export function CompanionHud() {
           id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api",
           stats: trainingStatsRecord(summary), gymName: summary.gymName, gymDots: summary.gymDots
         });
-        setTrainingHistoryCount(count => count + 1);
+        const rows = await listTrainingSnapshots();
+        setTrainingHistoryCount(rows.length);
+        if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats));
       }
     } finally { setExtraLoading(false); }
   }
@@ -328,9 +333,11 @@ export function CompanionHud() {
       itemId: item.id, name: item.name, happyGain: known.baseHappy,
       ownedQuantity: item.quantity ?? 0,
       unitPrice: marketQuotes[item.id]?.lowestListingPrice ?? 0,
-      source: "verified-game-reference" as const
+      source: "verified-game-reference" as const,
+      category: known.category
     }];
   });
+  const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000);
   const happyPlan = calculateHappyJump({
     currentHappy: snapshot?.bars.happy?.current ?? 0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier, items: happyInventory
@@ -494,13 +501,20 @@ export function CompanionHud() {
                           <option value="1">Base effects (×1)</option>
                           <option value="1.5">Faction candy bonus (×1.5)</option>
                           <option value="2">Book bonus (×2)</option>
-                          <option value="3">Event bonus (×3)</option>
-                          <option value="3">Faction + book (×3)</option>
+                          <option value="3">Event or faction + book (×3)</option>
                           <option value="4.5">Faction + event (×4.5)</option>
+                          <option value="6">Book + event (×6)</option>
                           <option value="9">Faction + book + event (×9)</option>
                         </select>
                       </label>
                     </div>
+                    <div className="tc-plan-summary">
+                      <div><small>Energy gap</small><strong>{energyPrep.energyGap.toLocaleString()}</strong></div>
+                      <div><small>250-energy doses (estimate)</small><strong>{energyPrep.xanaxNeeded}</strong></div>
+                      <div><small>Projected energy</small><strong>{energyPrep.projectedEnergy.toLocaleString()} / 1,000</strong></div>
+                      <div><small>Overflow wasted</small><strong>{energyPrep.overflowEnergy.toLocaleString()}</strong></div>
+                    </div>
+                    <p className="tc-muted">Xanax is a drug, not an automated action. Review cooldown, addiction, overdose risk and your own plan before doing anything in-game.</p>
                     <label className="tc-step"><input type="checkbox" checked={ecstasyEnabled} onChange={e => setEcstasyEnabled(e.target.checked)} /><span>Model optional Ecstasy doubling (manual action; check cooldown and overdose risk)</span></label>
                     <div className="tc-plan-summary">
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
@@ -519,7 +533,7 @@ export function CompanionHud() {
                     {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
                     {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
                     <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
-                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Multipliers are selectable assumptions; confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
+                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Candy modifiers apply to candy only; DVDs use their base gain here. Confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
                   </div>
                 </div>
               )}
@@ -591,7 +605,8 @@ export function CompanionHud() {
               })()}
               {["battlestats", "gym", "jobpoints"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
               <details className="tc-raw-data"><summary>Inspect training API data</summary>{["battlestats", "gym", "jobpoints"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
-              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved. Deltas are only calculated between snapshots captured by this extension.</p>
+              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved.</p>
+              {Object.keys(trainingDelta).length > 0 && <div className="tc-plan-summary">{Object.entries(trainingDelta).map(([key, delta]) => <div key={key}><small>{key} change since previous snapshot</small><strong className={delta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{delta >= 0 ? "+" : ""}{delta.toLocaleString()}</strong></div>)}</div>}
             </div>
           ) : tab === "finance" ? (
             <div className="tc-module">
