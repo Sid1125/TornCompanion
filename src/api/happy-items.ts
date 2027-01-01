@@ -2,7 +2,8 @@ export interface VerifiedHappyItem {
   name: string;
   baseHappy: number;
   sourceUrl: string;
-  category: "candy" | "booster";
+  category: "candy" | "booster" | "drug";
+  energyGain?: number;
 }
 const WIKI_HAPPY = "https://wiki.torn.com/wiki/Happy";
 export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
@@ -22,7 +23,8 @@ export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
   { name: "Jawbreaker", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
   { name: "Pixie Sticks", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
   { name: "Birthday Cupcake", baseHappy: 250, sourceUrl: WIKI_HAPPY, category: "candy" },
-  { name: "Erotic DVD", baseHappy: 2500, sourceUrl: WIKI_HAPPY, category: "booster" }
+  { name: "Erotic DVD", baseHappy: 2500, sourceUrl: WIKI_HAPPY, category: "booster" },
+  { name: "Xanax", baseHappy: 75, energyGain: 250, sourceUrl: "https://wiki.torn.com/wiki/Drug", category: "drug" }
 ];
 function normalize(name: string): string {
   return name.toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
