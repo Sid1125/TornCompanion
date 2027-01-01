@@ -45,6 +45,11 @@ describe("Torn API endpoint builders", () => {
   });
   it("allows only explicit supported user data selections", () => {
     expect(new URL(buildUserSelectionUrl("gym", "abcdefghijklmnop")).pathname).toBe("/v2/user/gym");
+    expect(new URL(buildUserSelectionUrl("honors", "abcdefghijklmnop", "Attacks")).searchParams.get("cat")).toBe("Attacks");
+    expect(new URL(buildUserSelectionUrl("travel", "abcdefghijklmnop")).pathname).toBe("/v2/user/travel");
+    expect(new URL(buildUserSelectionUrl("travelinventory", "abcdefghijklmnop")).pathname).toBe("/v2/user/travelinventory");
+    expect(new URL(buildTornSelectionUrl("honors", "abcdefghijklmnop")).pathname).toBe("/v2/torn/honors");
+    expect(new URL(buildTornSelectionUrl("merits", "abcdefghijklmnop")).pathname).toBe("/v2/torn/merits");
     expect(() => buildUserSelectionUrl("attacks", "abcdefghijklmnop")).toThrow();
   });
 });
