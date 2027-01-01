@@ -15,16 +15,19 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
 - Energy-gap, planned quantity, total spend and remaining-budget calculations.
 - Saved jump presets and a manually checked preparation workflow.
+- Local IndexedDB jump history, SYM II manual goal tracking, training snapshots and financial snapshots.
+- Read-only training and financial dashboards, observed stat/networth deltas and local cooldown reminder alarms.
+- Page-aware Torn quick links without page scraping.
 
 ## Important limitations
 
-- API field mapping is defensive and still needs confirmation against a real response from the user's key.
+- Inventory, market and extra dashboard mappings still require real-account validation with the user's API key and access level.
 - Unknown or unavailable fields are shown as unavailable, not guessed.
-- Item prices, energy values and quantities in the jump planner are entered manually.
+- Market prices are fetched on demand; item effects come from a sourced catalogue. Unknown effects or missing quotes are not treated as free.
 - Happy-jump planning uses a sourced item-effect catalogue, user-confirmed modifiers, inventory quantities and on-demand market quotes. Unknown items or missing quotes are not treated as free.
 - Gameplay actions remain manual. The extension does not consume items, use drugs, refill energy, train, attack or submit Torn forms.
 - Inventory is fetched only when requested, one category at a time; Torn applies its documented cache. Market quotes are fetched only when requested.
-- No automatic API polling is enabled.
+- No automatic API polling is enabled. Local reminders use Chrome alarms and never make background Torn requests.
 
 ## Development
 
