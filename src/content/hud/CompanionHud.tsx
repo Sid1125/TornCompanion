@@ -68,8 +68,22 @@ export function CompanionHud() {
     send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
     chrome.storage.sync.get("jumpPresets").then(result => {
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
-        setPresets(result.jumpPresets);
-        setSelectedPreset(result.jumpPresets[0].id);
+        const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
+          const saved = raw && typeof raw === "object" ? raw as Partial<Preset> : {};
+          return {
+            id: typeof saved.id === "string" ? saved.id : crypto.randomUUID(),
+            name: typeof saved.name === "string" ? saved.name : "Saved jump plan",
+            currentEnergy: Number.isFinite(saved.currentEnergy) ? Number(saved.currentEnergy) : 0,
+            targetEnergy: Number.isFinite(saved.targetEnergy) ? Number(saved.targetEnergy) : 1000,
+            cashBudget: Number.isFinite(saved.cashBudget) ? Number(saved.cashBudget) : 0,
+            happinessMethod: typeof saved.happinessMethod === "string" ? saved.happinessMethod : "custom",
+            notes: typeof saved.notes === "string" ? saved.notes : "",
+            items: Array.isArray(saved.items) ? saved.items : []
+          };
+        });
+        setPresets(normalized);
+        setSelectedPreset(normalized[0].id);
+        void chrome.storage.sync.set({ jumpPresets: normalized });
       }
     });
     chrome.storage.local.get("activeJump").then(result => {
