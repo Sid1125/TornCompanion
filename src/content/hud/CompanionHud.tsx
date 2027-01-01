@@ -304,7 +304,10 @@ export function CompanionHud() {
     setError("");
     try {
       const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId });
-      if (!result.ok) throw new Error(result.error ?? "Market quote unavailable.");
+      if (!result.ok) {
+        if (result.connected === false) setConnected(false);
+        throw new Error(result.error ?? "Market quote unavailable.");
+      }
       setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load market quote.");
@@ -323,7 +326,11 @@ export function CompanionHud() {
       // per-key request limit and avoid a burst of parallel requests.
       for (const itemId of ids) {
         const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId });
-        if (result.ok) setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
+        if (!result.ok) {
+          if (result.connected === false) setConnected(false);
+          throw new Error(result.error ?? `Market quote unavailable for item ${itemId}.`);
+        }
+        setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Some market quotes could not be loaded.");
