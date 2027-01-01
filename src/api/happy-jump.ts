@@ -143,7 +143,6 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   }
   const plannedHappyGain = lines.reduce((sum, line) => sum + (line.quantityOwnedUsed + line.quantityToBuy) * line.happyPerItem, 0);
   const projectedHappyBeforeEcstasy = currentHappy + plannedHappyGain;
-  const projectedHappyAfterEcstasy = input.ecstasyEnabled ? Math.min(99999, projectedHappyBeforeEcstasy * 2) : projectedHappyBeforeEcstasy;
   const totalCost = lines.reduce((sum, line) => sum + line.subtotal, 0);
   const boosterCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category === "candy" ? (line.quantityOwnedUsed + line.quantityToBuy) * 30 : 0), 0);
   const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
