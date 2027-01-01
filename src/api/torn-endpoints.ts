@@ -1,9 +1,20 @@
 export const TORN_API_V2 = "https://api.torn.com/v2";
 
-export function buildUserInventoryUrl(apiKey: string, category?: string): string {
+export const USER_INVENTORY_CATEGORIES = [
+  "All", "Alcohol", "Artifact", "Booster", "Candy", "Car", "Clothing",
+  "Collectible", "Defensive", "Drug", "Energy Drink", "Enhancer", "Flower",
+  "Jewelry", "Material", "Medical", "Melee", "Other", "Plushie", "Primary",
+  "Secondary", "Special", "Supply Pack", "Temporary", "Tool"
+] as const;
+
+export function buildUserInventoryUrl(apiKey: string, category: string): string {
+  const normalized = category.trim();
+  if (!USER_INVENTORY_CATEGORIES.some(value => value.toLowerCase() === normalized.toLowerCase())) {
+    throw new Error("Choose a valid Torn inventory category.");
+  }
   const url = new URL(`${TORN_API_V2}/user/inventory`);
   url.searchParams.set("key", apiKey);
-  if (category?.trim()) url.searchParams.set("cat", category.trim());
+  url.searchParams.set("cat", normalized);
   return url.toString();
 }
 
