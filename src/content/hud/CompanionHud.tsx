@@ -174,6 +174,11 @@ export function CompanionHud() {
     setError("");
   }
 
+  async function setCooldownReminder(label: string, seconds: number) {
+    const result = await send({ type: "COMPANION_SET_REMINDER", label, seconds });
+    if (!result.ok) setError(result.error ?? "Could not set reminder.");
+  }
+
   async function refresh() {
     setLoading(true);
     setError("");
@@ -401,6 +406,9 @@ export function CompanionHud() {
                       </div>
                     ))}
                   </div>
+                  {snapshot.cooldowns.drug && updatedAt && remainingCooldownSeconds(snapshot.cooldowns.drug.seconds, updatedAt, clockNow) > 0 && (
+                    <button className="tc-secondary" onClick={() => void setCooldownReminder("Drug cooldown", remainingCooldownSeconds(snapshot.cooldowns.drug!.seconds, updatedAt, clockNow))}>Remind me when drug cooldown ends</button>
+                  )}
                   {snapshot.player.name === undefined && <SectionError label="Basic" section={sections?.basic} />}
                   <SectionError label="Bars" section={sections?.bars} />
                   <SectionError label="Cooldowns" section={sections?.cooldowns} />
