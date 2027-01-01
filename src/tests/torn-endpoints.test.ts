@@ -18,10 +18,11 @@ describe("Torn v2 endpoint builders", () => {
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "Unknown")).toThrow();
   });
   it("builds item market endpoint for a positive item ID", () => {
-    const url = new URL(buildItemMarketUrl(123, ""));
+    const url = new URL(buildItemMarketUrl(123, "abcdefghijklmnop"));
     expect(url.pathname).toBe("/v2/market/123/itemmarket");
-    expect(url.searchParams.has("key")).toBe(false);
-    expect(() => buildItemMarketUrl(0, "")).toThrow();
+    expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
+    expect(() => buildItemMarketUrl(0, "abcdefghijklmnop")).toThrow();
+    expect(() => buildItemMarketUrl(123, "")).toThrow();
   });
   it("builds paginated public item catalogue requests", () => {
     const url = new URL(buildTornSelectionUrl("items", "abcdefghijklmnop", 250, 500));
