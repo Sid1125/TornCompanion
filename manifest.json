@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Torn Companion",
+  "version": "0.1.0",
+  "description": "A local-first, in-game companion for Torn.",
+  "permissions": ["storage", "alarms", "notifications"],
+  "host_permissions": ["https://api.torn.com/*"],
+  "background": { "service_worker": "src/background/service-worker.ts", "type": "module" },
+  "content_scripts": [{
+    "matches": ["https://www.torn.com/*"],
+    "js": ["src/content/entry.tsx"],
+    "run_at": "document_idle"
+  }],
+  "action": { "default_title": "Torn Companion" }
+}
