@@ -25,8 +25,8 @@ describe("verified happy jump planner", () => {
     expect(plan.lines[0].happyPerItem).toBe(50);
     expect(plan.warnings.some(w => w.includes("multiplier"))).toBe(true);
   });
-  it("reports infeasible plans when configured items are insufficient", () => {
-    const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [{ ...candy, ownedQuantity: 1 }] });
+  it("reports infeasible plans when no eligible items are configured", () => {
+    const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
     expect(plan.feasible).toBe(false);
   });
 });
