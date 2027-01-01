@@ -35,7 +35,7 @@ Official reference: https://www.torn.com/api.html
 
 ## Inventory and market compatibility
 
-- User inventory: `GET https://api.torn.com/v2/user/inventory?cat=CATEGORY&key=...` (API v2, Minimal access). A supported category is required; the UI offers Torn's category enum, including All, and requests one category at a time. Results are paginated in bounded 250-row pages.
+- User inventory: `GET https://api.torn.com/v2/user/inventory?cat=CATEGORY&key=...` (API v2, Minimal access). A supported category is required; the UI offers Torn's category enum, and requests one category at a time. Results are paginated in bounded 250-row pages.
 - Item market: `GET https://api.torn.com/v2/market/{itemId}/itemmarket` (Public access). The endpoint returns the item market's globally cached listings and average price; it is queried only when the user requests a quote for a recognised inventory item.
 - The inventory adapter is best-effort. It displays recognised item names and quantities and retains the raw response for inspection. It does not infer unknown item effects or prices.
 - Market quotes are time-stamped estimates. The cheapest currently returned listing is not a guaranteed executable purchase price.
