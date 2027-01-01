@@ -63,25 +63,39 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   // First consume items already owned. Among owned items, prefer larger
   // happiness per item to minimise the number of clicks/items consumed.
   const ownedFirst = [...items].sort((a, b) => b.happyPerItem - a.happyPerItem);
-  const purchaseFirst = [...items]
-    .filter(item => item.unitPrice > 0)
-    .sort((a, b) => (a.unitPrice / a.happyPerItem) - (b.unitPrice / b.happyPerItem));
-  const quantities = new Map<number, { owned: number; buy: number; item: typeof items[number] }>();
-  for (const item of ownedFirst) {
-    if (remaining <= 0) break;
-    const ownedUsed = Math.min(Math.ceil(remaining / item.happyPerItem), item.ownedQuantity);
-    if (ownedUsed > 0) {
-      quantities.set(item.itemId, { owned: ownedUsed, buy: 0, item });
-      remaining = Math.max(0, remaining - ownedUsed * item.happyPerItem);
+  const pricedItems = [...items].filter(item => item.unitPrice > 0);
+  const targetPurchaseHappy = Math.ceil(remaining);
+  if (targetPurchaseHappy > 0 && pricedItems.length > 0) {
+    // Unbounded minimum-cost DP. Each state is the happy already covered;
+    // the target state absorbs any final overshoot, so discrete item sizes
+    // are handled exactly rather than by a price-per-happy greedy heuristic.
+    const costs = new Array<number>(targetPurchaseHappy + 1).fill(Number.POSITIVE_INFINITY);
+    const previous = new Array<number>(targetPurchaseHappy + 1).fill(-1);
+    const chosen = new Array<number>(targetPurchaseHappy + 1).fill(-1);
+    costs[0] = 0;
+    for (let covered = 0; covered < targetPurchaseHappy; covered++) {
+      if (!Number.isFinite(costs[covered])) continue;
+      for (let index = 0; index < pricedItems.length; index++) {
+        const item = pricedItems[index];
+        const next = Math.min(targetPurchaseHappy, covered + item.happyPerItem);
+        const nextCost = costs[covered] + item.unitPrice;
+        if (nextCost < costs[next]) {
+          costs[next] = nextCost;
+          previous[next] = covered;
+          chosen[next] = index;
+        }
+      }
     }
-  }
-  const unpriced = new Map<number, number>();
-  for (const item of purchaseFirst) {
-    if (remaining <= 0) break;
-    const needed = Math.ceil(remaining / item.happyPerItem);
-    const existing = quantities.get(item.itemId);
-    quantities.set(item.itemId, { owned: existing?.owned ?? 0, buy: needed, item });
-    remaining = Math.max(0, remaining - needed * item.happyPerItem);
+    if (Number.isFinite(costs[targetPurchaseHappy])) {
+      let state = targetPurchaseHappy;
+      while (state > 0 && chosen[state] >= 0) {
+        const item = pricedItems[chosen[state]];
+        const existing = quantities.get(item.itemId);
+        quantities.set(item.itemId, { owned: existing?.owned ?? 0, buy: (existing?.buy ?? 0) + 1, item });
+        state = previous[state];
+      }
+      remaining = 0;
+    }
   }
   // Items without a current market quote are never treated as free.
   if (remaining > 0) {
