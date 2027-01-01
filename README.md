@@ -29,7 +29,7 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Happy-jump planning uses a sourced item-effect catalogue, user-confirmed modifiers, inventory quantities and on-demand market quotes. Unknown items or missing quotes are not treated as free.
 - Gameplay actions remain manual. The extension does not consume items, use drugs, refill energy, train, attack or submit Torn forms.
 - Inventory is fetched only when requested, one category at a time; Torn applies its documented cache. Market quotes are fetched only when requested.
-- No automatic API polling is enabled. Local reminders use Chrome alarms and never make background Torn requests.
+- A connected account is refreshed once when the HUD opens; primary profile/bars/cooldowns selections are cached locally and deduplicated. There is no continuous periodic polling. Local reminders use Chrome alarms and do not make background Torn requests.
 
 ## Development
 

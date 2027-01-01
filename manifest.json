@@ -1,15 +1,32 @@
 {
   "manifest_version": 3,
   "name": "Torn Companion",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A local-first, assisted companion for Torn: planning, tracking and read-only dashboards.",
-  "permissions": ["storage", "alarms", "notifications"],
-  "host_permissions": ["https://api.torn.com/*"],
-  "background": { "service_worker": "src/background/service-worker.ts", "type": "module" },
-  "content_scripts": [{
-    "matches": ["https://www.torn.com/*"],
-    "js": ["src/content/entry.tsx"],
-    "run_at": "document_idle"
-  }],
-  "action": { "default_title": "Torn Companion" }
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://api.torn.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.torn.com/*"
+      ],
+      "js": [
+        "src/content/entry.tsx"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Torn Companion"
+  }
 }
