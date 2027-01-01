@@ -5,7 +5,8 @@ export interface HappyItemOption {
   ownedQuantity: number;
   unitPrice: number;
   source: "verified-game-reference" | "manual";
-  category?: "candy" | "booster" | "drug";
+  category?: "candy" | "booster" | "drug" | "special";
+  cooldownMinutes?: number;
 }
 export interface HappyJumpInput {
   currentHappy: number;
@@ -14,6 +15,7 @@ export interface HappyJumpInput {
   happyMultiplier: number;
   candyExtraMultiplier?: number;
   otherHappyBonus?: number;
+  boosterCooldownReduction?: number;
   items: HappyItemOption[];
 }
 export interface HappyJumpLine {
@@ -144,7 +146,9 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const plannedHappyGain = lines.reduce((sum, line) => sum + (line.quantityOwnedUsed + line.quantityToBuy) * line.happyPerItem, 0);
   const projectedHappyBeforeEcstasy = currentHappy + plannedHappyGain;
   const totalCost = lines.reduce((sum, line) => sum + line.subtotal, 0);
-  const boosterCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category === "candy" ? (line.quantityOwnedUsed + line.quantityToBuy) * 30 : 0), 0);
+  const rawBoosterCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.cooldownMinutes ?? 0) * (line.quantityOwnedUsed + line.quantityToBuy), 0);
+  const cooldownReduction = Number.isFinite(input.boosterCooldownReduction) ? Math.min(0.25, Math.max(0, input.boosterCooldownReduction ?? 0)) : 0;
+  const boosterCooldownMinutes = Math.ceil(rawBoosterCooldownMinutes * (1 - cooldownReduction));
   const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
   if (input.ecstasyEnabled) warnings.push("Ecstasy is a manual, optional action. Check drug cooldown, overdose risk and current game conditions yourself.");
   if (multiplier !== 1 || candyExtraMultiplier !== 1) warnings.push("Candy modifiers are user-confirmed. Verify faction, book, event and Grocery Store effects before relying on them.");
