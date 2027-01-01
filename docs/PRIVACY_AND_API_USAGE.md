@@ -5,7 +5,7 @@ Torn Companion is a browser extension for the user's personal Torn account. It u
 | Required disclosure | Torn Companion behaviour |
 |---|---|
 | Purpose of use | Personal dashboards, inventory-aware happy-jump planning, training/financial tracking, reminders and manual preparation checklists. |
-| Data received | Only the API selections the user explicitly requests: basic, bars, cooldowns, inventory, market item listings, battle stats, gym, job points, money, networth and stocks. |
+| Data received | Only the API selections the user explicitly requests: basic, bars, cooldowns, inventory, public item catalogue and market item listings, battle stats, gym, job points, money, networth, user stock holdings and public stock metadata. |
 | API key storage | Chrome session storage. The key is not written to Sync, IndexedDB, repository files or logs. |
 | Account data storage | Locally in the browser. Current dashboard values stay in UI memory; jump history, goal progress and training/finance snapshots are stored in IndexedDB. |
 | Data shared with | Nobody. No Companion backend, analytics service or third-party data transfer is used. |
