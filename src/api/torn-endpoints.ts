@@ -31,7 +31,7 @@ export function buildItemMarketUrl(itemId: number, apiKey: string): string {
 }
 
 const USER_SELECTIONS = new Set([
-  "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats"
+  "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory"
 ]);
 
 export function buildUserSelectionUrl(selection: string, apiKey: string): string {
@@ -42,7 +42,12 @@ export function buildUserSelectionUrl(selection: string, apiKey: string): string
 }
 
 export function buildTornSelectionUrl(selection: string, apiKey: string): string {
-  if (selection !== "stocks" && selection !== "items") throw new Error("Unsupported Torn selection.");
+  if (!["stocks", "items", "honors", "merits"].includes(selection)) throw new Error("Unsupported Torn selection.");
+  if (selection === "honors" || selection === "merits") {
+    const url = new URL(`${TORN_API_V2}/torn/${selection}`);
+    if (apiKey.trim()) url.searchParams.set("key", apiKey);
+    return url.toString();
+  }
   if (selection === "stocks") {
     // Torn's current v2 Playground exposes /torn/stocks as a stable public endpoint.
     const url = new URL(`${TORN_API_V2}/torn/stocks`);
