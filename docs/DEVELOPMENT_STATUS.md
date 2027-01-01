@@ -70,9 +70,21 @@
 ## Integrated expansion prototypes (2027-01-01)
 
 - Daily Command Center tab: ranks energy/nerve opportunities, local SYM cash-goal progress and local reminder scheduling. Uses the most recent dashboard snapshot and shows its age; no background Torn polling.
-- Merit Hunter tab: ranks locally entered honor candidates by estimated effort. These are explicitly marked user-entered; automatic honor unlock detection and verified requirement catalogue are not yet implemented.
-- Money-Making Advisor tab: compares locally entered bank, stock, travel and item-trading opportunities after fees and time, showing net profit, ROI, profit/hour, quote age and uncertainty. Live ingestion of bank rates, stock opportunities, travel costs and item-market spreads is not yet implemented.
+- Merit Hunter tab: fetches the public Torn honor catalogue, the user's unlocked honors and the public merit catalogue, plus the user's merit selection. It joins honors by ID and can request category-specific user/honors detail to obtain progress where Torn returns it. Requirements are not fabricated when the API omits progress; manual effort estimates remain explicitly user-entered.
+- Money-Making Advisor tab: syncs wallet/bank/networth, user stock holdings, public stock definitions, current public bank rates, travel status and travel-inventory capacity. It displays active city-bank investment fields only when returned by Torn. It can create an item-market spread estimate from a live itemmarket quote plus user-entered purchase cost, quantity, fees and time. Lowest listing is a proxy, not a guaranteed sale; no trading, travel, stock or bank actions are automated.
 - Merit candidates and money opportunity entries persist in Chrome local storage.
 - All modules remain advisory; no game actions, purchases, stock trades or travel actions are automated.
 - CI validation passed on 2027-01-01 for commit `9d68c9e` (typecheck, 67 tests, production build and ZIP packaging). A subsequent UI commit adds opportunity-kind and risk selectors; it is also validated by the passing CI run `53129087645`.
 - The generated preview artifact is `torn-companion-extension-preview` (7-day/retention-limited Actions artifact). It is a preview build, not a v1.0 stable release; real-account smoke testing in Torn remains outstanding.
+
+
+## Live-data expansion engineering pass (2027-01-01)
+
+- Added Torn v2 user/honors and user/merits plus public torn/honors and torn/merits requests. Category-specific user/honors requests are supported for progress details; honor categories are normalized to lowercase enum values.
+- Added a defensive honor adapter and tests for catalogue/unlocked merging. API progress is displayed only when a numeric current/required value is actually present.
+- Added public torn/bank rates and extended finance parsing for an active city-bank investment's principal, amount, rate, time remaining and maturity profit when those fields are present.
+- Added user/travel and user/travelinventory snapshots; travelinventory may require Limited access. Failures are surfaced instead of silently treating unavailable data as empty.
+- Added stock-portfolio matching by stock ID against the public stock catalogue, with unknown prices left unknown.
+- Added live itemmarket spread estimates. Buy cost, quantity, fees and time remain user inputs; quote freshness uses Torn's cache timestamp when available and a lowest listing is not treated as a guaranteed sale.
+- Added/updated unit tests for honors, stock portfolio, finance and endpoint routing. The latest CI run is tracked at https://github.com/Sid1125/TornCompanion/actions/runs/53130531398.
+- Remaining: verify actual response fixtures against the user's key, refine any response-shape mismatches from real Torn data, and run the Chrome/Torn in-game smoke test. No API key or account data was requested or accessed during this implementation pass.
