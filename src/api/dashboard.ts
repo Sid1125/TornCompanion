@@ -69,3 +69,10 @@ export function formatDuration(totalSeconds: number): string {
   if (minutes > 0) return `${minutes}m ${remainder}s`;
   return `${remainder}s`;
 }
+
+/** Subtract elapsed wall-clock time from a cooldown snapshot. */
+export function remainingCooldownSeconds(seconds: number, updatedAt: number, now = Date.now()): number {
+  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const elapsed = Number.isFinite(updatedAt) ? Math.max(0, Math.floor((now - updatedAt) / 1000)) : 0;
+  return Math.max(0, safeSeconds - elapsed);
+}
