@@ -15,22 +15,23 @@
 
 ## Phase 2 — Happy Jump Assistant
 - Preset editor and jump state machine.
-- Resource checklist.
-- Verified energy, happiness and cooldown calculations.
-- Reminders and refresh recovery.
-- Local jump history.
+- Inventory-aware happiness catalogue and on-demand market quotes.
+- Minimum-cost purchase planning with owned inventory first.
+- Energy preparation estimator and verified happiness calculations.
+- User-requested local cooldown reminders.
+- IndexedDB jump history.
 
 ## Phase 3 — Training Companion
-- Battle-stat snapshots.
-- Training session tracking.
+- Battle-stat, gym and job-point API snapshots.
+- Observed stat deltas between snapshots.
 - Gym and job point context.
 - Progress projections.
 
 ## Phase 4 — Financial Companion
-- Inventory valuation.
-- Expense ledger.
-- Bank and stock tracker.
-- SYM goal and projections.
+- Wallet, bank, points, networth and stock snapshots.
+- Observed networth deltas.
+- Jump expenditure history.
+- SYM II manual goal and projections.
 
 ## Phase 5 — Contextual integration
 - Add page-specific widgets only after compliance review.
