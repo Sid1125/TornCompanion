@@ -150,7 +150,10 @@ export function CompanionHud() {
     setError("");
     try {
       const result = await send({ type: "COMPANION_REFRESH" });
-      if (!result.ok || !result.data) {\n        if (result.connected === false) setConnected(false);\n        throw new Error(result.error ?? "Refresh failed.");\n      }
+      if (!result.ok || !result.data) {
+        if (result.connected === false) setConnected(false);
+        throw new Error(result.error ?? "Refresh failed.");
+      }
 
       setSections(result.data);
       const basic = result.data.basic.ok ? result.data.basic.data : {};
