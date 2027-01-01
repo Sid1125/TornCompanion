@@ -38,7 +38,7 @@ async function requestInventory(category: string, key: string): Promise<unknown>
   let firstRaw: unknown;
   let total = Number.POSITIVE_INFINITY;
   let pagesFetched = 0;
-  let schemaRecognised = false;
+  let schemaRecognised = true;
   for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
     const url = buildUserInventoryUrl(key, category, offset, pageSize);
     const response = await fetch(url, { method: "GET", cache: "no-store" });
@@ -49,8 +49,7 @@ async function requestInventory(category: string, key: string): Promise<unknown>
       throw error;
     }
     if (pagesFetched === 0) firstRaw = payload;
-    if (!hasInventoryRowsSchema(payload)) break;
-    schemaRecognised = true;
+    if (!hasInventoryRowsSchema(payload)) { schemaRecognised = false; break; }
     const rows = summarizeInventory(payload);
     if (!rows.length) break;
     items.push(...rows);
