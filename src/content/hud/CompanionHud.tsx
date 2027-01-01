@@ -342,7 +342,7 @@ export function CompanionHud() {
       {expanded && (
         <section className="tc-panel" style={{ pointerEvents: "auto" }}>
           <header>
-            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.2.0</div></div>
+            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.4.0</div></div>
             <button className="tc-icon-button" onClick={() => setShowSettings(v => !v)} aria-label="Settings">⚙</button>
           </header>
 
@@ -487,8 +487,8 @@ export function CompanionHud() {
                           <option value="1.5">Faction candy bonus (×1.5)</option>
                           <option value="2">Book bonus (×2)</option>
                           <option value="3">Event bonus (×3)</option>
-                          <option value="4.5">Faction + book (×3)</option>
-                          <option value="6">Faction + event (×4.5)</option>
+                          <option value="3">Faction + book (×3)</option>
+                          <option value="4.5">Faction + event (×4.5)</option>
                           <option value="9">Faction + book + event (×9)</option>
                         </select>
                       </label>
