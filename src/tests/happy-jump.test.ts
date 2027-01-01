@@ -56,13 +56,16 @@ describe("verified happy jump planner", () => {
     expect(plan.lines).toHaveLength(1);
     expect(plan.lines[0].itemId).toBe(11);
   });
-  it("includes special-item cooldowns and applies the selected reduction", () => {
+  it("reduces candy cooldown but leaves special-item cooldown unchanged", () => {
     const plan = calculateHappyJump({
-      currentHappy: 0, targetHappy: 500, ecstasyEnabled: false, happyMultiplier: 1,
+      currentHappy: 0, targetHappy: 525, ecstasyEnabled: false, happyMultiplier: 1,
       boosterCooldownReduction: 0.25,
-      items: [{ itemId: 99, name: "Feathery Hotel Coupon", happyGain: 500, ownedQuantity: 1, unitPrice: 0, source: "verified-game-reference", category: "special", cooldownMinutes: 360 }]
+      items: [
+        { itemId: 99, name: "Feathery Hotel Coupon", happyGain: 500, ownedQuantity: 1, unitPrice: 0, source: "verified-game-reference", category: "special", cooldownMinutes: 360 },
+        { itemId: 100, name: "Lollipop", happyGain: 25, ownedQuantity: 1, unitPrice: 0, source: "verified-game-reference", category: "candy", cooldownMinutes: 30 }
+      ]
     });
-    expect(plan.boosterCooldownMinutes).toBe(270);
+    expect(plan.boosterCooldownMinutes).toBe(383);
     expect(plan.feasible).toBe(true);
   });
   it("reports infeasible plans when no eligible items are configured", () => {
