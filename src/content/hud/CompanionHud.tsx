@@ -81,6 +81,7 @@ export function CompanionHud() {
   const [itemCatalogue, setItemCatalogue] = useState<ItemCatalogueEntry[]>([]);
   const [itemCatalogueLoading, setItemCatalogueLoading] = useState(false);
   const [itemCatalogueUpdatedAt, setItemCatalogueUpdatedAt] = useState<number>();
+  const [itemCatalogueRaw, setItemCatalogueRaw] = useState<unknown>();
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [marketQuotes, setMarketQuotes] = useState<Record<number, MarketPriceSummary>>({});
   const [marketLoadingId, setMarketLoadingId] = useState<number>();
@@ -278,6 +279,7 @@ export function CompanionHud() {
     try {
       const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_TORN_SELECTION", selection: "items" });
       if (!result.ok) throw new Error(result.error ?? "Torn item catalogue unavailable.");
+      setItemCatalogueRaw(result.data);
       const entries = summarizeItemCatalogue(result.data);
       setItemCatalogue(entries);
       setItemCatalogueUpdatedAt(result.updatedAt);
@@ -721,6 +723,7 @@ export function CompanionHud() {
               <button className="tc-primary" onClick={() => void loadHappyInventory()} disabled={!connected || inventoryLoading}>{inventoryLoading ? "Loading jump inventory…" : "Load happy-jump inventory (Candy + Booster + Drug + Special)"}</button>
               <button className="tc-secondary" onClick={() => void loadItemCatalogue()} disabled={itemCatalogueLoading}>{itemCatalogueLoading ? "Loading item IDs…" : itemCatalogue.length ? "Refresh public item catalogue" : "Load public item catalogue"}</button>
               {itemCatalogue.length > 0 && <p className="tc-muted">{itemCatalogue.length.toLocaleString()} item IDs loaded · {itemCatalogueUpdatedAt ? new Date(itemCatalogueUpdatedAt).toLocaleTimeString() : "—"}</p>}
+              {itemCatalogueRaw !== undefined && itemCatalogue.length === 0 && <details className="tc-raw-data"><summary>Inspect raw public item catalogue</summary><pre>{pretty(itemCatalogueRaw)}</pre></details>}
               {inventoryData !== undefined && (
                 <>
                   <div className="tc-data-heading">Category: {inventoryCoverage.length > 1 ? inventoryCoverage.join(" + ") : inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
