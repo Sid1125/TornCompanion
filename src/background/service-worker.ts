@@ -1,5 +1,6 @@
 import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl, buildTornSelectionUrl } from "../api/torn-endpoints";
 import { summarizeInventory } from "../api/inventory";
+import { summarizeItemCatalogue } from "../api/item-catalogue";
 import { summarizeMarketPrice } from "../api/market";
 
 const API_BASE = "https://api.torn.com/v2";
@@ -142,18 +143,61 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const key = await getKey();
         if (!key) throw new Error("Connect your Torn API key first.");
         const selection = String(message.selection ?? "");
-        const url = buildTornSelectionUrl(selection, key);
-        const response = await fetch(url, { method: "GET", cache: "no-store" });
-        const payload = await response.json() as { error?: { error?: string; code?: number } };
-        if (!response.ok || payload?.error) {
-          const code = payload?.error?.code;
-          if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
-          sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn API request failed.", errorCode: code });
+        if (selection === "stocks") {
+          const url = buildTornSelectionUrl(selection, key);
+          const response = await fetch(url, { method: "GET", cache: "no-store" });
+          const payload = await response.json() as { error?: { error?: string; code?: number } };
+          if (!response.ok || payload?.error) {
+            const code = payload?.error?.code;
+            if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+            sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn API request failed.", errorCode: code });
+            return;
+          }
+          sendResponse({ ok: true, data: payload, selection, updatedAt: Date.now() });
           return;
         }
-        sendResponse({ ok: true, data: payload, selection, updatedAt: Date.now() });
-        return;
+        if (selection === "items") {
+          const pageSize = 250;
+          const maxPages = 10;
+          const items: unknown[] = [];
+          let rawFirstPage: unknown;
+          let total = Number.POSITIVE_INFINITY;
+          let pagesFetched = 0;
+          for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
+            const url = buildTornSelectionUrl(selection, key, offset, pageSize);
+            const response = await fetch(url, { method: "GET", cache: "no-store" });
+            const payload = await response.json() as { error?: { error?: string; code?: number }; pagination?: { total?: number } };
+            if (!response.ok || payload?.error) {
+              const code = payload?.error?.code;
+              if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+              sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn item catalogue request failed.", errorCode: code });
+              return;
+            }
+            if (pagesFetched === 0) rawFirstPage = payload;
+            const rows = summarizeItemCatalogue(payload);
+            if (!rows.length) break;
+            items.push(...rows);
+            pagesFetched += 1;
+            if (typeof payload.pagination?.total === "number") total = payload.pagination.total;
+            else if (rows.length < pageSize) break;
+          }
+          sendResponse({
+            ok: true,
+            data: {
+              items,
+              pagesFetched,
+              pagination: { total: Number.isFinite(total) ? total : items.length },
+              truncated: Number.isFinite(total) && items.length < total,
+              rawFirstPage
+            },
+            selection,
+            updatedAt: Date.now()
+          });
+          return;
+        }
+        throw new Error("Unsupported Torn catalogue selection.");
       }
+
 
       if (message?.type === "COMPANION_SELECTION") {
         const key = await getKey();
