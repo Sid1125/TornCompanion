@@ -140,12 +140,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
 
       if (message?.type === "COMPANION_MARKET_PRICE") {
+        const key = await getKey();
+        if (!key) throw new Error("Connect your Torn API key before requesting market quotes.");
         const itemId = Number(message.itemId);
-        const url = buildItemMarketUrl(itemId, "");
+        const url = buildItemMarketUrl(itemId, key);
         const response = await fetch(url, { method: "GET", cache: "no-store" });
-        const payload = await response.json() as unknown;
-        if (!response.ok || (payload && typeof payload === "object" && "error" in payload)) {
-          throw new Error("Torn item-market lookup failed.");
+        const payload = await response.json() as { error?: { error?: string; code?: number } };
+        if (!response.ok || payload?.error) {
+          const code = payload?.error?.code;
+          if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({
+            ok: false,
+            connected: ![2, 13, 18].includes(code ?? -1),
+            error: payload?.error?.error ?? "Torn item-market lookup failed.",
+            errorCode: code
+          });
+          return;
         }
         sendResponse({ ok: true, data: summarizeMarketPrice(payload), itemId, updatedAt: Date.now() });
         return;
