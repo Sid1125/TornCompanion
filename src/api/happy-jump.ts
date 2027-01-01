@@ -153,7 +153,7 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
   if (input.ecstasyEnabled) warnings.push("Ecstasy is a manual, optional action. Check drug cooldown, overdose risk and current game conditions yourself.");
   if (multiplier !== 1 || candyExtraMultiplier !== 1) warnings.push("Candy modifiers are user-confirmed. Verify faction, book, event and Grocery Store effects before relying on them.");
-  if (otherHappyBonus > 0) warnings.push("Company/job-point happy bonus is manually entered; verify company star level and available job points.");
+  if (otherHappyBonus > 0) warnings.push("Xanax and company bonuses are included separately from item purchases; verify the planned Xanax doses, company star level and available job points.");
   if (hasUnpricedPurchases) warnings.push("Some required items have no market quote. They are not treated as free; fetch a quote before relying on the total.");
   if (remaining > 0) warnings.push("Available configured items cannot reach the requested target.");
   if (targetHappy >= 99999) warnings.push("99,999 is the temporary happiness cap; excess happiness can be lost at the next quarter-hour reset.");
