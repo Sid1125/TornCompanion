@@ -39,7 +39,7 @@ export class RequestGovernor {
               private fetcher: typeof fetch = fetch, private now = Date.now) {}
   stop() { this.invalid = true; this.controller.abort(); this.cache.clear(); }
   private check() { if (this.invalid) throw new ApiFailure("Connection changed or key disabled.", 2); }
-  private async network(url: string): Promise<unknown> {
+  private async network(url: string, reserve=0): Promise<unknown> {
     const run = this.queue.then(async () => {
       this.check();
       const address = new URL(url);
@@ -51,7 +51,8 @@ export class RequestGovernor {
       const state = this.state ??= await this.storage.readBudget() ?? { calls: [], blockedUntil: 0 };
       state.calls = state.calls.filter(t => t > now - 60_000 && t <= now);
       if (state.blockedUntil > now) throw new ApiFailure("API cooling down; will retry automatically.", 5);
-      if (state.calls.length >= this.budget()) throw new ApiFailure("Local request budget reached; will retry automatically.", 5);
+      const ceiling=Math.max(1,this.budget()-reserve);
+      if (state.calls.length >= ceiling) throw new ApiFailure(reserve?"Optional sync deferred to reserve core account budget.":"Local request budget reached; will retry automatically.", 5);
       state.calls.push(now);
       await this.storage.writeBudget(state);
       this.check();
@@ -93,15 +94,15 @@ export class RequestGovernor {
     this.queue = run.catch(() => undefined);
     return run;
   }
-  read<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>): Promise<ReadResult<T>> {
+  read<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>, reserve=0): Promise<ReadResult<T>> {
     const existing = this.inFlight.get(id);
     if (existing) return existing as Promise<ReadResult<T>>;
-    const task = this.load(id, ttl, loader);
+    const task = this.load(id, ttl, loader, reserve);
     this.inFlight.set(id, task);
     void task.finally(() => this.inFlight.delete(id));
     return task;
   }
-  private async load<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>): Promise<ReadResult<T>> {
+  private async load<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>, reserve=0): Promise<ReadResult<T>> {
     let cached: CacheEntry | undefined;
     try {
       this.check();
@@ -111,7 +112,7 @@ export class RequestGovernor {
         return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: false };
       const blocked = this.denied.get(id);
       if (blocked && blocked.until > this.now()) throw blocked.error;
-      const data = await loader(url => this.network(url));
+      const data = await loader(url => this.network(url,reserve));
       this.check();
       const entry = { data: redact(data, this.secret), updatedAt: this.now() };
       this.cache.set(id, entry);

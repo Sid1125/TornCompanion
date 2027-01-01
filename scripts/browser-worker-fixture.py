@@ -23,7 +23,10 @@ try{
  if(!connect.ok){postMessage({connect});}else{
    const refresh=await send({type:'COMPANION_REFRESH'});
    const again=await send({type:'COMPANION_REFRESH'});
-   postMessage({connect,refresh,again});
+   const extras=await send({type:'COMPANION_ACCOUNT_SYNC'});
+   const history=await send({type:'COMPANION_HISTORY',action:'list',kind:'training'});
+   const status=await send({type:'COMPANION_GET_STATUS'});
+   postMessage({connect,refresh,again,extras,history,status});
  }
 }catch(e){postMessage({error:e.name+': '+e.message})}
 """
@@ -51,21 +54,26 @@ def main():
             assert route.request.method=='GET'
             assert route.request.headers.get('authorization')=='ApiKey '+KEY
             assert 'key' not in qs and 'api_key' not in qs
-            assert k in FIX,k
+            key=k+'?cat='+qs['cat'][0] if 'cat' in qs and k!='torn/items' else k
+            payload=FIX.get(key,{'honors':[]} if k=='user/honors' else {'medals':[]} if k=='user/medals' else {'error':{'code':16,'error':'Fixture not present'}})
             requests.append(k)
-            route.fulfill(status=200,headers=headers,content_type='application/json',body=json.dumps(FIX[k]));return
+            route.fulfill(status=200,headers=headers,content_type='application/json',body=json.dumps(payload));return
         route.abort()
     with sync_playwright() as pw:
         opts={'headless':True,'args':['--no-sandbox']}
         if os.environ.get('TC_CHROMIUM'):opts['executable_path']=os.environ['TC_CHROMIUM']
         b=pw.chromium.launch(**opts);context=b.new_context();context.route('**/*',route_handler)
         page=context.new_page();page.goto('https://companion.test/')
-        result=page.evaluate("""() => new Promise((resolve,reject)=>{const w=new Worker('/fixture-worker.js',{type:'module'});const t=setTimeout(()=>{w.terminate();reject(new Error('worker timed out'))},20000);w.onmessage=e=>{clearTimeout(t);w.terminate();resolve(e.data)};w.onerror=e=>{clearTimeout(t);w.terminate();reject(new Error(e.message))}})""")
+        result=page.evaluate("""() => new Promise((resolve,reject)=>{const w=new Worker('/fixture-worker.js',{type:'module'});const t=setTimeout(()=>{w.terminate();reject(new Error('worker timed out'))},40000);w.onmessage=e=>{clearTimeout(t);w.terminate();resolve(e.data)};w.onerror=e=>{clearTimeout(t);w.terminate();reject(new Error(e.message))}})""")
         assert result.get('connect',{}).get('ok') is True,result
         assert result['refresh']['data']['bars']['ok'] is True,result
         assert result['again']['updatedAt']==result['refresh']['updatedAt']
-        assert requests==['key/info','user/basic','user/bars','user/cooldowns','user/travel','user/money'],requests
+        assert requests[:6]==['key/info','user/basic','user/bars','user/cooldowns','user/travel','user/money'],requests
+        assert result['extras']['data']['education']['ok'] is True,result['extras'].get('error')
+        assert result['history']['ok'] and len(result['history']['data'])==1,result['history']
+        assert 'education:completion' in result['status']['reminders'],result['status']['reminders']
+        assert len(requests)<=55,requests
         assert KEY not in json.dumps(result)
         b.close()
-    print('PASS: native Chromium worker fetch, API-key header, connection, account refresh and cached second refresh.')
+    print('PASS: native Chromium worker fetch, API-key header, connection, account refresh, cached second refresh, planner reads, reminders and extension worker history.')
 if __name__=='__main__':main()

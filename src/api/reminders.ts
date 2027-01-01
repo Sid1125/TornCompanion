@@ -1,3 +1,4 @@
+import type { ReadResult } from "./request-governor";
 import { body, rec, num, HAPPY_CATEGORIES, type Sections } from "./account-sync";
 import { buildDashboardSnapshot } from "./dashboard";
 import { secondsUntilBarFull } from "./intelligence";
@@ -6,7 +7,8 @@ import { VERIFIED_HAPPY_ITEMS } from "./happy-items";
 import { calculateHappyJump } from "./happy-jump";
 import { companyModifiers } from "./recommendations";
 import { summarizeSymStock } from "./stocks";
-import type { CompanionSettings } from "./account-settings";
+import { alertEnabled, type CompanionSettings } from "./account-settings";
+import { derivePlannerTasks, fresh } from "./life-planner";
 export interface ReminderSignal { id: string; label: string; dueAt: number; event: string; ready: boolean; url: string }
 export interface ReminderRecord extends ReminderSignal { delivered?: boolean; snoozeUntil?: number }
 const torn = "https://www.torn.com/";
@@ -51,7 +53,7 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
       const owned=rows.filter(r=>r.name===i.name), id=owned[0]?.id;
       return id?[{itemId:id,name:i.name,happyGain:i.name==="Erotic DVD"&&company.dvd?5000:i.baseHappy,ownedQuantity:owned.reduce((sum,r)=>sum+(r.quantity??0),0),unitPrice:0,marketQuantity:0,source:"verified-game-reference" as const,category:i.category,cooldownMinutes:i.cooldownMinutes}]:[];
     });
-    const plan=calculateHappyJump({currentHappy:snap.bars.happy?.current??0,targetHappy:target,ecstasyEnabled:ecstasy,happyMultiplier:1,candyExtraMultiplier:company.grocery?1.1:1,boosterCooldownReduction:company.reduction,items});
+    const plan=calculateHappyJump({currentHappy:snap.bars.happy?.current??0,targetHappy:target,ecstasyEnabled:ecstasy,happyMultiplier:1,candyExtraMultiplier:company.grocery?1.1:1,boosterCooldownReduction:company.reduction,boosterRoomMinutes:snap.cooldowns.booster?Math.max(0,1440-Math.ceil(snap.cooldowns.booster.seconds/60)):undefined,items});
     const stocked=complete&&!!snap.bars.happy&&!!snap.cooldowns.booster&&plan.feasible&&plan.lines.every(l=>l.quantityToBuy===0)&&(!ecstasy||rows.some(r=>r.name==="Ecstasy"&&(r.quantity??0)>0))&&snap.cooldowns.booster!.seconds+plan.boosterCooldownMinutes*60<=86400;
     out.push({id:"jump",label:stocked?"Jump supplies, stacked energy and cooldowns appear ready":"Stacked energy and drug cooldown ready — review jump supplies",dueAt:Math.max(bars.updatedAt,cooldowns.updatedAt),event:stocked?"jump:stocked":"jump",ready:true,url:torn+"item.php"});
   }
@@ -60,16 +62,28 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
     const date=new Date(extra.refills.updatedAt).toISOString().slice(0,10);
     out.push({id:"daily",label:"Check today’s refill status and goals",event:"daily:"+date,dueAt:extra.refills.updatedAt,ready:true,url:torn+"points.php"});
   }
+  // Timed events alert near their deadlines (not each periodic sync). Ready
+  // tasks are category-controlled; optional low-priority museum/calendar off.
+  const now=Math.max(Date.now(), bars?.ok?bars.updatedAt:0);
+  for(const task of derivePlannerTasks(core,extra,now)) {
+    if(!alertEnabled(task.id,settings))continue;
+    if(task.category==="mission"&&task.dueAt===undefined)continue;
+    if(task.category==="organized"&&task.dueAt===undefined&&!task.id.startsWith("organized:item:"))continue;
+    if(task.category==="calendar"&&task.dueAt!==undefined&&task.dueAt<now-30*60_000)continue;
+    const lead=task.category==="mission"?60*60_000:task.category==="calendar"?60*60_000:task.category==="organized"?5*60_000:0;
+    const due=task.dueAt!==undefined?Math.max(task.observedAt,task.dueAt-lead):task.observedAt;
+    out.push({id:task.id,label:task.title,dueAt:due,event:task.event,ready:due<=now,url:task.url});
+  }
   return out;
 }
 /** Reconcile only observed IDs. Incomplete or failed sections must not cancel existing alarms. */
 export function reconcileReminders(previous: Record<string,ReminderRecord>, signals: ReminderSignal[], observed: Set<string>, settings: CompanionSettings, now: number): Record<string,ReminderRecord> {
   const next={...previous};
   const signalMap=new Map(signals.map(s=>[s.id,s]));
-  for(const id of Object.keys(next)) if(!settings.notifications||settings.alerts[id]===false||(observed.has(id)&&!signalMap.has(id))) delete next[id];
+  for(const id of Object.keys(next)) if(!settings.notifications||!alertEnabled(id,settings)||(observed.has(id)&&!signalMap.has(id))) delete next[id];
   if(!settings.notifications) return next;
   for(const signal of signals) {
-    if(settings.alerts[signal.id]===false) continue;
+    if(!alertEnabled(signal.id,settings)) continue;
     const old=previous[signal.id];
     const relative=["energy","nerve","drug","medical","booster","jump"].includes(signal.id);
     const cooldown=["drug","medical","booster"].includes(signal.id);
@@ -88,4 +102,9 @@ export function reconcileReminders(previous: Record<string,ReminderRecord>, sign
     next[signal.id]={...signal,delivered:signal.id==="sym"&&!old?true:undefined};
   }
   return next;
+}
+
+export function observedPlannerCategories(core:Sections,extra:Sections,now=Date.now()):Set<string>{
+ const map:Record<string,ReadResult|undefined>={education:extra.education,mission:extra.missions,organized:extra.organizedcrime,virus:extra.virus,stock:extra.stocks,status:core.basic,calendar:extra.calendarCatalogue,refill:extra.refills};
+ return new Set(Object.entries(map).filter(([k,v])=>fresh(v,now,k==="calendar"?48*3600_000:30*60_000)).map(([k])=>k));
 }

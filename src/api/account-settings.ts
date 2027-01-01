@@ -6,7 +6,7 @@ export interface CompanionSettings {
 export const DEFAULT_SETTINGS: CompanionSettings = {
   autoSync: true, notifications: true, backgroundSync: false, budget: 55,
   quietEnabled: false, quietStart: "23:00", quietEnd: "07:00", leadMinutes: 5,
-  alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true }
+  alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true, education:true, mission:true, organized:true, virus:true, stock:true, status:true, calendar:false, museum:false, refill:false }
 };
 const validTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export function normalizeSettings(raw: unknown): CompanionSettings {
@@ -32,3 +32,6 @@ export function afterQuietHours(now: number, settings: CompanionSettings): numbe
   d.setHours(Math.floor(end/60),end%60,0,0);
   return d.getTime();
 }
+
+/** Dynamic task alerts use their category prefix for the user control. */
+export function alertEnabled(id:string,settings:CompanionSettings){return settings.alerts[id.split(":")[0]]!==false;}

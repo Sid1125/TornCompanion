@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.2
+# Install v1.0.0-rc.3
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -8,6 +8,8 @@
 5. Open the toolbar workspace, Settings, and enter a Torn API key. Never paste it in chat, GitHub or a Torn page. A session-only connection is the default; “remember” is optional and local.
 6. Start on Home. Initial cold sync can span multiple minute windows, and Torn's own server-side caches can delay inventory and quotes. Missing permissions do not block unrelated data.
 7. Open settings to adjust API budget, automatic sync, background sync, notifications, quiet hours and individual alerts.
+
+8. If you used earlier versions, optionally import previous history in **Settings → Private history & sync health** from each original surface (HUD and workspace). Only do this while connected to the account that owns those records. New observations are shared automatically.
 
 ## Build from source
 ```bash

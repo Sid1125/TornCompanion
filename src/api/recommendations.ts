@@ -7,10 +7,18 @@ import type { MarketPriceSummary } from "./market";
 export function detailedHonors(sections: Sections): HonorEntry[] {
   const achieved = new Set(summarizeHonorCatalogue(body(sections.honors)).filter(x=>x.unlocked).map(x=>x.id));
   const entries = new Map<number,HonorEntry>();
-  for(const [key,result] of Object.entries(sections)) if(key.startsWith("honor:")&&result.ok) {
+  for(const [key,result] of Object.entries(sections)) if(key.startsWith("honor:")&&result.ok&&!result.stale) {
     for(const row of summarizeHonorCatalogue(result.data)) entries.set(row.id,{...row,category:key.slice(6),unlocked:row.unlocked||achieved.has(row.id)});
   }
   return [...entries.values()];
+}
+export function detailedMedals(sections:Sections):HonorEntry[] {
+  const achieved=new Set(summarizeHonorCatalogue(body(sections.medals)).filter(x=>x.unlocked).map(x=>x.id));
+  const rows=new Map<number,HonorEntry>();
+  for(const [key,result] of Object.entries(sections))if(key.startsWith("medal:")&&result.ok&&!result.stale){
+    for(const row of summarizeHonorCatalogue(result.data))rows.set(row.id,{...row,kind:"medal",category:key.slice(6),unlocked:row.unlocked||achieved.has(row.id)});
+  }
+  return [...rows.values()];
 }
 export function rankTrackedHonors(rows: HonorEntry[]) {
   return rows.filter(x=>!x.unlocked&&x.progress!==undefined&&x.requirement!==undefined&&x.requirement>0&&x.progress>=0&&x.progress<x.requirement)

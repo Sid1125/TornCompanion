@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.3 — Proactive account intelligence
+
+- Added a prioritized Account Planner with education, missions, organized crime, virus, release, refills, stock benefits, museum, crime skills, gym comparisons and property/work stats.
+- Expanded scope-aware reads and inventory coverage, reserved core request capacity, automatic deferred sync and per-endpoint health.
+- Added verified medal progress, portfolio cost-basis reconciliation, cached market trend observations, and cooldown-constrained Happy Jump alternatives.
+- Added an actionable notification inbox and additional event-driven alert categories.
+- Moved ongoing histories to account-isolated extension-worker IndexedDB, with explicit optional import of legacy local history.
+- Extended regression tests and actual bundled browser fixtures; live-account acceptance of new integrations remains required.
+
 ## 1.0.0-rc.2 — API connection hotfix
 
 - Fixed a native Chromium worker fetch receiver error that prevented Torn API connections despite the endpoint being reachable.

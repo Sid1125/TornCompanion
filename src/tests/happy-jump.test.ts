@@ -92,3 +92,17 @@ describe("verified happy jump planner", () => {
     expect(plan.feasible).toBe(false);
   });
 });
+
+describe("cooldown-aware planning",()=>{
+ it("chooses a priced alternative that fits the observed booster window",()=>{
+   const inefficient={...candy,happyGain:50,ownedQuantity:20,unitPrice:5,marketQuantity:100};
+   const efficient={...candy,itemId:2,name:"Efficient",happyGain:500,ownedQuantity:0,unitPrice:1000,marketQuantity:4,cooldownMinutes:60};
+   const plan=calculateHappyJump({currentHappy:0,targetHappy:500,ecstasyEnabled:false,happyMultiplier:1,boosterRoomMinutes:60,items:[inefficient,efficient]});
+   expect(plan.feasible).toBe(true);expect(plan.boosterCooldownMinutes).toBeLessThanOrEqual(60);
+   expect(plan.lines.find(l=>l.itemId===2)?.quantityToBuy).toBe(1);
+ });
+ it("does not falsely mark a priced plan as ready without cooldown room",()=>{
+  const plan=calculateHappyJump({currentHappy:0,targetHappy:100,ecstasyEnabled:false,happyMultiplier:1,boosterRoomMinutes:30,items:[candy]});
+  expect(plan.feasible).toBe(false);expect(plan.warnings.join(" ")).toContain("booster cooldown");
+ });
+});

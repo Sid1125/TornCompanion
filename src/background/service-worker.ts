@@ -1,8 +1,10 @@
 import { AccountSync, body, rec, num, type Sections } from "../api/account-sync";
 import { RequestGovernor, DEAD_KEY_CODES, type CacheEntry, type GovernorState, type ReadResult } from "../api/request-governor";
-import { DEFAULT_SETTINGS, normalizeSettings, afterQuietHours, type CompanionSettings } from "../api/account-settings";
-import { deriveSignals, reconcileReminders, type ReminderRecord } from "../api/reminders";
+import { DEFAULT_SETTINGS, normalizeSettings, afterQuietHours, alertEnabled, type CompanionSettings } from "../api/account-settings";
+import { deriveSignals, reconcileReminders, observedPlannerCategories, type ReminderRecord } from "../api/reminders";
 import { openDB } from "idb";
+import { captureHistory, historyList, historyPut, historyClear, type HistoryKind } from "../shared/history-store";
+import { museumSets, fresh as freshObservation } from "../api/life-planner";
 
 const KEY="tornApiKey", PREFIX="tc:cache:", SETTINGS="tc:settings", REMINDERS="tc:reminders", BUDGET="tc:budget";
 const db=()=>openDB("tc-private-credential",1,{upgrade(d){d.createObjectStore("key");}});
@@ -11,6 +13,7 @@ let governor:RequestGovernor|undefined, account:AccountSync|undefined, activeKey
 let core:Sections={}, extras:Sections={};
 let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined;
 let generation=0;
+let ownerId:number|undefined;
 const local=chrome.storage.local, session=chrome.storage.session;
 const getSettings=async()=>settings=normalizeSettings((await local.get(SETTINGS))[SETTINGS]);
 async function storedKey():Promise<string|undefined> {
@@ -24,7 +27,7 @@ async function cancelAlerts(all=false) {
   for(const id of Object.keys(await new Promise<object>(resolve=>chrome.notifications.getAll(resolve)))) if(id.startsWith("tc-")) await chrome.notifications.clear(id);
 }
 async function clearConnection(removeKey:boolean) {
-  generation++; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;
+  generation++; ownerId=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;
   if(removeKey) {
     await session.remove(KEY);
     const d=await db(); await d.delete("key",KEY); d.close();
@@ -34,6 +37,7 @@ async function clearConnection(removeKey:boolean) {
   const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));
   if(legacy.length) await local.remove(legacy);
   await cancelAlerts(true);
+  await local.set({"tc:connection-state":{connected:false,revision:Date.now()}});
 }
 async function connection():Promise<AccountSync|undefined> {
   const key=await storedKey();
@@ -48,6 +52,14 @@ async function connection():Promise<AccountSync|undefined> {
     writeBudget:async state=>{await session.set({[BUDGET]:state});}
   },()=>settings.budget);
   account=new AccountSync(governor,key);return account;
+}
+async function verifiedOwner(a:AccountSync):Promise<number|undefined>{
+  if(ownerId!==undefined)return ownerId;
+  const epoch=generation, info=await a.permissions();
+  if(epoch!==generation)return;
+  const id=num(rec(rec(rec(body(info))?.info)?.user)?.id);
+  if(id!==undefined&&Number.isSafeInteger(id)&&id>0)ownerId=id;
+  return ownerId;
 }
 const ready=async()=>{
   await getSettings();
@@ -82,6 +94,9 @@ function syncReminders() {
     if(fresh(core.bars)&&fresh(core.cooldowns)) observed.add("jump");
     if(fresh(extras.stocks)&&fresh(extras.stockCatalogue)) observed.add("sym");
     if(fresh(extras.refills)) observed.add("daily");
+    const dynamic=observedPlannerCategories(core,extras);
+    for(const id of Object.keys(previous??{}))if(dynamic.has(id.split(":")[0])&&id.includes(":"))observed.add(id);
+    if(freshObservation(extras.museumCatalogue,Date.now(),48*3600_000))for(const set of museumSets(extras))if(set.completeSets!==undefined)observed.add("museum:"+set.name);
     const next=reconcileReminders(previous??{},deriveSignals(core,extras,settings,(await local.get("happyPreferences")).happyPreferences),observed,settings,Date.now());
     if(epoch===generation) await schedule(next);
   });
@@ -108,11 +123,17 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
   if(extraPending) return extraPending;
   const epoch=generation;
   const p=(async()=>{
+    if(!core.basic)await refreshCore(a);
+    if(epoch!==generation)return {};
     const data=await a.extras(true,body(core.travel));
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
-    extras=data;await syncReminders();return data;
+    extras=data;
+    const id=await verifiedOwner(a);
+    if(epoch!==generation)return {};
+    if(id!==undefined)await captureHistory(id,core,extras).catch(()=>undefined);
+    await syncReminders();return data;
   })();
   extraPending=p;try{return await p;}finally{if(extraPending===p)extraPending=undefined;}
 }
@@ -136,7 +157,7 @@ chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   const id=alarm.name.slice("tc-auto:".length);
   const records=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
   const r=records?.[id];
-  if(alarm.name.startsWith("tc-auto:")&&(!r||r.delivered||settings.alerts[id]===false||!await storedKey()))return;
+  if(alarm.name.startsWith("tc-auto:")&&(!r||r.delivered||!alertEnabled(id,settings)||!await storedKey()))return;
   if(r&&settings.backgroundSync&&settings.autoSync) {
     const a=await connection(); if(a) await refreshCore(a);
     const revised=((await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined)?.[id];
@@ -173,7 +194,44 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     await initialized;
     const type=message?.type;
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")});return {ok:true};}
-    if(type==="COMPANION_GET_STATUS")return {ok:true,connected:!!await storedKey(),settings, reminders:(await session.get(REMINDERS))[REMINDERS]??{}};
+    if(type==="COMPANION_GET_STATUS"){
+      const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now();
+      return {ok:true,connected:!!await storedKey(),settings,reminders:(await session.get(REMINDERS))[REMINDERS]??{},health:{used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.fromEntries(Object.entries(core).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}])),extras:Object.fromEntries(Object.entries(extras).map(([k,v])=>[k,v.ok?{ok:true,updatedAt:v.updatedAt,stale:v.stale}:{ok:false,errorCode:v.errorCode}]))}};
+    }
+    if(type==="COMPANION_HISTORY"){
+      const a=await connection(), requestEpoch=generation;
+      const id=a?await verifiedOwner(a):undefined;
+      if(id===undefined||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account to access its private history."};
+      const allowed=["jump","sym","training","finance","skill","quote"];
+      const kind=message.kind as HistoryKind;
+      if(message.action==="clear"){await historyClear(id);return {ok:true};}
+      if(!allowed.includes(kind))return {ok:false,error:"Unknown history category."};
+      if(message.action==="list"){const data=await historyList(id,kind);return requestEpoch===generation?{ok:true,data}:{ok:false,error:"Connection changed."};}
+      if(message.action==="put"&&["jump","sym"].includes(kind)){
+        return {ok:await historyPut(id,kind,message.record,activeKey??"")};
+      }
+      if(message.action==="import"&&["jump","sym","training","finance"].includes(kind)&&Array.isArray(message.record)&&message.record.length<=50){
+        let imported=0,skipped=0;
+        for(const row of message.record){
+          if(requestEpoch!==generation)return {ok:false,error:"Connection changed during import."};
+          if(await historyPut(id,kind,row,activeKey??""))imported++;else skipped++;
+        }
+        return {ok:true,data:{imported,skipped}};
+      }
+      return {ok:false,error:"Unsupported history operation."};
+    }
+    if(type==="COMPANION_ALERT_ACTION"){
+      const id=typeof message.id==="string"?message.id:"";
+      const records=(await session.get(REMINDERS))[REMINDERS] as Record<string,ReminderRecord>|undefined;
+      const r=records?.[id];
+      if(!r||!records)return {ok:false,error:"Reminder no longer exists."};
+      if(message.action==="dismiss"){r.delivered=true;r.snoozeUntil=undefined;}
+      else if(message.action==="snooze"&&settings.notifications&&!r.delivered){
+        const minutes=[15,60,240].includes(message.minutes)?message.minutes:15;r.snoozeUntil=Date.now()+minutes*60_000;
+      }else if(message.action==="resume"&&settings.notifications){r.delivered=false;r.snoozeUntil=undefined;}
+      else return {ok:false,error:"Invalid reminder action."};
+      await schedule(records);await chrome.notifications.clear("tc-auto:"+id);return {ok:true,reminders:records};
+    }
     if(type==="COMPANION_SETTINGS") {
       settings=normalizeSettings(message.settings);await local.set({[SETTINGS]:settings});
       if(!settings.notifications)await cancelAlerts(true);else await syncReminders();
@@ -187,8 +245,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       await session.set({[KEY]:key});
       const a=await connection();const info=await a!.permissions();
       if(!info.ok){await clearConnection(true);return info;}
+      const owner=await verifiedOwner(a!);
+      if(owner===undefined){await clearConnection(true);return {ok:false,error:"Could not verify the key's Torn account ID."};}
       if(message.remember===true){const d=await db();await d.put("key",key,KEY);d.close();}
-      await configureBackground();return {ok:true,connected:true};
+      await local.set({"tc:connection-state":{connected:true,revision:Date.now()}});await configureBackground();return {ok:true,connected:true};
     }
     if(type==="COMPANION_CLEAR_KEY"){await clearConnection(true);await configureBackground();return {ok:true};}
     if(type==="COMPANION_SET_REMINDER") {

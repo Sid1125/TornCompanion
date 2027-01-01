@@ -31,25 +31,26 @@ export function buildItemMarketUrl(itemId: number, apiKey: string): string {
 }
 
 const USER_SELECTIONS = new Set([
-  "basic", "bars", "cooldowns", "job", "perks", "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory"
+  "basic", "bars", "cooldowns", "job", "perks", "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory", "education", "missions", "organizedcrime", "virus", "skills", "criminalrecord", "property", "workstats", "medals"
 ]);
 
+export const MEDAL_CATEGORIES = ["general","attacking","crimes","commitment","rank","level","networth"] as const;
 export const HONOR_CATEGORIES = ["attacking","camo","weapons","education","crimes","drugs","jail","hospital","travel","gym","level","competitions","money","items","commitment","casino","missions","misc"] as const;
 
 export function buildUserSelectionUrl(selection: string, apiKey: string, category?: string): string {
   if (!USER_SELECTIONS.has(selection)) throw new Error("Unsupported user selection.");
   const url = new URL(`${TORN_API_V2}/user/${selection}`);
   url.searchParams.set("key", apiKey);
-  if (selection === "honors" && category?.trim()) {
+  if ((selection === "honors" || selection === "medals") && category?.trim()) {
     const cat = category.trim().toLowerCase();
-    if (!["all", "latest", ...HONOR_CATEGORIES].includes(cat)) throw new Error("Unsupported honor category.");
+    if (!["all", "latest", ...(selection==="honors"?HONOR_CATEGORIES:MEDAL_CATEGORIES)].includes(cat)) throw new Error("Unsupported award category.");
     url.searchParams.set("cat", cat);
   }
   return url.toString();
 }
 
 export function buildTornSelectionUrl(selection: string, apiKey: string): string {
-  if (!["stocks", "items", "honors", "merits", "bank", "companies"].includes(selection)) throw new Error("Unsupported Torn selection.");
+  if (!["stocks", "items", "honors", "merits", "bank", "companies", "education", "museum", "gyms", "calendar", "medals"].includes(selection)) throw new Error("Unsupported Torn selection.");
   const url = new URL(`${TORN_API_V2}/torn/${selection}`);
   if (apiKey.trim()) url.searchParams.set("key", apiKey);
   if (selection === "items") url.searchParams.set("cat", "All");

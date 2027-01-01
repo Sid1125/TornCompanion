@@ -5,7 +5,7 @@
       "info": {
         "user": {
           "id": 987654,
-          "faction_id": null,
+          "faction_id": 5555,
           "company_id": 555
         },
         "access": {
@@ -31,7 +31,16 @@
             "travelinventory",
             "merits",
             "honors",
-            "inventory"
+            "inventory",
+            "education",
+            "missions",
+            "organizedcrime",
+            "virus",
+            "skills",
+            "criminalrecord",
+            "property",
+            "workstats",
+            "medals"
           ]
         }
       }
@@ -146,6 +155,24 @@
               "timestamp": 1798719488
             }
           ]
+        },
+        {
+          "id": 43,
+          "shares": 20000,
+          "bonus": {
+            "available": true,
+            "increment": 1,
+            "progress": 7,
+            "frequency": 7
+          },
+          "transactions": [
+            {
+              "id": 334,
+              "shares": 20000,
+              "price": 50,
+              "timestamp": 1798719488
+            }
+          ]
         }
       ]
     },
@@ -165,6 +192,23 @@
             "passive": false,
             "requirement": 500000,
             "description": "1x Drug Pack",
+            "frequency": 7
+          }
+        },
+        {
+          "id": 43,
+          "name": "Fixture Holdings",
+          "acronym": "FXH",
+          "market": {
+            "price": 60,
+            "cap": 999999999,
+            "shares": 99999999,
+            "investors": 100
+          },
+          "bonus": {
+            "passive": false,
+            "requirement": 20000,
+            "description": "Fixture benefit",
             "frequency": 7
           }
         }
@@ -288,7 +332,18 @@
       "gym": {
         "id": 9,
         "name": "Fixture Gym",
-        "unlocked_gyms": []
+        "unlocked_gyms": [
+          {
+            "id": 9,
+            "name": "Fixture Gym",
+            "available": true
+          },
+          {
+            "id": 10,
+            "name": "Fixture Next Gym",
+            "available": true
+          }
+        ]
       }
     },
     "user/merits": {
@@ -465,6 +520,24 @@
                 "sell_price": 500
               }
             ]
+          }
+        },
+        {
+          "id": 501,
+          "name": "Fixture Flower",
+          "type": "Flower",
+          "value": {
+            "market_price": 10000,
+            "shops": []
+          }
+        },
+        {
+          "id": 502,
+          "name": "Fixture Plushie",
+          "type": "Plushie",
+          "value": {
+            "market_price": 20000,
+            "shops": []
           }
         }
       ]
@@ -838,6 +911,509 @@
         },
         "total": 1
       }
+    },
+    "user/education": {
+      "education": {
+        "complete": [
+          1,
+          2
+        ],
+        "current": {
+          "id": 3,
+          "until": 1798813088
+        }
+      }
+    },
+    "torn/education": {
+      "education": [
+        {
+          "id": 1,
+          "name": "Sports Science (fixture)",
+          "courses": [
+            {
+              "id": 1,
+              "code": "ED1",
+              "name": "Fundamentals",
+              "description": "Synthetic course",
+              "duration": 3600,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Introductory study",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 1000,
+                "courses": []
+              }
+            },
+            {
+              "id": 2,
+              "code": "ED2",
+              "name": "Improved Conditioning",
+              "description": "Synthetic course",
+              "duration": 7200,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Training foundation",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 2000,
+                "courses": [
+                  1
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "code": "ED3",
+              "name": "Advanced Training",
+              "description": "Synthetic course",
+              "duration": 14400,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Training benefit",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 10000,
+                "courses": [
+                  2
+                ]
+              }
+            },
+            {
+              "id": 4,
+              "code": "ED4",
+              "name": "Recovery Methods",
+              "description": "Synthetic course",
+              "duration": 10800,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Recovery foundation",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 3000,
+                "courses": [
+                  1
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "code": "ED5",
+              "name": "Locked Course",
+              "description": "Synthetic course",
+              "duration": 20000,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Advanced benefit",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 4000,
+                "courses": [
+                  3
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "user/missions": {
+      "missions": {
+        "credits": 450,
+        "givers": [
+          {
+            "id": 4,
+            "name": "Fixture Giver",
+            "contracts": [
+              {
+                "title": "Finish Fixture Contract",
+                "difficulty": "Medium",
+                "status": "Accepted",
+                "created_at": 1798802288,
+                "started_at": 1798802888,
+                "expires_at": 1798809488,
+                "completed_at": null,
+                "rewards": {
+                  "money": 100000,
+                  "credits": 20
+                }
+              },
+              {
+                "title": "Available Fixture Contract",
+                "difficulty": "Easy",
+                "status": "Available",
+                "created_at": 1798804088,
+                "started_at": null,
+                "expires_at": null,
+                "completed_at": null,
+                "rewards": null
+              }
+            ]
+          }
+        ],
+        "rewards": []
+      }
+    },
+    "user/organizedcrime": {
+      "organizedCrime": {
+        "id": 10,
+        "previous_crime_id": null,
+        "name": "Fixture Organized Crime",
+        "difficulty": 3,
+        "status": "Planning",
+        "created_at": 1798802288,
+        "planning_at": 1798804088,
+        "ready_at": 1798820288,
+        "expired_at": 1798892288,
+        "executed_at": null,
+        "slots": [
+          {
+            "position": "Driver",
+            "position_info": {
+              "id": "P1",
+              "label": "Driver",
+              "number": 1
+            },
+            "item_requirement": {
+              "id": 206,
+              "is_reusable": false,
+              "is_available": false
+            },
+            "user": {
+              "id": 987654,
+              "name": "FixturePlayer",
+              "outcome": null,
+              "outcome_duration": null,
+              "item_outcome": null,
+              "joined_at": 1798802288,
+              "progress": 80
+            },
+            "checkpoint_pass_rate": 80
+          }
+        ],
+        "rewards": null
+      }
+    },
+    "user/virus": {
+      "virus": {
+        "item": {
+          "id": 154,
+          "name": "Fixture Virus"
+        },
+        "until": 1798816688
+      }
+    },
+    "user/skills": {
+      "skills": [
+        {
+          "slug": "search_for_cash",
+          "name": "Search for Cash",
+          "level": 78.5
+        },
+        {
+          "slug": "shoplifting",
+          "name": "Shoplifting",
+          "level": 42.3
+        },
+        {
+          "slug": "racing",
+          "name": "Racing",
+          "level": 15.2
+        },
+        {
+          "slug": "pickpocketing",
+          "name": "Pickpocketing",
+          "level": 65.9
+        }
+      ]
+    },
+    "user/criminalrecord": {
+      "criminalrecord": {
+        "version": "v2",
+        "vandalism": 100,
+        "theft": 200,
+        "counterfeiting": 20,
+        "fraud": 10,
+        "illicit_services": 0,
+        "cybercrime": 5,
+        "extortion": 0,
+        "illegal_production": 0,
+        "total": 335
+      }
+    },
+    "user/property": {
+      "property": {
+        "id": 135,
+        "owner": {
+          "id": 987654,
+          "name": "FixturePlayer"
+        },
+        "property": {
+          "id": 13,
+          "name": "Private Island"
+        },
+        "happy": 5025,
+        "upkeep": {
+          "property": 100000,
+          "staff": 25000
+        },
+        "market_price": 900000000,
+        "modifications": [
+          "Airstrip"
+        ],
+        "staff": [
+          {
+            "type": "Pilot",
+            "amount": 1
+          }
+        ],
+        "used_by": []
+      }
+    },
+    "user/workstats": {
+      "workstats": {
+        "manual_labor": 25000,
+        "intelligence": 40000,
+        "endurance": 38000,
+        "total": 103000
+      }
+    },
+    "torn/gyms": {
+      "gyms": [
+        {
+          "id": 9,
+          "name": "Fixture Gym",
+          "class": "Middleweight",
+          "energy_cost": 10,
+          "cost": 100000,
+          "modifiers": {
+            "strength": 5.0,
+            "speed": 4.5,
+            "defense": 4.0,
+            "dexterity": 5.1
+          },
+          "note": null
+        },
+        {
+          "id": 10,
+          "name": "Fixture Next Gym",
+          "class": "Middleweight",
+          "energy_cost": 10,
+          "cost": 150000,
+          "modifiers": {
+            "strength": 5.6,
+            "speed": 4.6,
+            "defense": 5.0,
+            "dexterity": 4.2
+          },
+          "note": null
+        }
+      ]
+    },
+    "torn/calendar": {
+      "calendar": {
+        "competitions": [],
+        "events": [
+          {
+            "title": "Fixture Event",
+            "description": "Synthetic event",
+            "start": 1798892288,
+            "end": 1798978688,
+            "earliest_start": 1798892288,
+            "latest_end": 1798978688,
+            "fixed_start_time": true
+          }
+        ]
+      }
+    },
+    "torn/museum": {
+      "museum": [
+        {
+          "name": "Fixture Flower Collection",
+          "points": 10,
+          "items": [
+            501
+          ]
+        },
+        {
+          "name": "Fixture Mixed Collection",
+          "points": 20,
+          "items": [
+            501,
+            502
+          ]
+        }
+      ]
+    },
+    "user/inventory?cat=Flower": {
+      "inventory": {
+        "items": [
+          {
+            "id": 501,
+            "name": "Fixture Flower",
+            "amount": 3,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Plushie": {
+      "inventory": {
+        "items": [
+          {
+            "id": 502,
+            "name": "Fixture Plushie",
+            "amount": 0,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Artifact": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Medical": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Alcohol": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Energy Drink": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Supply Pack": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/medals": {
+      "medals": []
+    },
+    "user/medals?cat=general": {
+      "medals": [
+        {
+          "id": 11,
+          "name": "Fixture General Medal",
+          "description": "Complete 100 actions",
+          "is_unlocked": false,
+          "timestamp": null,
+          "progress": {
+            "current": 96,
+            "target": 100
+          }
+        }
+      ]
+    },
+    "user/medals?cat=attacking": {
+      "medals": []
+    },
+    "user/medals?cat=crimes": {
+      "medals": []
+    },
+    "user/medals?cat=commitment": {
+      "medals": []
+    },
+    "user/medals?cat=rank": {
+      "medals": []
+    },
+    "user/medals?cat=level": {
+      "medals": []
+    },
+    "user/medals?cat=networth": {
+      "medals": []
     }
   }
 }

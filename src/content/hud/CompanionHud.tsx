@@ -17,11 +17,14 @@ import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
 import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
-import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, migrateLegacyHistory, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
-import { body, HAPPY_CATEGORIES, rec, type Sections } from "../../api/account-sync";
+import { body, HAPPY_CATEGORIES, rec, num, type Sections } from "../../api/account-sync";
 import { DEFAULT_SETTINGS, type CompanionSettings } from "../../api/account-settings";
-import { companyModifiers, detailedHonors, rankTrackedHonors, moneyAdvice } from "../../api/recommendations";
+import { companyModifiers, detailedHonors, detailedMedals, rankTrackedHonors, moneyAdvice } from "../../api/recommendations";
+import { PlannerPanel, HealthPanel, type Health } from "./PlannerPanel";
+import { derivePlannerTasks, fresh } from "../../api/life-planner";
+import type { ReminderRecord } from "../../api/reminders";
 import { secondsUntilBarFull } from "../../api/intelligence";
 import type { ReadResult } from "../../api/request-governor";
 type ApiSection = ReadResult;
@@ -32,6 +35,7 @@ type ApiReply = {
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection } & Sections;
   settings?: CompanionSettings; stale?: boolean;
+  health?:Health;reminders?:Record<string,ReminderRecord>;
   category?: string;
 };
 type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
@@ -84,6 +88,13 @@ function SectionError({ label, section }: { label: string; section?: ApiSection 
 export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [expanded, setExpanded] = useState(workspace);
   const [showSettings, setShowSettings] = useState(false);
+  const [health,setHealth]=useState<Health>();
+  const healthRef=useRef<Health|undefined>(undefined);
+  const continuationAt=useRef(0);
+  const [reminders,setReminders]=useState<Record<string,ReminderRecord>>({});
+  const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
+  const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
+  const [migrationMessage,setMigrationMessage]=useState("");
   const [settings,setSettings]=useState<CompanionSettings>(DEFAULT_SETTINGS);
   const [rememberKey,setRememberKey]=useState(false);
   const [extraSections,setExtraSections]=useState<Sections>({});
@@ -103,7 +114,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
-  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor">("home");
+  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor" | "planner">("home");
   const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
@@ -174,13 +185,9 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     send({ type: "COMPANION_GET_STATUS" }).then(r => {
       const ready = Boolean(r.connected);
       setConnected(ready); connectedRef.current=ready;
-      if (r.settings) setSettings(r.settings);
+      if (r.settings) setSettings(r.settings);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);
       if (!ready && workspace) setShowSettings(true);
     }).catch(() => setConnected(false));
-    void listJumpHistory().then(setJumpHistory).catch(() => undefined);
-    void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
-    void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length);setTrainingTrend(rows.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)}))); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);
-    void listFinanceSnapshots().then(rows => { setFinanceTrend(rows.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];})); if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); } }).catch(() => undefined);
     chrome.storage.local.get("jumpPresets").then(async result => {
       if(!Array.isArray(result.jumpPresets))try{const old=await chrome.storage.sync.get("jumpPresets");if(Array.isArray(old.jumpPresets)){result=old;await chrome.storage.local.set({jumpPresets:old.jumpPresets});}}catch{/* legacy migration is optional */}
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
@@ -215,10 +222,46 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     });
   }, []);
 
+  async function refreshHistory(){
+    const current=epoch.current;
+    const [j,g,t,f,q,k]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory()]);
+    if(current!==epoch.current)return;
+    if(j.status==="fulfilled")setJumpHistory(j.value);
+    if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
+    if(t.status==="fulfilled"){
+      setTrainingHistoryCount(t.value.length);
+      setTrainingTrend(t.value.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));
+      setTrainingDelta(t.value.length>=2?calculateStatDelta(t.value[1].stats,t.value[0].stats):{});
+    }
+    if(f.status==="fulfilled"){
+      const rows=f.value.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];});
+      setFinanceTrend(rows);setFinanceNetworthDelta(rows.length>=2?rows[0].value-rows[1].value:undefined);
+    }
+    if(q.status==="fulfilled")setQuoteHistory(q.value);
+    if(k.status==="fulfilled")setSkillHistory(k.value);
+  }
+  async function refreshStatus(){
+    try{const r=await send({type:"COMPANION_GET_STATUS"});if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);}catch{/* next status tick */}
+  }
+  async function alertAction(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number){
+    const r=await send({type:"COMPANION_ALERT_ACTION",id,action,minutes});if(r.ok&&r.reminders)setReminders(r.reminders);else if(!r.ok)setError(r.error??"Could not update reminder.");
+  }
+  async function migrateHistory(){
+    if(!connected||!window.confirm("Import old history from this surface into your currently connected Torn account? Unrecognized records will be left intact."))return;
+    try{const r=await migrateLegacyHistory();setMigrationMessage(r.imported+" records imported. "+(r.skipped?r.skipped+" unrecognized records remain in the old store.":"Old store cleared."));await refreshHistory();}
+    catch{setMigrationMessage("Could not complete import. Old records were retained.");}
+  }
+  useEffect(()=>{if(connected){void refreshHistory();void refreshStatus();}const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refreshStatus();},30_000);return()=>clearInterval(timer);},[connected]);
   useEffect(()=>{
     connectedRef.current=connected;
     if(!connected||!settings.autoSync)return;
-    const run=()=>{if(document.visibilityState==="visible")void refresh(true);};
+    const run=()=>{if(document.visibilityState==="visible"){
+      void refresh(true);
+      const h=healthRef.current, now=Date.now();
+      if(h&&h.blockedUntil<=now&&Object.values(h.extras).some(s=>!s.ok&&s.errorCode===5)&&now-continuationAt.current>=60_000){
+        continuationAt.current=now;void syncAccount(true);
+      }
+    }};
     const load=()=>{if(document.visibilityState==="visible")void syncAccount(true);};
     run();load();
     const timer=window.setInterval(run,60_000);
@@ -227,7 +270,11 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     document.addEventListener("visibilitychange",load);
     return()=>{clearInterval(timer);clearInterval(slow);document.removeEventListener("visibilitychange",run);document.removeEventListener("visibilitychange",load);};
   },[connected,settings.autoSync]);
-  useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
+  useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);
+    if(area==="local"&&changes["tc:connection-state"]){const state=changes["tc:connection-state"].newValue;
+      if(state?.connected===false)resetAccountView();
+      else if(state?.connected===true){setConnected(true);connectedRef.current=true;}
+    }};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
   useEffect(()=>{if(prefsReady)void chrome.storage.local.set({happyPreferences:{target:happyTarget,multiplier:happyMultiplier,ecstasy:ecstasyEnabled}});},[prefsReady,happyTarget,happyMultiplier,ecstasyEnabled]);
   useEffect(()=>{
@@ -240,7 +287,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);
     setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setMarketQuotes({});setHonorRows([]);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
     if(extraLock.current)return;
@@ -265,24 +313,12 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       }else{setHappyData(undefined);}
       const quotes=Object.fromEntries(Object.entries(next).filter(([k,v])=>k.startsWith("quote:")&&v.ok).map(([k,v])=>[Number(k.slice(6)),body(v) as MarketPriceSummary]));
       setMarketQuotes(old=>({...old,...quotes}));
-      const honors=detailedHonors(next);setHonorRows(honors);
+      const honors=[...detailedHonors(next),...detailedMedals(next)];setHonorRows(honors);
       const honorTimes=Object.entries(next).filter(([k,v])=>k.startsWith("honor:")&&v.ok).map(([,v])=>v.ok?v.updatedAt:0);
       if(honorTimes.length)setHonorUpdatedAt(Math.min(...honorTimes));
       setMeritAccountData(body(next.merits));setMeritCatalogueData(body(next.meritCatalogue));
       setSymStockProgress(summarizeSymStock(body(next.stocks),body(next.stockCatalogue)));
-      const stats=next.battlestats;
-      if(stats?.ok&&!stats.stale){
-        const summary=summarizeTraining(stats.data,body(next.gym)),values=trainingStatsRecord(summary);
-        if(Object.keys(values).length){const rows=await listTrainingSnapshots();
-          if(!rows.some(row=>row.id==="auto-"+stats.updatedAt))await saveTrainingSnapshot({id:"auto-"+stats.updatedAt,capturedAt:stats.updatedAt,source:"torn-api",stats:values,gymName:summary.gymName,gymDots:summary.gymDots});
-          const latest=await listTrainingSnapshots();setTrainingHistoryCount(latest.length);setTrainingTrend(latest.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));if(latest.length>=2)setTrainingDelta(calculateStatDelta(latest[1].stats,latest[0].stats));
-        }
-      }
-      const nw=next.networth;
-      if(nw?.ok&&!nw.stale){
-        const rows=await listFinanceSnapshots();if(!rows.some(row=>row.id==="auto-"+nw.updatedAt))await saveFinanceSnapshot({id:"auto-"+nw.updatedAt,capturedAt:nw.updatedAt,source:"torn-api",money:undefined,networth:nw.data,stocks:body(next.stocks),travelInventory:body(next.travelinventory),bankRates:body(next.bankRates),stockCatalogue:body(next.stockCatalogue)});
-        const latest=await listFinanceSnapshots();setFinanceTrend(latest.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];}));if(latest.length>=2){const a=summarizeFinance(undefined,latest[0].networth).networthTotal,b=summarizeFinance(undefined,latest[1].networth).networthTotal;if(a!==undefined&&b!==undefined)setFinanceNetworthDelta(a-b);}
-      }
+      await refreshHistory();void refreshStatus();
     }catch {if(!automatic)setError("Account sync failed; retry later.");}
     finally{extraLock.current=false;setAutoLoading(false);}
   }
@@ -534,58 +570,11 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     finally { setHonorLoading(false); }
   }
 
-  async function loadTraining() {
-    setExtraLoading(true);
-    try {
-      const battlestats = await loadSelection("battlestats");
-      const gym = await loadSelection("gym");
-      await loadSelection("jobpoints");
-      if (battlestats !== undefined || gym !== undefined) {
-        const summary = summarizeTraining(battlestats, gym);
-        const stats = trainingStatsRecord(summary);
-        if (Object.keys(stats).length > 0 || summary.gymName !== undefined || summary.gymDots !== undefined) {
-          await saveTrainingSnapshot({
-            id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api",
-            stats, gymName: summary.gymName, gymDots: summary.gymDots
-          });
-          const rows = await listTrainingSnapshots();
-          setTrainingHistoryCount(rows.length);setTrainingTrend(rows.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));
-          if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats));
-        }
-      }
-    } finally { setExtraLoading(false); }
-  }
-
-  async function loadFinance() {
-    setExtraLoading(true);
-    try {
-      const money = await loadSelection("money");
-      const networth = await loadSelection("networth");
-      const stocks = await loadSelection("stocks");
-      const travel = await loadSelection("travel");
-      const travelInventory = await loadSelection("travelinventory");
-      const bankRatesResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"bank"});
-      const bankRates = bankRatesResult.ok ? bankRatesResult.data : undefined;
-      const stockCatalogueResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"stocks"});
-      const stockCatalogue = stockCatalogueResult.ok ? stockCatalogueResult.data : undefined;
-      if (bankRates !== undefined || stockCatalogue !== undefined) setSelectionData(current=>({...current,bankRates,stockCatalogue}));
-      if (money !== undefined) {
-        const bankSummary = summarizeFinance(money, {});
-        if (bankSummary.cityBankInvested !== undefined && bankSummary.cityBankProjectedProfit !== undefined) {
-          const bankOpportunity: MoneyOpportunity = { id:"bank-active-investment",name:"Current city-bank investment",kind:"bank",principal:bankSummary.cityBankInvested,grossReturn:bankSummary.cityBankProjectedProfit,fees:0,hours:Math.max(0,(bankSummary.cityBankTimeLeft??0)/3600),risk:"low",updatedAt:Date.now(),source:"torn-api",notes:"Existing investment only. No new deposit or rollover is recommended; rate and maturity are taken from your account response when supplied." };
-          setMoneyOpportunities(current=>{const next=[bankOpportunity,...current.filter(x=>x.id!=="bank-active-investment")];void chrome.storage.local.set({moneyOpportunities:next});return next;});
-        }
-      }
-      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined || bankRates !== undefined || stockCatalogue !== undefined) {
-        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory, bankRates, stockCatalogue });
-        const rows = await listFinanceSnapshots();
-        if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
-      }
-    } finally { setExtraLoading(false); }
-  }
+  async function loadTraining(){setExtraLoading(true);try{await syncAccount();}finally{setExtraLoading(false);}}
+  async function loadFinance(){setExtraLoading(true);try{await refresh();await syncAccount();}finally{setExtraLoading(false);}}
 
   async function recordJumpResult() {
-    if (!activePreset) return;
+    if (!activePreset || !connected) return;
     const record: JumpHistoryRecord = {
       id: crypto.randomUUID(), createdAt: Date.now(), presetName: activePreset.name,
       energyBefore: activePreset.currentEnergy, energyAfter: snapshot?.bars.energy?.current,
@@ -593,13 +582,12 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       projectedHappy: happyPlan.projectedHappyAfterEcstasy,
       estimatedSpend: happyPlan.totalCost + energyPrep.estimatedCost + (planSummary?.totalCost ?? 0), notes: activePreset.notes
     };
-    await saveJumpHistory(record);
-    setJumpHistory(await listJumpHistory());
+    try{await saveJumpHistory(record);setJumpHistory(await listJumpHistory());}catch{setError("Could not save private jump history.");}
   }
 
   async function clearLocalProgress() {
-    if (!window.confirm("Delete all local jump history, SYM progress, training snapshots and finance snapshots? This cannot be undone.")) return;
-    await clearLocalRecords();setTrainingTrend([]);setFinanceTrend([]);
+    if (!window.confirm("Delete private history for your currently connected Torn account (including snapshots, skills and quotes)? This cannot be undone.")) return;
+    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);
     await chrome.storage.local.remove("activeJump");
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
@@ -630,8 +618,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       ...symGoal, current: Math.max(0, Number(symCurrentInput) || 0),
       target: Math.max(0, Number(symTargetInput) || 0), updatedAt: Date.now()
     };
-    await saveSymGoal(next);
-    setSymGoalState(next);
+    try{await saveSymGoal(next);setSymGoalState(next);}catch{setError("Connect your account to save its private goal.");}
   }
 
   async function savePreset() {
@@ -689,23 +676,38 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const ecstasyKnown=!ecstasyEnabled||(ecstasyOwned!==undefined&&ecstasyOwned>0)||ecstasyCost>0;
   const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
   const companyGain=company.confirmed?company.specialGain:companySpecialGain;
+  const availableWallet=fresh(sections?.money,clockNow,10*60_000)?num(rec(rec(body(sections?.money))?.money)?.wallet):undefined;
+  const walletBudget=activePreset?.cashBudget&&activePreset.cashBudget>0?activePreset.cashBudget:availableWallet;
+  const suggestedCompanyUses=company.confirmed&&companyGain>0&&company.specialCost&&company.points!==undefined
+    ?Math.min(Math.floor(company.points/company.specialCost),Math.ceil(Math.max(0,(ecstasyEnabled?Math.ceil(happyTarget/2):happyTarget)-(snapshot?.bars.happy?.current??0))/companyGain)):0;
   const uses=company.confirmed?Math.min(companySpecialUses,company.points!==undefined&&company.specialCost?Math.floor(company.points/company.specialCost):0):companySpecialUses;
   const planReady=!!(snapshot?.bars.energy&&snapshot?.bars.happy&&happyData&&itemCatalogue.length&&sections?.bars?.ok&&!sections.bars.stale);
-  const happyPlan = calculateHappyJump({
+  const currentBooster=sections?.cooldowns?.ok&&!sections.cooldowns.stale&&snapshot?.cooldowns.booster
+    ? remainingCooldownSeconds(snapshot.cooldowns.booster.seconds,sections.cooldowns.updatedAt,clockNow):undefined;
+  // Bucket the remaining room to minutes to avoid recalculating the bounded
+  // optimization on every 1-second UI clock tick.
+  const boosterRoom=currentBooster===undefined?undefined:Math.max(0,1440-Math.ceil(currentBooster/60));
+  const planInput={
     currentHappy: energyPrep.xanaxNeeded>0?Math.min(snapshot?.bars.happy?.current??0,snapshot?.bars.happy?.maximum??0):snapshot?.bars.happy?.current??0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier,
     candyExtraMultiplier: (company.confirmed?company.grocery:groceryAbsorption) ? 1.1 : 1,
     otherHappyBonus: companyGain * uses,
-    boosterCooldownReduction: company.confirmed?company.reduction:boosterCooldownReduction, cashBudget: activePreset?.cashBudget || undefined,
+    boosterCooldownReduction: company.confirmed?company.reduction:boosterCooldownReduction, cashBudget: walletBudget,
     additionalCost: energyPrep.estimatedCost+ecstasyCost, additionalCostKnown: energyPrep.priceKnown && (energyPrep.xanaxToBuy===0 || (xanaxItem?.marketQuantity??0)>=energyPrep.xanaxToBuy) && ecstasyKnown,
-    items: happyInventory.filter(item => item.category !== "drug" && item.name!=="Yellow Easter Egg")
-  });
+    items: happyInventory.filter(item => item.category !== "drug" && item.name!=="Yellow Easter Egg"),
+    boosterRoomMinutes:energyPrep.xanaxNeeded===0?boosterRoom:undefined
+  };
+  const planKey=JSON.stringify(planInput);
+  const happyPlan=useMemo(()=>calculateHappyJump(planInput),[planKey]);
+  const drugSeconds=sections?.cooldowns?.ok&&!sections.cooldowns.stale&&snapshot?.cooldowns.drug?remainingCooldownSeconds(snapshot.cooldowns.drug.seconds,sections.cooldowns.updatedAt,clockNow):undefined;
+  const happyResetSeconds=900-Math.floor(clockNow/1000)%900;
   const cooldownAt=sections?.cooldowns?.ok?sections.cooldowns.updatedAt:updatedAt??clockNow;
   const barAt=sections?.bars?.ok?sections.bars.updatedAt:updatedAt??clockNow;
   const finance=summarizeFinance(selectionData.money,selectionData.networth,clockNow);
   const travel=rec(rec(selectionData.travel)?.travel);
   const meritRank=rankTrackedHonors(honorRows);
   const advice=moneyAdvice(sections??{},extraSections,clockNow);
+  const plannerTasks=derivePlannerTasks(sections??{},extraSections,clockNow);
   const actions=sections?.bars?.ok&&!sections.bars.stale?prioritiseDailyActions({
     energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,
     nerve:snapshot?.bars.nerve?.current,nerveMax:snapshot?.bars.nerve?.maximum,
@@ -713,7 +715,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     now:clockNow
   }).filter(a=>a.category!=="cooldown"||a.dueAt!==clockNow):[];
   const nextActions=[
-    ...actions.map(a=>({...a,view:(a.id==="energy"?"training":a.id==="nerve"?"daily":"jump") as typeof tab})),
+    ...actions.filter(a=>a.id!=="energy"||!snapshot?.bars.energy||snapshot.bars.energy.current<=snapshot.bars.energy.maximum).map(a=>({...a,view:(a.id==="energy"?"training":a.id==="nerve"?"daily":"jump") as typeof tab})),
+    ...plannerTasks.filter(t=>t.priority>=60).map(t=>({id:t.id,title:t.title,reason:t.detail,score:t.priority,view:"planner" as typeof tab})),
     ...advice.filter(a=>a.priority>=60).map(a=>({id:a.id,title:a.title,reason:a.detail,score:a.priority,view:"finance" as typeof tab})),
     ...(meritRank[0]?[{id:"merit",title:meritRank[0].name,reason:meritRank[0].percent+"% complete · "+meritRank[0].remaining.toLocaleString()+" remaining",score:45+meritRank[0].percent/3,view:"merits" as typeof tab}]:[]),
     ...(planReady&&snapshot?.bars.energy?.current!>=1000&&snapshot?.cooldowns.drug?.seconds===0?[{id:"jump-ready",title:"Review stacked-energy jump",reason:"Energy stacked, drug cooldown clear; check supplies.",score:90,view:"jump" as typeof tab}]:[])
@@ -724,7 +727,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     currentPath.includes("item.php") ? "Items" :
     currentPath.includes("bank.php") ? "Bank" :
     currentPath.includes("page.php?sid=stocks") ? "Stocks" :
-    currentPath.includes("company") ? "Company" : "Torn";
+    currentPath.includes("company") ? "Company" : currentPath.includes("education.php")?"Education":currentPath.includes("mission.php")?"Missions":currentPath.includes("factions.php")?"Faction":currentPath.includes("sid=crimes")?"Crimes":currentPath.includes("museum.php")?"Museum":"Torn";
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
@@ -744,6 +747,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
           <nav className="tc-tabs" aria-label="Companion sections">
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
+            <button className={tab === "planner" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={()=>setTab("planner")}>Planner</button>
             <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
             <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
             <button className={tab === "training" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("training")}>Training</button>
@@ -772,6 +776,12 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <label className="tc-label">Bar warning lead (minutes)<input className="tc-input" type="number" min="0" max="30" value={settings.leadMinutes} onChange={e=>void changeSettings({...settings,leadMinutes:Number(e.target.value)})}/></label>
                 <label className="tc-label">Companion requests / minute<input className="tc-input" type="number" min="10" max="70" value={settings.budget} onChange={e=>void changeSettings({...settings,budget:Number(e.target.value)})}/></label>
               </details>
+              <details className="tc-advanced"><summary>Private history & sync health</summary>
+                <HealthPanel health={health} now={clockNow}/>
+                <button className="tc-secondary" disabled={!connected} onClick={()=>void migrateHistory()}>Import older history from this surface</button>
+                {migrationMessage&&<p className="tc-muted">{migrationMessage}</p>}
+                <p className="tc-muted">New observations are stored by verified Torn account in the extension only. Import is optional; open both HUD and workspace to recover old origin-specific records.</p>
+              </details>
               <p className="tc-muted">Keys are sent only to official Torn API servers. No analytics, external services, scraping or key export. The session cache is cleared on disconnect.</p>
             </div>
           )}
@@ -784,8 +794,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               </div>
               <details className="tc-context-links tc-advanced"><summary>Quick links · {pageContext}</summary>
                 <small>Current Torn page: <strong>{pageContext}</strong></small>
-                <button className="tc-secondary" onClick={() => setTab(pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory" : pageContext === "Bank" ? "finance" : pageContext === "Stocks" ? "progress" : "jump")}>
-                  Open {pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory & jump prep" : pageContext === "Bank" ? "financial dashboard" : pageContext === "Stocks" ? "SYM tracker" : "jump planner"}
+                <button className="tc-secondary" onClick={() => setTab(pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory" : pageContext === "Bank" ? "finance" : pageContext === "Stocks" ? "progress" : ["Education","Missions","Faction","Crimes","Museum"].includes(pageContext)?"planner":"jump")}>
+                  Open {pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory & jump prep" : pageContext === "Bank" ? "financial dashboard" : pageContext === "Stocks" ? "SYM tracker" : ["Education","Missions","Faction","Crimes","Museum"].includes(pageContext)?"account planner":"jump planner"}
                 </button>
                 <div>
                   <a href="https://www.torn.com/gym.php" target="_blank" rel="noreferrer">Gym</a>
@@ -801,7 +811,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                     <div><small>ACCOUNT</small><strong>{playerLabel}</strong></div>
                     {snapshot.player.status && <span>{snapshot.player.status}</span>}
                   </div>
-                  <div className="tc-section-title">Next up <small>Based on account data</small></div>{actionList(3)}
+                  <div className="tc-section-title">Next up <small>Based on account data</small></div>{actionList(4)}<button className="tc-secondary" onClick={()=>setTab("planner")}>Open account planner · {plannerTasks.length} tasks</button>
                   <div className="tc-section-title">Resources</div>
                   <div className="tc-bars-grid">
                     <BarCard label="Energy" metric={snapshot.bars.energy} observedAt={barAt} now={clockNow} />
@@ -843,6 +853,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 </div>
               )}
             </>
+          ) : tab === "planner" ? (
+            <PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/>
           ) : tab === "jump" ? (
             <div className="tc-jump">
               <label className="tc-label">Saved jump preset</label>
@@ -947,6 +959,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                           <option value="4500">Sweet Shop 10* only Voracious (+4,500 happy / 30 job points)</option>
                         </select>
                       </label>}
+                      {suggestedCompanyUses>0&&<button className="tc-secondary" onClick={()=>setCompanySpecialUses(suggestedCompanyUses)}>Model up to {suggestedCompanyUses} company uses · {suggestedCompanyUses*(company.specialCost??0)} job points</button>}
                       <label className="tc-label">Special uses (optional)
                         <input className="tc-input" type="number" min="0" max="100" value={companySpecialUses} onChange={e => setCompanySpecialUses(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} />
                       </label>
@@ -956,12 +969,15 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
                       <div><small>Projected final happy</small><strong>{happyPlan.projectedHappyAfterEcstasy.toLocaleString()}</strong></div>
                       <div><small>Estimated purchase cost</small><strong>{'$'}{happyPlan.estimatedTotalCost.toLocaleString()}</strong></div>
-                      <div><small>Cash budget</small><strong>{happyPlan.budgetConfigured ? '$' + activePreset!.cashBudget.toLocaleString() : "Not set"}</strong></div>
+                      <div><small>{activePreset?.cashBudget?"Cash budget":"Observed wallet ceiling"}</small><strong>{happyPlan.budgetConfigured&&walletBudget!==undefined ? '$' + walletBudget.toLocaleString() : "Unavailable"}</strong></div>
                       <div><small>Budget status</small><strong className={happyPlan.withinBudget ? "tc-budget-ok" : "tc-budget-over"}>{!happyPlan.budgetConfigured ? "Not configured" : happyPlan.withinBudget ? "Within budget" : '$' + happyPlan.budgetShortfall.toLocaleString() + " over"}</strong></div>
 
                       <div><small>Company special bonus</small><strong>{(companyGain * uses).toLocaleString()}</strong></div>
                       <div><small>Booster cooldown added</small><strong>{happyPlan.boosterCooldownMinutes.toLocaleString()} min</strong></div>
-                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible && energyPrep.priceKnown ? "Priced estimate" : "Needs items / quotes"}</strong></div>
+                      <div><small>Conservative booster room now</small><strong>{boosterRoom===undefined?"Unavailable":boosterRoom.toLocaleString()+" min"}</strong></div>
+                      <div><small>Next drug opportunity</small><strong>{drugSeconds===undefined?"Unavailable":formatDuration(drugSeconds)}</strong></div>
+                      <div><small>Next quarter-hour reset</small><strong>{formatDuration(happyResetSeconds)}</strong></div>
+                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible && energyPrep.priceKnown ? "Verified priced estimate" : "Review room / items / quotes"}</strong></div>
                       <div><small>Existing booster cooldown</small><strong>{snapshot?.cooldowns.booster?formatDuration(remainingCooldownSeconds(snapshot.cooldowns.booster.seconds,cooldownAt,clockNow)):"Unknown"}</strong></div>
                     </div>
                     {happyPlan.lines.map(line => (
@@ -1143,11 +1159,11 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "merits" ? (
             <div className="tc-module"><div className="tc-items-heading"><strong>Merit Hunter</strong><button className="tc-secondary" disabled={autoLoading||!connected} onClick={()=>void syncAccount()}>{autoLoading?"Syncing…":"Sync"}</button></div>
               <div className="tc-plan-summary"><div><small>Available merits</small><strong>{String(rec(rec(meritAccountData)?.merits)?.available??"Unavailable")}</strong></div><div><small>Tracked remaining</small><strong>{meritRank.length}</strong></div></div>
-              <p className="tc-muted">Sorted by verified completion and remaining count. Verified minimum effort appears where the requirement supports it; time estimates are not guessed across different activities. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced.</p>
+              <p className="tc-muted">Sorted by verified completion and remaining count. Verified minimum effort appears where the requirement supports it; time estimates are not guessed across different activities. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("medal:")&&v.ok).length}/7 medal categories synced.</p>
               <label className="tc-label">Filter category<select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories</option>{[...new Set(honorRows.map(h=>h.category).filter((x):x is string=>!!x))].map(c=><option key={c}>{c}</option>)}</select></label>
-              {meritRank.filter(h=>!honorCategory||h.category===honorCategory).slice(0,60).map(h=><div className="tc-history-row" key={h.id}><strong>{h.name} <span className="tc-percent">{h.percent}%</span></strong><div className="tc-progress-track"><div style={{width:h.percent+"%"}}/></div><small>{h.progressLabel} · {h.remaining.toLocaleString()} left · {h.category}</small><small>{h.effort}</small></div>)}
-              {!meritRank.length&&<p className="tc-muted">{autoLoading?"Syncing honor progress…":"No verified progress yet. Untracked honors are not ranked."}</p>}
-              <details className="tc-advanced"><summary>Honors without API progress</summary>{honorRows.filter(h=>!h.unlocked&&h.remaining===undefined&&(!honorCategory||h.category===honorCategory)).slice(0,100).map(h=><div key={h.id} className="tc-history-row"><strong>{h.name}</strong><small>{h.description??"Progress not supplied"}</small></div>)}</details>
+              {meritRank.filter(h=>!honorCategory||h.category===honorCategory).slice(0,60).map(h=><div className="tc-history-row" key={(h.kind??"honor")+":"+h.id}><strong>{h.name} <span className="tc-percent">{h.percent}%</span></strong><div className="tc-progress-track"><div style={{width:h.percent+"%"}}/></div><small>{h.progressLabel} · {h.remaining.toLocaleString()} left · {h.category}</small><small>{h.effort}</small></div>)}
+              {!meritRank.length&&<p className="tc-muted">{autoLoading?"Syncing honor and medal progress…":"No verified progress yet. Untracked honors and medals are not ranked."}</p>}
+              <details className="tc-advanced"><summary>Honors without API progress</summary>{honorRows.filter(h=>!h.unlocked&&h.remaining===undefined&&(!honorCategory||h.category===honorCategory)).slice(0,100).map(h=><div key={(h.kind??"honor")+":"+h.id} className="tc-history-row"><strong>{h.name}</strong><small>{h.description??"Progress not supplied"}</small></div>)}</details>
               <details className="tc-advanced"><summary>Optional manual honor notes</summary>
               <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>{const next=[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered" as const,unlocked:false}];void chrome.storage.local.set({meritCandidates:next});return next;});setMeritName("");}}>Add honor</button></div>
               {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</details></div>

@@ -21,14 +21,21 @@ function setup(budget=70,overrides:Record<string,unknown>={}){
 }
 describe("schema-aware account sync",()=>{
  it("loads account, category inventory, quotes and tracked honors automatically",async()=>{
-  const s=setup(),core=await s.account.core(),extra=await s.account.extras(true);
+  const s=setup(),core=await s.account.core(),first=await s.account.extras(true);
+  expect(s.fetcher.mock.calls.length).toBeLessThanOrEqual(65);
+  expect(first.education.ok).toBe(true);
+  // First cold pass reserves primary resources and can defer optional award
+  // categories; continue after the rolling window expires.
+  s.advance(61_000);const count=s.fetcher.mock.calls.length;
+  const extra=await s.account.extras(true);
+  expect(s.fetcher.mock.calls.length-count).toBeLessThanOrEqual(65);
   expect(core.bars.ok).toBe(true);expect(extra["inventory:Drug"]).toMatchObject({ok:true,data:{inventory:[{id:206,quantity:3},{id:197,quantity:1}]}});
   expect(extra["quote:206"]).toMatchObject({ok:true,data:{lowestListingPrice:840000,lowestListingQuantity:200}});
   expect(rankTrackedHonors(detailedHonors(extra))[0]).toMatchObject({id:11,percent:92,remaining:8});
   expect(companyModifiers(body(extra.job),body(extra.jobpoints),body(extra.companies))).toMatchObject({confirmed:true,specialGain:1000,points:70,specialCost:10});
-  expect(summarizeFinance(body(core.money),body(extra.networth),s.now())).toMatchObject({cityBankProjectedProfit:4500000,cityBankTimeLeft:86400,stockMarketValue:310000000});
+  expect(summarizeFinance(body(core.money),body(extra.networth),fixture.fixtureTimestamp*1000)).toMatchObject({cityBankProjectedProfit:4500000,cityBankTimeLeft:86400,stockMarketValue:310000000});
   expect(moneyAdvice(core,extra,s.now()).map(x=>x.id)).toContain("sym");
-  expect(s.fetcher.mock.calls.length).toBeLessThanOrEqual(70);
+  expect(s.fetcher.mock.calls.length).toBeLessThanOrEqual(130);
  });
  it("deduplicates concurrent reads and preserves observation time on cache hits",async()=>{
   const s=setup();const [a,b]=await Promise.all([s.account.user("bars"),s.account.user("bars")]);expect(a).toEqual(b);expect(s.fetcher).toHaveBeenCalledTimes(2);

@@ -1,4 +1,4 @@
-import { buildItemMarketUrl, buildNextInventoryUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl, HONOR_CATEGORIES } from "./torn-endpoints";
+import { buildItemMarketUrl, buildNextInventoryUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl, HONOR_CATEGORIES, MEDAL_CATEGORIES } from "./torn-endpoints";
 import { hasInventoryRowsSchema, summarizeInventory } from "./inventory";
 import { summarizeMarketPrice } from "./market";
 import { summarizeItemCatalogue } from "./item-catalogue";
@@ -10,21 +10,21 @@ export const rec = (v: unknown): Record<string, unknown> | undefined => v && typ
 export const num = (v: unknown): number | undefined => typeof v === "number" && Number.isFinite(v) ? v : undefined;
 const min = 60_000;
 const hours = 60*min;
-const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min };
-const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours };
+const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min,education:5*min,missions:5*min,organizedcrime:5*min,virus:5*min,skills:15*min,criminalrecord:15*min,property:30*min,workstats:30*min,medals:60*min };
+const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours };
 export function body(s: ReadResult | undefined): unknown { return s?.ok ? s.data : undefined; }
 export class AccountSync {
   constructor(private governor: RequestGovernor, private key: string) {}
   async permissions() { return this.governor.read("key:info", 30*min, get => get("https://api.torn.com/v2/key/info")); }
-  async user(selection: string, category?: string): Promise<ReadResult> {
+  async user(selection: string, category?: string, reserve=0): Promise<ReadResult> {
     const url = buildUserSelectionUrl(selection, this.key,category);
     const permissions = await this.permissions();
     if (!permissions.ok) return permissions;
     const available = rec(rec(rec(permissions.data)?.info)?.selections)?.user;
     if (Array.isArray(available) && !available.includes(selection)) return { ok:false,error:"Not included in this API key.",errorCode:16 };
-    return this.governor.read("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min, get=>get(url));
+    return this.governor.read("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min, get=>get(url),reserve);
   }
-  async public(selection: string): Promise<ReadResult> {
+  async public(selection: string, reserve=0): Promise<ReadResult> {
     const url=buildTornSelectionUrl(selection,this.key);
     return this.governor.read("torn:"+selection,publicTtl[selection]??hours,async get=>{
       if(selection!=="honors") return get(url);
@@ -41,9 +41,9 @@ export class AccountSync {
       }
       if(next) throw new ApiFailure("Honor catalogue incomplete.");
       return { honors };
-    });
+    },reserve);
   }
-  async inventory(category: string): Promise<ReadResult> {
+  async inventory(category: string, reserve=0): Promise<ReadResult> {
     const url=buildUserInventoryUrl(this.key,category,0,250);
     const permissions=await this.permissions();
     if(!permissions.ok) return permissions;
@@ -66,11 +66,11 @@ export class AccountSync {
         next=typeof raw==="string"&&raw?buildNextInventoryUrl(raw,this.key):undefined;
       }
       return { inventory:items, schemaRecognised: true, pagesFetched:visited.size, truncated:!!next, timestamp, pagination:{total:items.length} };
-    });
+    },reserve);
   }
-  quote(itemId: number) {
+  quote(itemId: number, reserve=0) {
     const url=buildItemMarketUrl(itemId,this.key);
-    return this.governor.read("quote:"+itemId,15*min,async get=>summarizeMarketPrice(await get(url)));
+    return this.governor.read("quote:"+itemId,15*min,async get=>summarizeMarketPrice(await get(url)),reserve);
   }
   async core(): Promise<Sections> {
     const basic=await this.user("basic");
@@ -81,9 +81,12 @@ export class AccountSync {
   async extras(includeHonors: boolean, travel?: unknown): Promise<Sections> {
     const out: Sections={};
     const pairs = [
-      ...["networth","stocks","job","jobpoints","perks","refills","battlestats","gym","travelinventory","merits"].map(s=>[s,()=>this.user(s)] as const),
-      ...[["stockCatalogue","stocks"],["bankRates","bank"],["itemCatalogue","items"],["companies","companies"]].map(([k,s])=>[k,()=>this.public(s)] as const),
-      ...HAPPY_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c)] as const)
+      ...["networth","stocks","job","jobpoints","perks","refills","battlestats","gym","travelinventory","merits"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
+      ...[["stockCatalogue","stocks"],["bankRates","bank"],["itemCatalogue","items"],["companies","companies"]].map(([k,s])=>[k,()=>this.public(s,5)] as const),
+      ...HAPPY_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const),
+      ...["education","missions","organizedcrime","virus","skills","criminalrecord","property","workstats"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
+      ...[["educationCatalogue","education"],["museumCatalogue","museum"],["gymCatalogue","gyms"],["calendarCatalogue","calendar"]].map(([k,s])=>[k,()=>this.public(s,5)] as const),
+      ...["Flower","Plushie","Artifact","Medical","Alcohol","Energy Drink","Supply Pack"].map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const)
     ];
     // Bounded, sequential logical reads (the governor serializes actual HTTP).
     for(const [k,read] of pairs) out[k]=await read();
@@ -112,12 +115,16 @@ export class AccountSync {
     }
     for(const name of names) {
       const id=catalog.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id??owned.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
-      if(id) out["quote:"+id]=await this.quote(id);
+      if(id) out["quote:"+id]=await this.quote(id,5);
     }
     if(includeHonors) {
-      out.honors=await this.user("honors");
-      for(const category of HONOR_CATEGORIES) out["honor:"+category]=await this.user("honors",category);
-      out.meritCatalogue=await this.public("merits");
+      out.honors=await this.user("honors",undefined,5);
+      out.medals=await this.user("medals",undefined,5);
+      out.meritCatalogue=await this.public("merits",5);
+      for(let i=0;i<Math.max(HONOR_CATEGORIES.length,MEDAL_CATEGORIES.length);i++){
+        if(i<MEDAL_CATEGORIES.length){const c=MEDAL_CATEGORIES[i];out["medal:"+c]=await this.user("medals",c,5);}
+        if(i<HONOR_CATEGORIES.length){const c=HONOR_CATEGORIES[i];out["honor:"+c]=await this.user("honors",c,5);}
+      }
     }
     return out;
   }

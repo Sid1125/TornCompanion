@@ -1,5 +1,6 @@
 export interface HonorEntry {
   id: number;
+  kind?: "honor"|"medal";
   name: string;
   description?: string;
   category?: string;
@@ -24,7 +25,7 @@ function list(payload: unknown): unknown[] {
   if (Array.isArray(payload)) return payload;
   const root = rec(payload);
   if (!root) return [];
-  for (const key of ["honors", "data", "items", "results"]) {
+  for (const key of ["honors", "medals", "data", "items", "results"]) {
     if (Array.isArray(root[key])) return root[key] as unknown[];
     const nested = rec(root[key]);
     if (nested && Array.isArray(nested.honors)) return nested.honors;

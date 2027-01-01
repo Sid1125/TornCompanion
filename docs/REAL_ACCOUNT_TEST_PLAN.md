@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.1
+# Live-account acceptance gate — 1.0.0-rc.3
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -11,6 +11,9 @@ Local fixtures are synthetic and do not establish that all permissions/response 
 - [ ] Money: compare wallet/active bank amount, maturity, projected profit, holdings, SYM block cost and published fees. Check travel status and capacity; don't assume foreign shop stock, sell-through, personalized bank rate or travel method eligibility.
 - [ ] Notifications: allow system notifications; test clear/near-full bars, cooldown expiry, maturity, return and SYM; test duplicate suppression, quiet hours, snooze, global and category off, and disconnect. Check handling after sleep/browser restart. Don't manipulate game data for testing.
 - [ ] Verify jump history, training and networth samples and chart after distinct observations, manual preset/history preservation, page-aware links and keyboard navigation.
+- [ ] Planner: compare education prerequisites and active timing, accepted missions and deadlines, your own organized crime slot, virus completion, stock benefits, gym availability, skill and property values, and museum collection counts. Check unknown scope and incomplete coverage.
+- [ ] Verify new notification inbox dismiss/resume/snooze and defaults. Confirm stale conditions do not trigger alerts.
+- [ ] Verify shared history across HUD and workspace; if applicable, explicitly migrate earlier history from each original surface while connected to the right account. Confirm account-specific separation if switching keys.
 - [ ] Review errors without secret data. Share only selection, status code, redacted shape, symptom and expected behavior. No full private API response required.
 
 Release only after installed browser and live account checks, fixing any blocking misinterpretation, unsafe suggestion, key leak or unwanted request/notification behavior.
