@@ -32,7 +32,8 @@ describe("inventory response adapter", () => {
   it("supports item_id, amount and type fields and excludes equipped rows", () => {
     expect(summarizeInventory({ inventory: [
       { item_id: 321, name: "Candy Item", amount: 7, type: "Candy" },
-      { id: 654, name: "Equipped Item", quantity: 1, equipped: true }
+      { id: 654, name: "Equipped Item", quantity: 1, equipped: true },
+      { id: 655, name: "Faction Item", amount: 5, faction_owned: true }
     ] })).toEqual([
       { id: 321, name: "Candy Item", quantity: 7, category: "Candy" }
     ]);
