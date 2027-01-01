@@ -679,7 +679,9 @@ export function CompanionHud() {
                     <div className="tc-plan-summary">
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
                       <div><small>Projected final happy</small><strong>{happyPlan.projectedHappyAfterEcstasy.toLocaleString()}</strong></div>
-                      <div><small>Estimated purchase cost</small><strong>{'
+                      <div><small>Estimated purchase cost</small><strong>{'$'}{happyPlan.estimatedTotalCost.toLocaleString()}</strong></div>
+                      <div><small>Cash budget</small><strong>{happyPlan.budgetConfigured ? '$' + activePreset!.cashBudget.toLocaleString() : "Not set"}</strong></div>
+                      <div><small>Budget status</small><strong className={happyPlan.withinBudget ? "tc-budget-ok" : "tc-budget-over"}>{!happyPlan.budgetConfigured ? "Not configured" : happyPlan.withinBudget ? "Within budget" : '$' + happyPlan.budgetShortfall.toLocaleString() + " over"}</strong></div>
                       <div><small>Xanax happy bonus</small><strong>{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
                       <div><small>Company special bonus</small><strong>{(companySpecialGain * companySpecialUses).toLocaleString()}</strong></div>
                       <div><small>Booster cooldown added</small><strong>{happyPlan.boosterCooldownMinutes.toLocaleString()} min</strong></div>
