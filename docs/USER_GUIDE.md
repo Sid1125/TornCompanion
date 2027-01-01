@@ -57,6 +57,6 @@ Open Progress. Enter the verified current and target amounts for your SYM II ben
 - API key: Chrome session storage only.
 - Account snapshots, jump history, training history and goal progress: local IndexedDB.
 - Preferences and small jump presets: Chrome Sync storage.
-- No Companion backend, analytics or third-party data sharing.
+- No Companion backend, analytics or third-party data sharing. See [Privacy & API Usage](PRIVACY_AND_API_USAGE.md) for the full disclosure.
 - API calls occur only after a user action.
 - The extension does not scrape Torn pages, make hidden non-API requests, bypass CAPTCHA, or automate gameplay actions.
