@@ -15,6 +15,7 @@ import { summarizeSymStock, type SymStockProgress } from "../../api/stocks";
 import { calculateGoalProgress } from "../../api/progress";
 import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
+import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
 import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
@@ -118,6 +119,10 @@ export function CompanionHud() {
   const [dailyReminderName,setDailyReminderName]=useState("Check energy and nerve");
   const [dailyReminderMinutes,setDailyReminderMinutes]=useState("60");
   const [meritCandidates,setMeritCandidates]=useState<MeritCandidate[]>([]);
+  const [honorRows,setHonorRows]=useState<HonorEntry[]>([]);
+  const [honorLoading,setHonorLoading]=useState(false);
+  const [honorCategory,setHonorCategory]=useState("");
+  const [honorUpdatedAt,setHonorUpdatedAt]=useState<number>();
   const [meritName,setMeritName]=useState("");
   const [meritRequirement,setMeritRequirement]=useState("");
   const [meritRemaining,setMeritRemaining]=useState("1");
@@ -359,8 +364,8 @@ export function CompanionHud() {
     }
   }
 
-  async function loadSelection(selection: string): Promise<unknown | undefined> {
-    const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_SELECTION", selection });
+  async function loadSelection(selection: string, category?: string): Promise<unknown | undefined> {
+    const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_SELECTION", selection, category });
     if (!result.ok) {
       if (result.connected === false) setConnected(false);
       setSelectionErrors(current => ({ ...current, [selection]: result.error ?? "Selection unavailable." }));
@@ -369,6 +374,30 @@ export function CompanionHud() {
     setSelectionErrors(current => { const next = { ...current }; delete next[selection]; return next; });
     setSelectionData(current => ({ ...current, [selection]: result.data }));
     return result.data;
+  }
+
+  async function loadHonors() {
+    setHonorLoading(true); setError("");
+    try {
+      const [catalogue, unlocked] = await Promise.all([
+        send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"honors"}),
+        loadSelection("honors")
+      ]);
+      if (!catalogue.ok) throw new Error(catalogue.error ?? "Honor catalogue unavailable.");
+      if (unlocked === undefined) throw new Error("Your unlocked honors could not be read. Check that your API key includes Minimal access.");
+      let merged = mergeHonorData(catalogue.data, unlocked);
+      if (!merged.length) throw new Error("Torn returned an honor response shape this version does not recognize; no honor requirements were guessed.");
+      if (honorCategory) {
+        const detail = await loadSelection("honors", honorCategory);
+        if (detail !== undefined) {
+          const detailedRows = mergeHonorData(detail, unlocked);
+          if (detailedRows.length) merged = merged.map(row => detailedRows.find(x=>x.id===row.id) ?? row);
+        }
+      }
+      setHonorRows(merged);
+      setHonorUpdatedAt(Date.now());
+    } catch(e) { setError(e instanceof Error ? e.message : "Could not load honors."); }
+    finally { setHonorLoading(false); }
   }
 
   async function loadTraining() {
@@ -917,7 +946,9 @@ export function CompanionHud() {
               <div className="tc-plan-editor"><b>Local reminder</b><input className="tc-input" value={dailyReminderName} onChange={e=>setDailyReminderName(e.target.value)}/><input className="tc-input" type="number" min="1" value={dailyReminderMinutes} onChange={e=>setDailyReminderMinutes(e.target.value)}/><button className="tc-primary" onClick={()=>void setCooldownReminder(dailyReminderName,Math.max(60,Number(dailyReminderMinutes)||60)*60)}>Set reminder</button></div>
               <p className="tc-muted">Freshness: {updatedAt ? Math.max(0,Math.round((clockNow-updatedAt)/60000))+" min old" : "unknown"}. No background Torn polling.</p></div>
           ) : tab === "merits" ? (
-            <div className="tc-module"><strong>Merit Hunter</strong><p className="tc-muted">No verified honors API integration yet. Add achievements from your honors page; entries are explicitly user-entered.</p>
+            <div className="tc-module"><strong>Merit Hunter</strong><p className="tc-muted">Torn's honor catalogue and your achieved honors are compared by ID. Requirement progress appears only where the API returns it for a selected category; honors without progress remain unverified.</p>
+              <div className="tc-plan-editor"><button className="tc-primary" onClick={()=>void loadHonors()} disabled={!connected||honorLoading}>{honorLoading?"Loading honors…":"Sync unlocked honors & catalogue"}</button><select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories (unlocked only)</option>{[...new Set(honorRows.map(h=>h.category).filter((x):x is string=>Boolean(x)))].map(x=><option key={x} value={x}>{x}</option>)}</select><small>{honorUpdatedAt?("Synced "+new Date(honorUpdatedAt).toLocaleString()):"Not synced yet"} · {honorRows.filter(h=>h.unlocked).length} unlocked / {honorRows.length} catalogued</small></div>
+              {honorRows.filter(h=>!h.unlocked).slice(0,60).map(h=><div className="tc-history-row" key={h.id}><strong>{h.name}</strong><small>{h.category??"Uncategorised"} · {h.progressLabel??h.description??"Requirement progress not supplied by this API response"}</small></div>)}
               <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>{const next=[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered" as const,unlocked:false}];void chrome.storage.local.set({meritCandidates:next});return next;});setMeritName("");}}>Add honor</button></div>
               {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</div>
           ) : tab === "advisor" ? (
