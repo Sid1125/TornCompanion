@@ -40,7 +40,7 @@ npm test
 npm run build
 ```
 
-Load the generated `dist/` directory through `chrome://extensions` with Developer mode enabled. See [installation guide](docs/INSTALL.md).
+Load the generated `dist/` directory through `chrome://extensions` with Developer mode enabled. See [installation guide](docs/INSTALL.md) and [user guide](docs/USER_GUIDE.md).
 
 ## Storage and security
 
@@ -49,6 +49,8 @@ Load the generated `dist/` directory through `chrome://extensions` with Develope
 - Current API responses are held in the active UI session.
 - Never commit API keys, tokens, passwords or personal account data.
 - No backend or third-party analytics are used by this prototype.
+
+See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-use disclosure.
 
 ## Compliance
 
