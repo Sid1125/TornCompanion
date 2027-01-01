@@ -1,0 +1,80 @@
+import { openDB } from "idb";
+
+export interface JumpHistoryRecord {
+  id: string;
+  createdAt: number;
+  presetName: string;
+  energyBefore: number;
+  energyAfter?: number;
+  happyBefore: number;
+  targetHappy: number;
+  projectedHappy: number;
+  estimatedSpend: number;
+  notes: string;
+}
+export interface SymGoalRecord {
+  id: "sym-ii-benefit";
+  label: string;
+  current: number;
+  target: number;
+  updatedAt: number;
+  notes: string;
+}
+export interface TrainingSnapshot {
+  id: string;
+  capturedAt: number;
+  source: "torn-api";
+  stats: Record<string, number>;
+  gymName?: string;
+  gymDots?: number;
+}
+export interface FinanceSnapshot {
+  id: string;
+  capturedAt: number;
+  source: "torn-api";
+  money: unknown;
+  networth: unknown;
+  stocks: unknown;
+}
+const DB_NAME = "torn-companion";
+const DB_VERSION = 1;
+const dbPromise = openDB(DB_NAME, DB_VERSION, {
+  upgrade(db) {
+    if (!db.objectStoreNames.contains("jumpHistory")) db.createObjectStore("jumpHistory", { keyPath: "id" });
+    if (!db.objectStoreNames.contains("symGoals")) db.createObjectStore("symGoals", { keyPath: "id" });
+    if (!db.objectStoreNames.contains("trainingSnapshots")) db.createObjectStore("trainingSnapshots", { keyPath: "id" });
+    if (!db.objectStoreNames.contains("financeSnapshots")) db.createObjectStore("financeSnapshots", { keyPath: "id" });
+  }
+});
+export async function saveJumpHistory(record: JumpHistoryRecord): Promise<void> {
+  const db = await dbPromise;
+  await db.put("jumpHistory", record);
+}
+export async function listJumpHistory(): Promise<JumpHistoryRecord[]> {
+  const db = await dbPromise;
+  return (await db.getAll("jumpHistory")).sort((a, b) => b.createdAt - a.createdAt);
+}
+export async function saveSymGoal(goal: SymGoalRecord): Promise<void> {
+  const db = await dbPromise;
+  await db.put("symGoals", goal);
+}
+export async function getSymGoal(): Promise<SymGoalRecord | undefined> {
+  const db = await dbPromise;
+  return db.get("symGoals", "sym-ii-benefit");
+}
+export async function saveTrainingSnapshot(snapshot: TrainingSnapshot): Promise<void> {
+  const db = await dbPromise;
+  await db.put("trainingSnapshots", snapshot);
+}
+export async function listTrainingSnapshots(): Promise<TrainingSnapshot[]> {
+  const db = await dbPromise;
+  return (await db.getAll("trainingSnapshots")).sort((a, b) => b.capturedAt - a.capturedAt);
+}
+export async function saveFinanceSnapshot(snapshot: FinanceSnapshot): Promise<void> {
+  const db = await dbPromise;
+  await db.put("financeSnapshots", snapshot);
+}
+export async function listFinanceSnapshots(): Promise<FinanceSnapshot[]> {
+  const db = await dbPromise;
+  return (await db.getAll("financeSnapshots")).sort((a, b) => b.capturedAt - a.capturedAt);
+}
