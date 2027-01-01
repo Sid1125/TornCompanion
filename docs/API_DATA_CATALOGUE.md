@@ -2,32 +2,32 @@
 
 ## Read-only v2 resources currently requested
 
-- `user/basic`
-- `user/bars`
-- `user/cooldowns`
+- GET /v2/user/basic
+- GET /v2/user/bars
+- GET /v2/user/cooldowns
 
-Torn documents API v2 as a read-only interface. The app makes requests only after the player presses Refresh. Each selection is requested independently so a key missing permission for one selection does not hide successful results from the others.
+Torn documents API v2 as a read-only interface. These three resources are requested only after the player presses Refresh. Requests are sequential to avoid continuing with a key that the API has rejected. A permission error on one selection does not hide the other successfully retrieved sections.
 
-## Dashboard field mapping
+## Response mapping
 
-The dashboard adapter currently recognizes these response fields when present:
+The dashboard adapter recognizes the API v2 response wrappers:
 
-- Basic: `name`, `level`, `status.description` or `status.state`.
-- Bars: `energy`, `nerve`, `happy`, `life`, each with numeric `current` and `maximum`.
-- Cooldowns: `drug`, `medical`, `booster`, each with numeric `time` or `remaining` seconds.
+- Basic: profile.name, profile.level, profile.status.description or profile.status.state.
+- Bars: bars.energy, bars.nerve, bars.happy, bars.life, each with numeric current and maximum.
+- Cooldowns: cooldowns.drug, cooldowns.medical, cooldowns.booster, each a numeric number of seconds remaining (zero means ready).
 
-The mapper is deliberately defensive: absent, malformed or differently shaped fields are shown as unavailable, never fabricated. Validate against an actual response from the user's key before expanding the field map.
+The adapter tolerates older/unwrapped and object-shaped cooldown values, but the API v2 mapping above is the primary contract. Missing, malformed or differently shaped values are shown as unavailable rather than fabricated. Cooldowns are displayed as a snapshot at refresh time, not a live countdown.
 
 ## API key handling
 
 - User enters their own 16-character key.
-- Service worker stores it in `chrome.storage.session`.
+- Service worker stores it in chrome.storage.session.
 - It is not written to sync storage, IndexedDB, repository files or logs.
-- Requests go directly to `api.torn.com`.
+- Requests go directly to api.torn.com.
 - Disconnect removes the session key.
 
-## Rate and request policy
+## Request policy
 
-Torn documents a rolling limit of 100 requests per user per minute and recommends requesting only the data needed. This prototype uses three explicit requests per manual refresh and does not poll automatically.
+Torn documents a rolling limit of 100 individual requests per user per minute and warns that repeated invalid-key requests may temporarily block an IP. The extension uses three sequential requests per manual refresh and stops if Torn reports an invalid/disabled key. It does not poll automatically.
 
 Official reference: https://www.torn.com/api.html
