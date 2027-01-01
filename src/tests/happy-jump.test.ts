@@ -74,7 +74,7 @@ describe("verified happy jump planner", () => {
     expect(within.budgetConfigured).toBe(true);
     expect(within.withinBudget).toBe(true);
     expect(within.feasible).toBe(true);
-    const over = calculateHappyJump({ currentHappy: 0, targetHappy: 50, ecstasyEnabled: false, happyMultiplier: 1, cashBudget: 2000, additionalCost: 1500, items: [{ ...candy, ownedQuantity: 0, unitPrice: 1000, marketQuantity: 100 }] });
+    const over = calculateHappyJump({ currentHappy: 0, targetHappy: 50, ecstasyEnabled: false, happyMultiplier: 1, cashBudget: 2000, additionalCost: 500, items: [{ ...candy, ownedQuantity: 0, unitPrice: 1000, marketQuantity: 100 }] });
     expect(over.budgetShortfall).toBe(500);
     expect(over.withinBudget).toBe(false);
     expect(over.feasible).toBe(false);
