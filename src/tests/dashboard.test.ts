@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDashboardSnapshot, formatDuration } from "../api/dashboard";
+import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds } from "../api/dashboard";
 
 describe("dashboard response mapping", () => {
   it("maps the API v2 profile wrapper, bars and numeric cooldown seconds", () => {
@@ -45,6 +45,11 @@ describe("dashboard response mapping", () => {
     expect(snapshot.bars.energy).toBeUndefined();
     expect(snapshot.cooldowns.booster).toBeUndefined();
     expect(snapshot.cooldowns.drug).toBeUndefined();
+  });
+  it("ticks cooldowns down from the last refresh without going negative", () => {
+    expect(remainingCooldownSeconds(3600, 100000, 130000)).toBe(3570);
+    expect(remainingCooldownSeconds(10, 100000, 120000)).toBe(0);
+    expect(remainingCooldownSeconds(10, 120000, 100000)).toBe(10);
   });
   it("formats cooldowns into compact readable durations", () => {
     expect(formatDuration(0)).toBe("0s");
