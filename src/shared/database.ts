@@ -78,3 +78,15 @@ export async function listFinanceSnapshots(): Promise<FinanceSnapshot[]> {
   const db = await dbPromise;
   return (await db.getAll("financeSnapshots")).sort((a, b) => b.capturedAt - a.capturedAt);
 }
+
+export async function clearLocalRecords(): Promise<void> {
+  const db = await dbPromise;
+  const tx = db.transaction(["jumpHistory", "symGoals", "trainingSnapshots", "financeSnapshots"], "readwrite");
+  await Promise.all([
+    tx.objectStore("jumpHistory").clear(),
+    tx.objectStore("symGoals").clear(),
+    tx.objectStore("trainingSnapshots").clear(),
+    tx.objectStore("financeSnapshots").clear(),
+    tx.done
+  ]);
+}
