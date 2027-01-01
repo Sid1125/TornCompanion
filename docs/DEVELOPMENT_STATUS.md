@@ -74,5 +74,5 @@
 - Added user/travel and user/travelinventory snapshots; travelinventory may require Limited access. Failures are surfaced instead of silently treating unavailable data as empty.
 - Added stock-portfolio matching by stock ID against the public stock catalogue, with unknown prices left unknown.
 - Added live itemmarket spread estimates. Buy cost, quantity, fees and time remain user inputs; quote freshness uses Torn's cache timestamp when available and a lowest listing is not treated as a guaranteed sale.
-- Added/updated unit tests for honors, stock portfolio, finance and endpoint routing. The latest CI run is tracked at https://github.com/Sid1125/TornCompanion/actions/runs/53130531398.
+- Added/updated unit tests for honors, stock portfolio, finance and endpoint routing. The latest source CI run passed at https://github.com/Sid1125/TornCompanion/actions/runs/53130637761 (20 test files, 73 tests, typecheck, production build and ZIP packaging).
 - Remaining: verify actual response fixtures against the user's key, refine any response-shape mismatches from real Torn data, and run the Chrome/Torn in-game smoke test. No API key or account data was requested or accessed during this implementation pass.
