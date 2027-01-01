@@ -17,6 +17,6 @@ export function calculateGoalProgress(current: number, target: number): GoalProg
   };
 }
 export function calculateStatDelta(previous: Record<string, number>, current: Record<string, number>): Record<string, number> {
-  const keys = new Set([...Object.keys(previous), ...Object.keys(current)]);
-  return Object.fromEntries([...keys].map(key => [key, (Number.isFinite(current[key]) ? current[key] : 0) - (Number.isFinite(previous[key]) ? previous[key] : 0)]));
+  const keys = Object.keys(previous).filter(key => Number.isFinite(previous[key]) && Number.isFinite(current[key]));
+  return Object.fromEntries(keys.map(key => [key, current[key] - previous[key]]));
 }
