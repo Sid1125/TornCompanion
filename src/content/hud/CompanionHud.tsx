@@ -455,8 +455,11 @@ export function CompanionHud() {
       const stocks = await loadSelection("stocks");
       const travel = await loadSelection("travel");
       const travelInventory = await loadSelection("travelinventory");
-      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined) {
-        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory });
+      const bankRatesResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"bank"});
+      const bankRates = bankRatesResult.ok ? bankRatesResult.data : undefined;
+      if (bankRates !== undefined) setSelectionData(current=>({...current,bankRates}));
+      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined || bankRates !== undefined) {
+        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory, bankRates });
         const rows = await listFinanceSnapshots();
         if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
       }
@@ -919,6 +922,10 @@ export function CompanionHud() {
                 return <div className="tc-plan-summary">
                   <div><small>Wallet</small><strong>{summary.wallet === undefined ? "Unavailable" : "$" + summary.wallet.toLocaleString()}</strong></div>
                   <div><small>City bank</small><strong>{summary.cityBank === undefined && summary.bank === undefined ? "Unavailable" : "$" + (summary.cityBank ?? summary.bank)!.toLocaleString()}</strong></div>
+                  {summary.cityBankInvested !== undefined && <div><small>Bank principal</small><strong>{"$"+summary.cityBankInvested.toLocaleString()}</strong></div>}
+                  {summary.cityBankProjectedProfit !== undefined && <div><small>Bank maturity profit</small><strong>{"$"+summary.cityBankProjectedProfit.toLocaleString()}</strong></div>}
+                  {summary.cityBankTimeLeft !== undefined && <div><small>Bank time left</small><strong>{formatDuration(summary.cityBankTimeLeft)}</strong></div>}
+                  {summary.cityBankRate !== undefined && <div><small>Bank rate</small><strong>{summary.cityBankRate+"%"}</strong></div>}
                   <div><small>Vault</small><strong>{summary.vault === undefined ? "Unavailable" : "$" + summary.vault.toLocaleString()}</strong></div>
                   <div><small>Cayman bank</small><strong>{summary.caymanBank === undefined ? "Unavailable" : "$" + summary.caymanBank.toLocaleString()}</strong></div>
                   <div><small>Company balance</small><strong>{summary.company === undefined ? "Unavailable" : "$" + summary.company.toLocaleString()}</strong></div>
@@ -929,7 +936,7 @@ export function CompanionHud() {
                 </div>;
               })()}
               {["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
-              <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
+              <details className="tc-raw-data"><summary>Inspect financial API data & public bank rates</summary>{["money", "networth", "stocks", "travel", "travelinventory", "bankRates"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
             </div>
           ) : tab === "progress" ? (
             <div className="tc-module">
