@@ -48,7 +48,7 @@ Load the generated `dist/` directory through `chrome://extensions` with Develope
 
 ## Compliance
 
-- Use documented Torn API v2 endpoints and read-only requests.
+- Use documented Torn API endpoints and read-only requests; user inventory currently uses its documented API v1 selection.
 - Request only the selections needed by a feature.
 - No CAPTCHA bypass or undocumented endpoints.
 - No background scraping of Torn pages.
