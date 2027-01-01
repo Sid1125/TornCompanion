@@ -4,7 +4,7 @@ const KEY_NAME = "tornApiKey";
 type ApiSelection = "user/basic" | "user/bars" | "user/cooldowns";
 type ApiSection =
   | { ok: true; data: unknown }
-  | { ok: false; error: string };
+  | { ok: false; error: string; errorCode?: number };
 
 async function getKey(): Promise<string | undefined> {
   const result = await chrome.storage.session.get(KEY_NAME);
@@ -19,7 +19,9 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 
   if (!response.ok || payload?.error) {
     const message = payload?.error?.error ?? `Torn API returned HTTP ${response.status}`;
-    const error = new Error(message) as Error & { code?: number };\n    error.code = payload?.error?.code;\n    throw error;
+    const error = new Error(message) as Error & { code?: number };
+    error.code = payload?.error?.code;
+    throw error;
   }
   return payload;
 }
@@ -30,7 +32,8 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Unexpected API error.",\n      errorCode: typeof error === "object" && error !== null && "code" in error && typeof error.code === "number" ? error.code : undefined
+      error: error instanceof Error ? error.message : "Unexpected API error.",
+      errorCode: typeof error === "object" && error !== null && "code" in error && typeof error.code === "number" ? error.code : undefined
     };
   }
 }
