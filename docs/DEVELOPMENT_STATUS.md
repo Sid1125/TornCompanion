@@ -22,7 +22,7 @@
 
 - Dashboard mapping and selection-isolation changes passed CI.
 - Manual jump planner calculator and tests passed CI.
-- The latest planner UI and key-handling changes are being validated by GitHub Actions.
+- The latest planner UI, key-handling, version and documentation changes passed GitHub Actions: typecheck, tests and production build.
 
 ## Not yet verified in a live Torn account
 
