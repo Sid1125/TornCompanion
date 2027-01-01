@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-package-lock
+      - name: Report production dependency audit
+        run: npm audit --omit=dev --json > audit-production.json || true; node -e 'const a=require("./audit-production.json"); console.log(JSON.stringify(a.metadata?.vulnerabilities ?? {}, null, 2)); for (const [name, item] of Object.entries(a.vulnerabilities ?? {})) console.log(name, item.severity, item.fixAvailable);'
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
