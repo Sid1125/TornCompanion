@@ -55,7 +55,7 @@ export function buildTornSelectionUrl(selection: string, apiKey: string): string
 export function buildNextInventoryUrl(next: string, apiKey: string): string | undefined {
   if (!next.trim()) return undefined;
   const url = new URL(next, TORN_API_V2);
-  if (url.origin !== TORN_API_V2 || url.pathname !== "/v2/user/inventory") {
+  if (url.origin !== new URL(TORN_API_V2).origin || url.pathname !== "/v2/user/inventory") {
     throw new Error("Torn returned an unexpected inventory pagination URL.");
   }
   if (!url.searchParams.has("key")) url.searchParams.set("key", apiKey);
