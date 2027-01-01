@@ -2,7 +2,8 @@ export interface VerifiedHappyItem {
   name: string;
   baseHappy: number;
   sourceUrl: string;
-  category: "candy" | "booster" | "drug";
+  category: "candy" | "booster" | "drug" | "special";
+  cooldownMinutes?: number;
   energyGain?: number;
 }
 const WIKI_HAPPY = "https://wiki.torn.com/wiki/Happy";
@@ -10,8 +11,8 @@ export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
   ...[
     "Bag of Bon Bons", "Bag of Chocolate Kisses", "Box of Bon Bons",
     "Box of Extra Strong Mints", "Box of Sweet Hearts", "Lollipop", "Box of Chocolate Bars"
-  ].map(name => ({ name, baseHappy: 25, sourceUrl: WIKI_HAPPY, category: "candy" as const })),
-  { name: "Big Box of Chocolate Bars", baseHappy: 35, sourceUrl: WIKI_HAPPY, category: "candy" },
+  ].map(name => ({ name, baseHappy: 25, sourceUrl: WIKI_HAPPY, category: "candy" as const, cooldownMinutes: 30 })),
+  { name: "Big Box of Chocolate Bars", baseHappy: 35, sourceUrl: WIKI_HAPPY, category: "candy", cooldownMinutes: 30 },
   { name: "Bag of Candy Kisses", baseHappy: 50, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Chocolate Egg", baseHappy: 50, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Bag of Bloody Eyeballs", baseHappy: 75, sourceUrl: WIKI_CANDY, category: "candy" },
@@ -24,6 +25,8 @@ export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
   { name: "Pixie Sticks", baseHappy: 150, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Birthday Cupcake", baseHappy: 250, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Erotic DVD", baseHappy: 2500, sourceUrl: WIKI_HAPPY, category: "booster" },
+  { name: "Feathery Hotel Coupon", baseHappy: 500, cooldownMinutes: 360, sourceUrl: WIKI_HAPPY, category: "special" },
+  { name: "Yellow Easter Egg", baseHappy: 10000, cooldownMinutes: 360, sourceUrl: WIKI_HAPPY, category: "special" },
   { name: "Xanax", baseHappy: 75, energyGain: 250, sourceUrl: "https://wiki.torn.com/wiki/Drug", category: "drug" }
 ];
 function normalize(name: string): string {
