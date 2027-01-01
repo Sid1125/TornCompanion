@@ -338,7 +338,7 @@ export function CompanionHud() {
     try {
       const result = await send<ApiReply & {data?:MarketPriceSummary}>({type:"COMPANION_MARKET_PRICE",itemId});
       if (!result.ok || !result.data?.lowestListingPrice) throw new Error(result.error ?? "No current lowest listing quote was returned.");
-      const opportunity: MoneyOpportunity = { id:crypto.randomUUID(),name:"Item #"+itemId+" market spread",kind:"trading",principal:buyCost*quantity,grossReturn:(result.data.lowestListingPrice-buyCost)*quantity,fees,hours,risk:"medium",updatedAt:result.data.cacheTimestamp!==undefined?(result.data.cacheTimestamp<1e12?result.data.cacheTimestamp*1000:result.data.cacheTimestamp):(result.updatedAt??Date.now()),source:"torn-api",notes:"Lowest public listing is a sell-price proxy, not a guaranteed sale; listing depth and competition can change." };
+      const opportunity: MoneyOpportunity = { id:crypto.randomUUID(),name:"Item #"+itemId+" market spread",kind:moneyKind,principal:buyCost*quantity,grossReturn:(result.data.lowestListingPrice-buyCost)*quantity,fees,hours,risk:"medium",updatedAt:result.data.cacheTimestamp!==undefined?(result.data.cacheTimestamp<1e12?result.data.cacheTimestamp*1000:result.data.cacheTimestamp):(result.updatedAt??Date.now()),source:"torn-api",notes:"Lowest public listing is a sell-price proxy, not a guaranteed sale; listing depth and competition can change." };
       setMarketQuotes(current=>({...current,[itemId]:result.data!}));
       setMoneyOpportunities(current=>{const next=[opportunity,...current];void chrome.storage.local.set({moneyOpportunities:next});return next;});
     } catch(e) { setError(e instanceof Error ? e.message : "Could not calculate market spread."); }
@@ -460,6 +460,13 @@ export function CompanionHud() {
       const stockCatalogueResult = await send<ApiReply & {data?:unknown}>({type:"COMPANION_TORN_SELECTION",selection:"stocks"});
       const stockCatalogue = stockCatalogueResult.ok ? stockCatalogueResult.data : undefined;
       if (bankRates !== undefined || stockCatalogue !== undefined) setSelectionData(current=>({...current,bankRates,stockCatalogue}));
+      if (money !== undefined) {
+        const bankSummary = summarizeFinance(money, {});
+        if (bankSummary.cityBankInvested !== undefined && bankSummary.cityBankProjectedProfit !== undefined) {
+          const bankOpportunity: MoneyOpportunity = { id:"bank-active-investment",name:"Current city-bank investment",kind:"bank",principal:bankSummary.cityBankInvested,grossReturn:bankSummary.cityBankProjectedProfit,fees:0,hours:Math.max(0,(bankSummary.cityBankTimeLeft??0)/3600),risk:"low",updatedAt:Date.now(),source:"torn-api",notes:"Existing investment only. No new deposit or rollover is recommended; rate and maturity are taken from your account response when supplied." };
+          setMoneyOpportunities(current=>{const next=[bankOpportunity,...current.filter(x=>x.id!=="bank-active-investment")];void chrome.storage.local.set({moneyOpportunities:next});return next;});
+        }
+      }
       if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined || bankRates !== undefined || stockCatalogue !== undefined) {
         await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory, bankRates, stockCatalogue });
         const rows = await listFinanceSnapshots();
