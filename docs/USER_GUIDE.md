@@ -25,10 +25,11 @@ The extension does not need your Torn password.
 ## Happy-jump planning
 
 1. Refresh the Overview to retrieve current bars and cooldowns.
-2. Open Inventory and request the Candy category.
-3. The planner recognises only happiness items with a sourced base effect.
+2. Open Inventory and load the happy-jump inventory set (Candy, Booster, Drug and Special).
+3. Load the public Torn item catalogue so owned items and unowned purchasable items can be matched to item IDs.
 4. Request market quotes individually for items you may need to buy.
-5. Open Jump Planner, choose a target happiness and confirm any active modifiers.
+5. Open Jump Planner, choose a target happiness and confirm active candy, Grocery Store, Sweet Shop, Adult Novelties and cooldown modifiers.
+6. Review Xanax energy and happiness contribution together; the same doses are counted once.
 6. Optionally enable the Ecstasy calculation. This is a planning calculation only; check cooldown and overdose risk in-game.
 7. Review the required owned quantities, purchase quantities, estimated cost and warnings.
 8. Use the manual checklist and record the result after you finish.
@@ -50,7 +51,7 @@ Open Finance and press Refresh finances. Money, networth and stock selections ma
 
 ## SYM II and jump history
 
-Open Progress. Enter the verified current and target amounts for your SYM II benefit goal. This is a manual tracker because the extension does not yet have a confirmed API field for that specific upgrade requirement. Jump results can be recorded from the planner and are stored locally in IndexedDB.
+Open Progress and refresh SYM holdings. The tracker reads user stock holdings and the public stock catalogue to calculate completed blocks, the next share increment and its estimated current cost. The separate cash goal is manual; the default target is 300m and should be checked against your current plan. Jump results can be recorded from the planner and are stored locally in IndexedDB.
 
 ## Privacy and scripting compliance
 
@@ -60,3 +61,8 @@ Open Progress. Enter the verified current and target amounts for your SYM II ben
 - No Companion backend, analytics or third-party data sharing. See [Privacy & API Usage](PRIVACY_AND_API_USAGE.md) for the full disclosure.
 - API calls occur only after a user action.
 - The extension does not scrape Torn pages, make hidden non-API requests, bypass CAPTCHA, or automate gameplay actions.
+
+
+## Local reminders
+
+On Overview, use the drug cooldown reminder button to schedule a local Chrome notification. The reminder is based on the last successful API snapshot and does not poll Torn or confirm that the cooldown is actually ready; verify in-game.
