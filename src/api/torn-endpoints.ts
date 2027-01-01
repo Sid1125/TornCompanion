@@ -38,9 +38,13 @@ export function buildUserSelectionUrl(selection: string, apiKey: string): string
   return url.toString();
 }
 
-export function buildTornSelectionUrl(selection: string, apiKey: string): string {
-  if (selection !== "stocks") throw new Error("Unsupported Torn selection.");
+export function buildTornSelectionUrl(selection: string, apiKey: string, offset = 0, limit = 250): string {
+  if (selection !== "stocks" && selection !== "items") throw new Error("Unsupported Torn selection.");
   const url = new URL(`https://api.torn.com/v2/torn/${selection}`);
   if (apiKey.trim()) url.searchParams.set("key", apiKey);
+  if (selection === "items") {
+    url.searchParams.set("offset", String(Math.max(0, Math.floor(offset))));
+    url.searchParams.set("limit", String(Math.min(250, Math.max(1, Math.floor(limit)))));
+  }
   return url.toString();
 }
