@@ -8,6 +8,11 @@ describe("Torn v2 endpoint builders", () => {
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
+  it("caps inventory page size and supports offset pagination", () => {
+    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All", 100, 500));
+    expect(url.searchParams.get("offset")).toBe("100");
+    expect(url.searchParams.get("limit")).toBe("100");
+  });
   it("rejects unsupported inventory categories", () => {
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "")).toThrow();
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "Unknown")).toThrow();
