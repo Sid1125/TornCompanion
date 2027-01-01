@@ -82,6 +82,7 @@ export function CompanionHud() {
   const [itemCatalogueLoading, setItemCatalogueLoading] = useState(false);
   const [itemCatalogueUpdatedAt, setItemCatalogueUpdatedAt] = useState<number>();
   const [itemCatalogueRaw, setItemCatalogueRaw] = useState<unknown>();
+  const [itemCatalogueTruncated, setItemCatalogueTruncated] = useState(false);
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [marketQuotes, setMarketQuotes] = useState<Record<number, MarketPriceSummary>>({});
   const [marketLoadingId, setMarketLoadingId] = useState<number>();
@@ -282,6 +283,7 @@ export function CompanionHud() {
       setItemCatalogueRaw(result.data);
       const entries = summarizeItemCatalogue(result.data);
       setItemCatalogue(entries);
+      setItemCatalogueTruncated(Boolean((result.data as { truncated?: boolean } | undefined)?.truncated));
       setItemCatalogueUpdatedAt(result.updatedAt);
       if (!entries.length) throw new Error("The item catalogue response was received, but no item IDs were recognised. Inspect the raw response.");
     } catch (e) {
@@ -723,7 +725,7 @@ export function CompanionHud() {
               </button>
               <button className="tc-primary" onClick={() => void loadHappyInventory()} disabled={!connected || inventoryLoading}>{inventoryLoading ? "Loading jump inventory…" : "Load happy-jump inventory (Candy + Booster + Drug + Special)"}</button>
               <button className="tc-secondary" onClick={() => void loadItemCatalogue()} disabled={itemCatalogueLoading}>{itemCatalogueLoading ? "Loading item IDs…" : itemCatalogue.length ? "Refresh public item catalogue" : "Load public item catalogue"}</button>
-              {itemCatalogue.length > 0 && <p className="tc-muted">{itemCatalogue.length.toLocaleString()} item IDs loaded · {itemCatalogueUpdatedAt ? new Date(itemCatalogueUpdatedAt).toLocaleTimeString() : "—"}</p>}
+              {itemCatalogue.length > 0 && <p className="tc-muted">{itemCatalogue.length.toLocaleString()} item IDs loaded · {itemCatalogueUpdatedAt ? new Date(itemCatalogueUpdatedAt).toLocaleTimeString() : "—"}{itemCatalogueTruncated ? " · catalogue capped at 2,500 rows" : ""}</p>}
               {itemCatalogueRaw !== undefined && itemCatalogue.length === 0 && <details className="tc-raw-data"><summary>Inspect raw public item catalogue</summary><pre>{pretty(itemCatalogueRaw)}</pre></details>}
               {inventoryData !== undefined && (
                 <>
