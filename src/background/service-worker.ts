@@ -19,7 +19,7 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 
   if (!response.ok || payload?.error) {
     const message = payload?.error?.error ?? `Torn API returned HTTP ${response.status}`;
-    throw new Error(message);
+    const error = new Error(message) as Error & { code?: number };\n    error.code = payload?.error?.code;\n    throw error;
   }
   return payload;
 }
@@ -30,7 +30,7 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Unexpected API error."
+      error: error instanceof Error ? error.message : "Unexpected API error.",\n      errorCode: typeof error === "object" && error !== null && "code" in error && typeof error.code === "number" ? error.code : undefined
     };
   }
 }
@@ -65,11 +65,28 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const key = await getKey();
         if (!key) throw new Error("Connect your Torn API key first.");
 
-        const [basic, bars, cooldowns] = await Promise.all([
-          safeSelection("user/basic", key),
-          safeSelection("user/bars", key),
-          safeSelection("user/cooldowns", key)
-        ]);
+        // Validate the key with one request first. Torn warns that repeated
+        // requests with an invalid key can trigger a temporary IP block.
+        const basic = await safeSelection("user/basic", key);
+        if (!basic.ok && [2, 13, 18].includes(basic.errorCode ?? -1)) {
+          await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({ ok: false, error: basic.error });
+          return;
+        }
+
+        const bars = await safeSelection("user/bars", key);
+        if (!bars.ok && [2, 13, 18].includes(bars.errorCode ?? -1)) {
+          await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({ ok: false, error: bars.error });
+          return;
+        }
+
+        const cooldowns = await safeSelection("user/cooldowns", key);
+        if (!cooldowns.ok && [2, 13, 18].includes(cooldowns.errorCode ?? -1)) {
+          await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({ ok: false, error: cooldowns.error });
+          return;
+        }
 
         sendResponse({
           ok: true,
