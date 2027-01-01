@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type DashboardSnapshot } from "../../api/dashboard";
 import { calculateJumpPlan } from "../../api/jump-planner";
+import { summarizeInventory } from "../../api/inventory";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
 type ApiReply = {
@@ -9,6 +10,7 @@ type ApiReply = {
   error?: string;
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection };
+  category?: string;
 };
 type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
 type JumpProgress = { presetId: string; checked: string[]; updatedAt: number };
@@ -59,7 +61,11 @@ export function CompanionHud() {
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
-  const [tab, setTab] = useState<"home" | "jump">("home");
+  const [tab, setTab] = useState<"home" | "jump" | "inventory">("home");
+  const [inventoryCategory, setInventoryCategory] = useState("Candy");
+  const [inventoryData, setInventoryData] = useState<unknown>();
+  const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
+  const [inventoryLoading, setInventoryLoading] = useState(false);
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState("standard");
   const [progress, setProgress] = useState<JumpProgress>({ presetId: "standard", checked: [], updatedAt: Date.now() });
@@ -169,6 +175,24 @@ export function CompanionHud() {
     }
   }
 
+  async function loadInventory() {
+    setInventoryLoading(true);
+    setError("");
+    try {
+      const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_INVENTORY", category: inventoryCategory });
+      if (!result.ok) {
+        if (result.connected === false) setConnected(false);
+        throw new Error(result.error ?? "Inventory request failed.");
+      }
+      setInventoryData(result.data);
+      setInventoryUpdatedAt(result.updatedAt);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load inventory.");
+    } finally {
+      setInventoryLoading(false);
+    }
+  }
+
   async function savePreset() {
     const preset: Preset = {
       id: crypto.randomUUID(),
@@ -213,6 +237,7 @@ export function CompanionHud() {
           <nav className="tc-tabs">
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
             <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
+            <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
           </nav>
 
           {showSettings && (
@@ -283,7 +308,7 @@ export function CompanionHud() {
                 </div>
               )}
             </>
-          ) : (
+          ) : tab === "jump" ? (
             <div className="tc-jump">
               <label className="tc-label">Saved jump preset</label>
               <select className="tc-input" value={selectedPreset} onChange={e => {
@@ -355,6 +380,36 @@ export function CompanionHud() {
                 <button className="tc-secondary" onClick={savePreset}>Save preset</button>
               </div>
               <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+            </div>
+          ) : (
+            <div className="tc-inventory">
+              <strong>Read-only inventory</strong>
+              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
+              <label className="tc-label">Torn inventory category
+                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
+              </label>
+              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
+                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
+              </button>
+              {inventoryData !== undefined && (
+                <>
+                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
+                  {summarizeInventory(inventoryData).length > 0 ? (
+                    <div className="tc-inventory-list">
+                      {summarizeInventory(inventoryData).map((item, index) => (
+                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
+                          <strong>{item.name}</strong>
+                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
+                  <details className="tc-raw-data">
+                    <summary>Inspect raw inventory response</summary>
+                    <pre>{pretty(inventoryData)}</pre>
+                  </details>
+                </>
+              )}
             </div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
