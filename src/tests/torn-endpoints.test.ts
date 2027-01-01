@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import { buildItemMarketUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
 
 describe("Torn v2 endpoint builders", () => {
-  it("uses v2 user inventory with optional category", () => {
+  it("uses v2 user inventory with a required supported category", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Candy"));
     expect(url.pathname).toBe("/v2/user/inventory");
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
+  });
+  it("rejects unsupported inventory categories", () => {
+    expect(() => buildUserInventoryUrl("abcdefghijklmnop", "")).toThrow();
+    expect(() => buildUserInventoryUrl("abcdefghijklmnop", "Unknown")).toThrow();
   });
   it("builds item market endpoint for a positive item ID", () => {
     const url = new URL(buildItemMarketUrl(123, ""));
