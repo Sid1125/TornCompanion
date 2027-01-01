@@ -1,6 +1,7 @@
 export interface MarketPriceSummary {
   averagePrice?: number;
   lowestListingPrice?: number;
+  lowestListingQuantity?: number;
   listingsCount?: number;
   cacheTimestamp?: number;
 }
@@ -15,10 +16,13 @@ export function summarizeMarketPrice(payload: unknown): MarketPriceSummary {
   const root = asRecord(payload);
   const itemmarket = asRecord(root?.itemmarket) ?? root;
   const listings = Array.isArray(itemmarket?.listings) ? itemmarket.listings : [];
-  const prices = listings.map(row => positive(asRecord(row)?.price)).filter((n): n is number => n !== undefined);
+  const validListings = listings.map(asRecord).filter((row): row is Record<string, unknown> => !!row && positive(row.price) !== undefined);
+  const lowestListing = validListings.reduce<Record<string, unknown> | undefined>((best, row) => !best || (positive(row.price) ?? Infinity) < (positive(best.price) ?? Infinity) ? row : best, undefined);
+  const prices = validListings.map(row => positive(row.price)).filter((n): n is number => n !== undefined);
   return {
     averagePrice: positive(itemmarket?.average_price),
     lowestListingPrice: prices.length ? Math.min(...prices) : undefined,
+    lowestListingQuantity: lowestListing ? positive(lowestListing.amount) ?? positive(lowestListing.quantity) : undefined,
     listingsCount: positive(itemmarket?.listings_count) ?? positive(itemmarket?.total),
     cacheTimestamp: positive(itemmarket?.cache_timestamp)
   };
