@@ -66,3 +66,6 @@ Open Progress and refresh SYM holdings. The tracker reads user stock holdings an
 ## Local reminders
 
 On Overview, use the drug cooldown reminder button to schedule a local Chrome notification. The reminder is based on the last successful API snapshot and does not poll Torn or confirm that the cooldown is actually ready; verify in-game.
+
+
+For the final live-account checks, follow [Real-account Test Plan](REAL_ACCOUNT_TEST_PLAN.md). Never share your API key or raw account response.
