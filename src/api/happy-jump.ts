@@ -5,6 +5,7 @@ export interface HappyItemOption {
   ownedQuantity: number;
   unitPrice: number;
   source: "verified-game-reference" | "manual";
+  category?: "candy" | "booster";
 }
 export interface HappyJumpInput {
   currentHappy: number;
@@ -55,7 +56,7 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
     .filter(item => item.itemId > 0 && item.name.trim() && item.happyGain > 0)
     .map(item => ({
       ...item,
-      happyPerItem: Math.max(1, Math.floor(item.happyGain * multiplier)),
+      happyPerItem: Math.max(1, Math.floor(item.happyGain * (item.category === "candy" ? multiplier : 1))),
       ownedQuantity: Math.floor(safe(item.ownedQuantity)),
       unitPrice: safe(item.unitPrice)
     }));
