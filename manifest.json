@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Torn Companion",
-  "version": "0.2.0",
-  "description": "A local-first, in-game companion for Torn.",
+  "version": "0.4.0",
+  "description": "A local-first, assisted companion for Torn: planning, tracking and read-only dashboards.",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": ["https://api.torn.com/*"],
   "background": { "service_worker": "src/background/service-worker.ts", "type": "module" },
