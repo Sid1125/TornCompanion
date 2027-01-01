@@ -378,7 +378,8 @@ export function CompanionHud() {
   async function refreshSymStock() {
     setSymStockLoading(true);
     try {
-      const userStocks = selectionData.stocks ?? await loadSelection("stocks");
+      const userStocks = await loadSelection("stocks");
+      if (!userStocks) throw new Error("Could not read your stock holdings. Check that your API key has Limited access to user/stocks.");
       const marketResult = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_TORN_SELECTION", selection: "stocks" });
       if (!marketResult.ok) throw new Error(marketResult.error ?? "Torn stock catalogue unavailable.");
       const progress = summarizeSymStock(userStocks, marketResult.data);
