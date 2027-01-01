@@ -13,10 +13,10 @@
 - GET /v2/user/money (Limited access)
 - GET /v2/user/networth (Limited access)
 - GET /torn/?selections=items (API v1 public item ID catalogue)
-- GET /torn/?selections=stocks (API v1 public stock metadata)
+- GET /v2/torn/stocks (API v2 public stock metadata)
 - GET /v2/market/{itemId}/itemmarket (public market quote)
 
-Torn's API is read-only. The dashboard uses API v2 for basic, bars and cooldowns. The inventory selection uses the API v2 user inventory endpoint and is requested separately only when the player opens Inventory and presses Load. The full public item and stock catalogues use their API v1 selections; the API v2 item-details route requires explicit item IDs and is not a replacement for the all-items catalogue. Requests are sequential to avoid continuing with a key that the API has rejected. A permission error on one selection does not hide the other successfully retrieved sections.
+Torn's API is read-only. The dashboard uses API v2 for basic, bars and cooldowns. The inventory selection uses the API v2 user inventory endpoint and is requested separately only when the player opens Inventory and presses Load. The full public item catalogue uses its API v1 selection; stock metadata uses the stable API v2 `/torn/stocks` endpoint. The API v2 item-details route requires explicit item IDs and is not a replacement for the all-items catalogue. Requests are sequential to avoid continuing with a key that the API has rejected. A permission error on one selection does not hide the other successfully retrieved sections.
 
 ## Response mapping
 
