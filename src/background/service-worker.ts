@@ -1,4 +1,4 @@
-import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
+import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl, buildTornSelectionUrl } from "../api/torn-endpoints";
 import { summarizeInventory } from "../api/inventory";
 import { summarizeMarketPrice } from "../api/market";
 
@@ -135,6 +135,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           throw new Error("Torn item-market lookup failed.");
         }
         sendResponse({ ok: true, data: summarizeMarketPrice(payload), itemId, updatedAt: Date.now() });
+        return;
+      }
+
+      if (message?.type === "COMPANION_TORN_SELECTION") {
+        const key = await getKey();
+        if (!key) throw new Error("Connect your Torn API key first.");
+        const selection = String(message.selection ?? "");
+        const url = buildTornSelectionUrl(selection, key);
+        const response = await fetch(url, { method: "GET", cache: "no-store" });
+        const payload = await response.json() as { error?: { error?: string; code?: number } };
+        if (!response.ok || payload?.error) {
+          const code = payload?.error?.code;
+          if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn API request failed.", errorCode: code });
+          return;
+        }
+        sendResponse({ ok: true, data: payload, selection, updatedAt: Date.now() });
         return;
       }
 
