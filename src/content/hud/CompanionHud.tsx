@@ -88,6 +88,8 @@ export function CompanionHud() {
   const [happyMultiplier, setHappyMultiplier] = useState(1);
   const [ecstasyEnabled, setEcstasyEnabled] = useState(false);
   const [groceryAbsorption, setGroceryAbsorption] = useState(false);
+  const [adultNoveltiesTenStar, setAdultNoveltiesTenStar] = useState(false);
+  const [boosterCooldownReduction, setBoosterCooldownReduction] = useState(0);
   const [companySpecialGain, setCompanySpecialGain] = useState(1000);
   const [companySpecialUses, setCompanySpecialUses] = useState(0);
   const [selectionData, setSelectionData] = useState<Record<string, unknown>>({});
@@ -429,11 +431,12 @@ export function CompanionHud() {
         const itemId = inventoryItem?.id ?? catalogueItem?.id;
         if (!itemId) return [];
         return [{
-          itemId, name: known.name, happyGain: known.baseHappy,
+          itemId, name: known.name, happyGain: known.name === "Erotic DVD" && adultNoveltiesTenStar ? 5000 : known.baseHappy,
           ownedQuantity: inventoryItem?.quantity ?? 0,
           unitPrice: marketQuotes[itemId]?.lowestListingPrice ?? 0,
           source: "verified-game-reference" as const,
-          category: known.category
+          category: known.category,
+          cooldownMinutes: known.cooldownMinutes
         }];
       })
     : [];
@@ -442,7 +445,8 @@ export function CompanionHud() {
     currentHappy: snapshot?.bars.happy?.current ?? 0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier,
     candyExtraMultiplier: groceryAbsorption ? 1.1 : 1,
-    otherHappyBonus: companySpecialGain * companySpecialUses + energyPrep.xanaxHappyBonus, items: happyInventory.filter(item => item.category !== "drug")
+    otherHappyBonus: companySpecialGain * companySpecialUses + energyPrep.xanaxHappyBonus,
+    boosterCooldownReduction, items: happyInventory.filter(item => item.category !== "drug")
   });
   const currentPath = window.location.pathname.toLowerCase();
   const pageContext = currentPath.includes("gym.php") ? "Gym" :
@@ -636,6 +640,14 @@ export function CompanionHud() {
                     </div>
                     <p className="tc-muted">Xanax is a drug (+250 energy, +75 happy, 360–480 minute cooldown). Review cooldown, addiction, overdose risk and your own plan before doing anything in-game. The same planned Xanax doses are counted once for energy and happy; no drug is ever used automatically.</p>
                     <label className="tc-step"><input type="checkbox" checked={groceryAbsorption} onChange={e => setGroceryAbsorption(e.target.checked)} /><span>7* Grocery Store Absorption (+10% candy happy; confirm you have it)</span></label>
+                    <label className="tc-step"><input type="checkbox" checked={adultNoveltiesTenStar} onChange={e => setAdultNoveltiesTenStar(e.target.checked)} /><span>10* Adult Novelties: Erotic DVD gives 5,000 happy instead of 2,500</span></label>
+                    <label className="tc-label">Booster cooldown reduction
+                      <select className="tc-input" value={boosterCooldownReduction} onChange={e => setBoosterCooldownReduction(Number(e.target.value))}>
+                        <option value="0">None</option>
+                        <option value="0.1">3* Grocery Store Fast Metabolism (−10%)</option>
+                        <option value="0.25">10* Restaurant Professional Metabolism (−25%)</option>
+                      </select>
+                    </label>
                     <div className="tc-plan-input-grid">
                       <label className="tc-label">Company special
                         <select className="tc-input" value={companySpecialGain} onChange={e => setCompanySpecialGain(Number(e.target.value))}>
@@ -722,7 +734,7 @@ export function CompanionHud() {
                         const quote = item.id ? marketQuotes[item.id] : undefined;
                         return (
                           <div className="tc-inventory-row" key={item.id ?? item.name + index}>
-                            <div><strong>{item.name}</strong><small>{known ? known.baseHappy + " base happy" + (known.energyGain ? " · +" + known.energyGain + " energy" : "") : "No verified happy effect"}</small></div>
+                            <div><strong>{item.name}</strong><small>{known ? known.baseHappy + " base happy" + (known.energyGain ? " · +" + known.energyGain + " energy" : "") + (known.cooldownMinutes ? " · " + known.cooldownMinutes + "m cooldown" : "") : "No verified happy effect"}</small></div>
                             <span>{item.quantity === undefined ? "Qty unavailable" : "×" + item.quantity.toLocaleString()}</span>
                             {known && item.id && <button className="tc-secondary" onClick={() => void loadMarketQuote(item.id!)} disabled={marketLoadingId === item.id}>{marketLoadingId === item.id ? "…" : quote?.lowestListingPrice ? "$" + quote.lowestListingPrice.toLocaleString() : "Quote"}</button>}
                           </div>
