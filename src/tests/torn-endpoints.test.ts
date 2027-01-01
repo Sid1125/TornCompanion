@@ -50,6 +50,7 @@ describe("Torn API endpoint builders", () => {
     expect(new URL(buildUserSelectionUrl("travelinventory", "abcdefghijklmnop")).pathname).toBe("/v2/user/travelinventory");
     expect(new URL(buildTornSelectionUrl("honors", "abcdefghijklmnop")).pathname).toBe("/v2/torn/honors");
     expect(new URL(buildTornSelectionUrl("merits", "abcdefghijklmnop")).pathname).toBe("/v2/torn/merits");
+    expect(new URL(buildTornSelectionUrl("bank", "abcdefghijklmnop")).pathname).toBe("/v2/torn/bank");
     expect(() => buildUserSelectionUrl("attacks", "abcdefghijklmnop")).toThrow();
   });
 });
