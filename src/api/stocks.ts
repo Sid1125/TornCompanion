@@ -1,0 +1,60 @@
+export interface SymStockProgress {
+  stockId?: number;
+  sharesOwned: number;
+  baseBlockShares: number;
+  blocksOwned: number;
+  nextBlockShares: number;
+  nextTargetShares: number;
+  sharesRemaining: number;
+  currentSharePrice?: number;
+  estimatedNextBlockCost?: number;
+  benefitDescription?: string;
+  frequencyDays?: number;
+}
+type Rec = Record<string, unknown>;
+function rec(value: unknown): Rec | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Rec : undefined;
+}
+function num(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+function rows(payload: unknown): unknown[] {
+  const root = rec(payload);
+  return Array.isArray(root?.stocks) ? root.stocks : Array.isArray(payload) ? payload : [];
+}
+function stockName(value: Rec): string {
+  return typeof value.name === "string" ? value.name.toLowerCase() : "";
+}
+export function summarizeSymStock(userStocks: unknown, marketStocks: unknown): SymStockProgress | undefined {
+  const market = rows(marketStocks).map(rec).filter((v): v is Rec => !!v);
+  const definition = market.find(item =>
+    String(item.acronym ?? "").toUpperCase() === "SYM" || stockName(item).includes("symbiotic ltd")
+  );
+  if (!definition) return undefined;
+  const id = num(definition.id);
+  const user = rows(userStocks).map(rec).filter((v): v is Rec => !!v)
+    .find(item => num(item.id) === id || (id === undefined && String(item.acronym ?? "").toUpperCase() === "SYM"));
+  const sharesOwned = num(user?.shares) ?? 0;
+  const bonus = rec(definition.bonus);
+  const marketData = rec(definition.market);
+  const baseBlockShares = num(bonus?.requirement) ?? 500000;
+  if (baseBlockShares <= 0) return undefined;
+  const blocksOwned = Math.max(0, Math.floor(Math.log2(sharesOwned / baseBlockShares + 1)));
+  const nextBlockShares = baseBlockShares * (2 ** blocksOwned);
+  const nextTargetShares = baseBlockShares * ((2 ** (blocksOwned + 1)) - 1);
+  const sharesRemaining = Math.max(0, nextTargetShares - sharesOwned);
+  const currentSharePrice = num(marketData?.price);
+  return {
+    stockId: id,
+    sharesOwned,
+    baseBlockShares,
+    blocksOwned,
+    nextBlockShares,
+    nextTargetShares,
+    sharesRemaining,
+    currentSharePrice,
+    estimatedNextBlockCost: currentSharePrice === undefined ? undefined : sharesRemaining * currentSharePrice,
+    benefitDescription: typeof bonus?.description === "string" ? bonus.description : undefined,
+    frequencyDays: num(bonus?.frequency)
+  };
+}
