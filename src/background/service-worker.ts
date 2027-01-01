@@ -16,18 +16,14 @@ async function getKey(): Promise<string | undefined> {
   return result[KEY_NAME];
 }
 
-const selectionCacheTtl: Record<ApiSelection, number> = {
-  "user/basic": 5 * 60_000,
-  "user/bars": 30_000,
-  "user/cooldowns": 30_000
-};
+import { API_SELECTION_CACHE_TTL_MS, barReminderDelaySeconds, isFreshCache } from "../api/intelligence";
 const selectionInFlight = new Map<ApiSelection, Promise<unknown>>();
 
 async function requestSelection(selection: ApiSelection, key: string): Promise<unknown> {
   const cacheKey = "tc:api-cache:" + selection.replace("/", ":");
   const cached = await chrome.storage.local.get(cacheKey);
   const entry = cached[cacheKey] as { data?: unknown; updatedAt?: number } | undefined;
-  if (entry && typeof entry.updatedAt === "number" && Date.now() - entry.updatedAt < selectionCacheTtl[selection] && entry.data !== undefined) {
+  if (entry && typeof entry.updatedAt === "number" && isFreshCache(entry.updatedAt, API_SELECTION_CACHE_TTL_MS[selection]) && entry.data !== undefined) {
     return entry.data;
   }
   const pending = selectionInFlight.get(selection);
@@ -128,6 +124,39 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
   }
 }
 
+async function syncBarReminders(payload: unknown): Promise<void> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+  const root = payload as Record<string, unknown>;
+  const bars = root.bars && typeof root.bars === "object" ? root.bars as Record<string, unknown> : root;
+  for (const key of ["energy", "nerve"] as const) {
+    const raw = bars[key];
+    const alarmName = "tc-auto:" + key;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      await chrome.alarms.clear(alarmName);
+      continue;
+    }
+    const item = raw as Record<string, unknown>;
+    const delay = barReminderDelaySeconds({
+      current: Number(item.current),
+      maximum: Number(item.maximum),
+      increment: Number(item.increment),
+      interval: Number(item.interval)
+    });
+    if (delay === undefined) {
+      await chrome.alarms.clear(alarmName);
+      continue;
+    }
+    await chrome.alarms.clear(alarmName);
+    await chrome.alarms.create(alarmName, { when: Date.now() + Math.max(1, delay) * 1000 });
+  }
+}
+
+async function clearCachedAccountData(): Promise<void> {
+  const all = await chrome.storage.local.get(null);
+  const keys = Object.keys(all).filter(name => name.startsWith("tc:api-cache:"));
+  if (keys.length) await chrome.storage.local.remove(keys);
+}
+
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name.startsWith("tc-reminder:") || alarm.name.startsWith("tc-auto:")) {
     const label = alarm.name.startsWith("tc-auto:") ? alarm.name.slice("tc-auto:".length) + " cooldown" : alarm.name.slice("tc-reminder:".length) || "Torn reminder";
@@ -155,12 +184,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const key = String(message.key ?? "").trim();
         if (!/^[a-zA-Z0-9]{16}$/.test(key)) throw new Error("Torn API keys must be 16 characters.");
         await chrome.storage.session.set({ [KEY_NAME]: key });
+        await clearCachedAccountData();
         sendResponse({ ok: true });
         return;
       }
 
       if (message?.type === "COMPANION_CLEAR_KEY") {
         await chrome.storage.session.remove(KEY_NAME);
+        await clearCachedAccountData();
+        for (const name of ["energy", "nerve", "drug", "booster", "medical"]) await chrome.alarms.clear("tc-auto:" + name);
         sendResponse({ ok: true });
         return;
       }
@@ -312,6 +344,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return;
         }
         if (cooldowns.ok) await syncCooldownReminders(cooldowns.data);
+        if (bars.ok) await syncBarReminders(bars.data);
 
         sendResponse({
           ok: true,

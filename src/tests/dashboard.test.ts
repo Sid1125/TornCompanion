@@ -57,3 +57,22 @@ describe("dashboard response mapping", () => {
     expect(formatDuration(3660)).toBe("1h 1m");
   });
 });
+
+
+describe("account intelligence policy", () => {
+  it("accepts only unexpired cache entries", async () => {
+    const { isFreshCache } = await import("../api/intelligence");
+    expect(isFreshCache(1_000, 30_000, 30_999)).toBe(true);
+    expect(isFreshCache(1_000, 30_000, 31_000)).toBe(false);
+    expect(isFreshCache(2_000, 30_000, 1_999)).toBe(false);
+  });
+
+  it("estimates energy/nerve readiness only when regeneration fields are present", async () => {
+    const { secondsUntilBarFull, barReminderDelaySeconds } = await import("../api/intelligence");
+    const bar = { current: 100, maximum: 150, increment: 5, interval: 600 };
+    expect(secondsUntilBarFull(bar)).toBe(6_000);
+    expect(barReminderDelaySeconds(bar)).toBe(5_700);
+    expect(secondsUntilBarFull({ current: 100, maximum: 150, increment: 0, interval: 600 })).toBeUndefined();
+    expect(secondsUntilBarFull({ current: 150, maximum: 150, increment: 5, interval: 600 })).toBe(0);
+  });
+});
