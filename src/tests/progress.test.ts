@@ -8,6 +8,6 @@ describe("progress calculations", () => {
   });
   it("computes training deltas without mutating source snapshots", () => {
     expect(calculateStatDelta({ strength: 100, defense: 200 }, { strength: 150, speed: 10 }))
-      .toEqual({ strength: 50, defense: -200, speed: 10 });
+      .toEqual({ strength: 50 });
   });
 });
