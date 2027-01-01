@@ -1,4 +1,5 @@
-import { buildInventoryRequestUrl } from "../api/inventory";
+import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
+import { summarizeMarketPrice } from "../api/market";
 
 const API_BASE = "https://api.torn.com/v2";
 const KEY_NAME = "tornApiKey";
@@ -29,7 +30,7 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
-  const url = buildInventoryRequestUrl(category, key);
+  const url = buildUserInventoryUrl(key, category);
   const response = await fetch(url, { method: "GET", cache: "no-store" });
   const payload = await response.json() as { error?: { error?: string; code?: number } };
   if (!response.ok || payload?.error) {
@@ -75,6 +76,35 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       if (message?.type === "COMPANION_GET_STATUS") {
         sendResponse({ ok: true, connected: Boolean(await getKey()) });
+        return;
+      }
+
+      if (message?.type === "COMPANION_MARKET_PRICE") {
+        const itemId = Number(message.itemId);
+        const url = buildItemMarketUrl(itemId, "");
+        const response = await fetch(url, { method: "GET", cache: "no-store" });
+        const payload = await response.json() as unknown;
+        if (!response.ok || (payload && typeof payload === "object" && "error" in payload)) {
+          throw new Error("Torn item-market lookup failed.");
+        }
+        sendResponse({ ok: true, data: summarizeMarketPrice(payload), itemId, updatedAt: Date.now() });
+        return;
+      }
+
+      if (message?.type === "COMPANION_SELECTION") {
+        const key = await getKey();
+        if (!key) throw new Error("Connect your Torn API key first.");
+        const selection = String(message.selection ?? "");
+        const url = buildUserSelectionUrl(selection, key);
+        const response = await fetch(url, { method: "GET", cache: "no-store" });
+        const payload = await response.json() as { error?: { error?: string; code?: number } };
+        if (!response.ok || payload?.error) {
+          const code = payload?.error?.code;
+          if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+          sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn API request failed.", errorCode: code });
+          return;
+        }
+        sendResponse({ ok: true, data: payload, selection, updatedAt: Date.now() });
         return;
       }
 
