@@ -31,6 +31,10 @@ describe("SYM stock benefit progress", () => {
     expect(result.blocksOwned).toBe(1);
     expect(result.estimatedNextBlockCost).toBe(300000000);
   });
+  it("rejects unknown user or market stock schemas instead of assuming zero shares", () => {
+    expect(summarizeSymStock({}, market)).toBeUndefined();
+    expect(summarizeSymStock({ stocks: [] }, {})).toBeUndefined();
+  });
   it("does not invent market price when missing", () => {
     const result = summarizeSymStock({ stocks: [{ id: 42, shares: 100000 }] }, { stocks: [{ id: 42, name: "Symbiotic Ltd.", bonus: { requirement: 500000 } }] })!;
     expect(result.currentSharePrice).toBeUndefined();
