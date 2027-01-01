@@ -247,7 +247,7 @@ export function CompanionHud() {
     setInventoryLoading(true);
     setError("");
     try {
-      const categories = ["Candy", "Booster", "Drug"];
+      const categories = ["Candy", "Booster", "Drug", "Special"];
       const pages: unknown[] = [];
       for (const category of categories) {
         const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_INVENTORY", category });
@@ -424,7 +424,7 @@ export function CompanionHud() {
   const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
   const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
   const inventoryRows = summarizeInventory(inventoryData);
-  const happyInventory = Boolean((inventoryData as { schemaRecognised?: boolean } | undefined)?.schemaRecognised) && inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug")
+  const happyInventory = Boolean((inventoryData as { schemaRecognised?: boolean } | undefined)?.schemaRecognised) && inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug") && inventoryCoverage.includes("Special")
     ? VERIFIED_HAPPY_ITEMS.flatMap(known => {
         const inventoryItem = inventoryRows.find(item => item.name.toLowerCase() === known.name.toLowerCase());
         const catalogueItem = itemCatalogue.find(item => item.name.toLowerCase() === known.name.toLowerCase());
@@ -680,7 +680,7 @@ export function CompanionHud() {
                     {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
                     {energyPrep.xanaxToBuy > 0 && !energyPrep.priceKnown && <p className="tc-section-warning">Xanax purchase price is unknown. Request a market quote before relying on the total.</p>}
                     {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
-                    {(!inventoryCoverage.includes("Candy") || !inventoryCoverage.includes("Booster") || !inventoryCoverage.includes("Drug") || itemCatalogue.length === 0) && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadHappyJumpData(); }} disabled={!connected || inventoryLoading || itemCatalogueLoading}>Load complete happy-jump data</button>}
+                    {(!inventoryCoverage.includes("Candy") || !inventoryCoverage.includes("Booster") || !inventoryCoverage.includes("Drug") || !inventoryCoverage.includes("Special") || itemCatalogue.length === 0) && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadHappyJumpData(); }} disabled={!connected || inventoryLoading || itemCatalogueLoading}>Load complete happy-jump data</button>}
                     <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
                     <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Candy modifiers and company specials are assumptions; confirm your faction, book, event, company star level and available job points. Your 8* Sweet Shop setting preselects the 5* Gluttony special, but no uses are assumed until you enter them. Market prices are fetched only when you request a quote.</p>
                   </div>
@@ -717,7 +717,7 @@ export function CompanionHud() {
               <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading}>
                 {inventoryLoading ? "Loading inventory…" : "Load inventory"}
               </button>
-              <button className="tc-primary" onClick={() => void loadHappyInventory()} disabled={!connected || inventoryLoading}>{inventoryLoading ? "Loading jump inventory…" : "Load happy-jump inventory (Candy + Booster + Drug)"}</button>
+              <button className="tc-primary" onClick={() => void loadHappyInventory()} disabled={!connected || inventoryLoading}>{inventoryLoading ? "Loading jump inventory…" : "Load happy-jump inventory (Candy + Booster + Drug + Special)"}</button>
               <button className="tc-secondary" onClick={() => void loadItemCatalogue()} disabled={itemCatalogueLoading}>{itemCatalogueLoading ? "Loading item IDs…" : itemCatalogue.length ? "Refresh public item catalogue" : "Load public item catalogue"}</button>
               {itemCatalogue.length > 0 && <p className="tc-muted">{itemCatalogue.length.toLocaleString()} item IDs loaded · {itemCatalogueUpdatedAt ? new Date(itemCatalogueUpdatedAt).toLocaleTimeString() : "—"}</p>}
               {inventoryData !== undefined && (
