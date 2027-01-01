@@ -3,16 +3,18 @@ import { hasInventoryRowsSchema, summarizeInventory } from "../api/inventory";
 import { buildUserInventoryUrl } from "../api/torn-endpoints";
 
 describe("inventory API request", () => {
-  it("uses the documented v2 user inventory endpoint and category parameter", () => {
+  it("uses the documented v1 user inventory selection and category parameter", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Candy"));
     expect(url.origin).toBe("https://api.torn.com");
-    expect(url.pathname).toBe("/v2/user/inventory");
+    expect(url.pathname).toBe("/user/");
+    expect(url.searchParams.get("selections")).toBe("inventory");
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
   it("uses the All category for a complete inventory snapshot", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All"));
-    expect(url.pathname).toBe("/v2/user/inventory");
+    expect(url.pathname).toBe("/user/");
+    expect(url.searchParams.get("selections")).toBe("inventory");
     expect(url.searchParams.get("cat")).toBe("All");
   });
 });
