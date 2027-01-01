@@ -40,8 +40,8 @@ export function summarizeHonorCatalogue(payload: unknown): HonorEntry[] {
     const row = rec(raw); if (!row) return [];
     const id = num(row.id); if (id === undefined) return [];
     const progressObj = rec(row.progress);
-    const current = num(progressObj?.current) ?? num(row.current);
-    const target = num(progressObj?.maximum) ?? num(progressObj?.target) ?? num(row.requirement);
+    const current = num(progressObj?.current) ?? num(row.current) ?? num(row.progress);
+    const target = num(progressObj?.maximum) ?? num(progressObj?.target) ?? num(progressObj?.required) ?? num(row.requirement) ?? num(row.required);
     const achievedAt = num(row.timestamp) ?? num(row.achieved_at);
     const unlocked = row.achieved === true || row.unlocked === true || achievedAt !== undefined || row.status === "achieved";
     return [{
