@@ -1,5 +1,6 @@
-const API_BASE = "https://api.torn.com/v2";
 import { buildInventoryRequestUrl } from "../api/inventory";
+
+const API_BASE = "https://api.torn.com/v2";
 const KEY_NAME = "tornApiKey";
 
 type ApiSelection = "user/basic" | "user/bars" | "user/cooldowns";
