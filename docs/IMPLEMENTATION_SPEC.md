@@ -24,7 +24,7 @@
 
 ## API
 
-Use documented Torn API v2 endpoints only. Implement a typed adapter with schema validation, request deduplication, conservative polling and caching. Verify every field, selection and access level against current official documentation before enabling it. Respect current rate limits.
+Use documented Torn API v2 endpoints only; current user inventory and market itemmarket endpoints are included in the supported API catalogue. Implement a typed adapter with schema validation, request deduplication, conservative polling and caching. Verify every field, selection and access level against current official documentation before enabling it. Respect current rate limits.
 
 Candidate domains: profile, bars, cooldowns, personal stats, inventory, job points, merits, education, refills, stocks, money/net worth, travel, faction and company context where exposed and permitted.
 
@@ -36,16 +36,16 @@ Candidate domains: profile, bars, cooldowns, personal stats, inventory, job poin
 - Connection state and manual refresh.
 - Jump preset CRUD.
 - Guided jump checklist and state machine.
-- Verified energy, happiness and cooldown calculations.
-- Inventory checklist when permission is available.
-- Local jump history.
+- Sourced happiness item catalogue, user-confirmed candy modifiers, market-aware minimum-cost happy calculation, energy cap estimate and cooldown calculations.
+- Inventory and public item-market integration when permission/data is available.
+- IndexedDB jump history, training/finance snapshots and SYM II manual goal tracker.
 - SYM goal tracker using verified or manually entered values.
 - Sync preferences and compact presets.
 
 ### Later
-- Training and gym analytics.
+- Training and gym analytics with observed snapshot deltas.
 - Job point tracking.
-- Inventory valuation.
+- Inventory valuation and item-market quote integration.
 - Financial ledger and SYM projections.
 - Compliant contextual widgets.
 - What-if simulator, reports and exports.
