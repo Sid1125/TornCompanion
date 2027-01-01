@@ -155,9 +155,12 @@ export function CompanionHud() {
     const preset: Preset = {
       id: crypto.randomUUID(),
       name: newName.trim() || "New jump preset",
+      currentEnergy: 0,
       targetEnergy: 1000,
+      cashBudget: 0,
       happinessMethod: "Configure method",
-      notes: "Edit these details to match your routine."
+      notes: "Enter your own item quantities and current prices.",
+      items: []
     };
     const next = [...presets, preset];
     setPresets(next);
