@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculateHappyJump } from "../api/happy-jump";
 
-const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, source: "verified-game-reference" as const };
+const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, source: "verified-game-reference" as const, category: "candy" as const };
 
 describe("verified happy jump planner", () => {
   it("uses owned items before estimating purchases", () => {
