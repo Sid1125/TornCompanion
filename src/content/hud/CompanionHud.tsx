@@ -873,7 +873,7 @@ export function CompanionHud() {
               {["money", "networth", "stocks"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
               <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
             </div>
-          ) : (
+          ) : tab === "progress" ? (
             <div className="tc-module">
               <strong>Progress & history</strong>
               <div className="tc-plan-editor">
