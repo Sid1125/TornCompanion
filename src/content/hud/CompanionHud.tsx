@@ -3,7 +3,8 @@ import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type 
 import { calculateJumpPlan } from "../../api/jump-planner";
 import { summarizeInventory } from "../../api/inventory";
 import { USER_INVENTORY_CATEGORIES } from "../../api/torn-endpoints";
-import { findVerifiedHappyItem } from "../../api/happy-items";
+import { findVerifiedHappyItem, VERIFIED_HAPPY_ITEMS } from "../../api/happy-items";
+import { summarizeItemCatalogue, type ItemCatalogueEntry } from "../../api/item-catalogue";
 import { calculateHappyJump } from "../../api/happy-jump";
 import { calculateEnergyPrep } from "../../api/energy-prep";
 import { calculateStatDelta } from "../../api/progress";
@@ -76,6 +77,10 @@ export function CompanionHud() {
   const [inventoryCategory, setInventoryCategory] = useState("All");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
+  const [inventoryCoverage, setInventoryCoverage] = useState<string[]>([]);
+  const [itemCatalogue, setItemCatalogue] = useState<ItemCatalogueEntry[]>([]);
+  const [itemCatalogueLoading, setItemCatalogueLoading] = useState(false);
+  const [itemCatalogueUpdatedAt, setItemCatalogueUpdatedAt] = useState<number>();
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [marketQuotes, setMarketQuotes] = useState<Record<number, MarketPriceSummary>>({});
   const [marketLoadingId, setMarketLoadingId] = useState<number>();
@@ -225,12 +230,54 @@ export function CompanionHud() {
         throw new Error(result.error ?? "Inventory request failed.");
       }
       setInventoryData(result.data);
+      setInventoryCoverage([inventoryCategory]);
       setInventoryUpdatedAt(result.updatedAt);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load inventory.");
     } finally {
       setInventoryLoading(false);
     }
+  }
+
+  async function loadHappyInventory() {
+    setInventoryLoading(true);
+    setError("");
+    try {
+      const categories = ["Candy", "Booster", "Drug"];
+      const pages: unknown[] = [];
+      for (const category of categories) {
+        const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_INVENTORY", category });
+        if (!result.ok) throw new Error(result.error ?? "Could not load " + category + " inventory.");
+        pages.push(result.data);
+      }
+      const combined = pages.flatMap(page => summarizeInventory(page));
+      setInventoryData({
+        inventory: combined,
+        pagesFetched: pages.reduce((sum, page) => sum + (Number((page as { pagesFetched?: number })?.pagesFetched) || 0), 0),
+        pagination: { total: combined.length },
+        rawFirstPage: pages
+      });
+      setInventoryCoverage(categories);
+      setInventoryUpdatedAt(Date.now());
+      setInventoryCategory("Candy");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load happy-jump inventory.");
+    } finally { setInventoryLoading(false); }
+  }
+
+  async function loadItemCatalogue() {
+    setItemCatalogueLoading(true);
+    setError("");
+    try {
+      const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_TORN_SELECTION", selection: "items" });
+      if (!result.ok) throw new Error(result.error ?? "Torn item catalogue unavailable.");
+      const entries = summarizeItemCatalogue(result.data);
+      setItemCatalogue(entries);
+      setItemCatalogueUpdatedAt(result.updatedAt);
+      if (!entries.length) throw new Error("The item catalogue response was received, but no item IDs were recognised. Inspect the raw response.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load item catalogue.");
+    } finally { setItemCatalogueLoading(false); }
   }
 
   async function loadMarketQuote(itemId: number) {
@@ -364,18 +411,22 @@ export function CompanionHud() {
   const activePreset = useMemo(() => presets.find(p => p.id === selectedPreset) ?? presets[0], [presets, selectedPreset]);
   const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
   const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
-  const happyInventory = summarizeInventory(inventoryData).flatMap(item => {
-    const known = findVerifiedHappyItem(item.name);
-    if (!known || !item.id) return [];
-    return [{
-      itemId: item.id, name: item.name, happyGain: known.baseHappy,
-      ownedQuantity: item.quantity ?? 0,
-      unitPrice: marketQuotes[item.id]?.lowestListingPrice ?? 0,
-      source: "verified-game-reference" as const,
-      category: known.category
-    }];
-  });
-  const xanaxItem = happyInventory.find(item => item.name.toLowerCase() === "xanax");
+  const inventoryRows = summarizeInventory(inventoryData);
+  const happyInventory = inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug")
+    ? VERIFIED_HAPPY_ITEMS.flatMap(known => {
+        const inventoryItem = inventoryRows.find(item => item.name.toLowerCase() === known.name.toLowerCase());
+        const catalogueItem = itemCatalogue.find(item => item.name.toLowerCase() === known.name.toLowerCase());
+        const itemId = inventoryItem?.id ?? catalogueItem?.id;
+        if (!itemId) return [];
+        return [{
+          itemId, name: known.name, happyGain: known.baseHappy,
+          ownedQuantity: inventoryItem?.quantity ?? 0,
+          unitPrice: marketQuotes[itemId]?.lowestListingPrice ?? 0,
+          source: "verified-game-reference" as const,
+          category: known.category
+        }];
+      })
+    : [];
   const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
   const happyPlan = calculateHappyJump({
     currentHappy: snapshot?.bars.happy?.current ?? 0,
@@ -641,6 +692,9 @@ export function CompanionHud() {
               <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading}>
                 {inventoryLoading ? "Loading inventory…" : "Load inventory"}
               </button>
+              <button className="tc-primary" onClick={() => void loadHappyInventory()} disabled={!connected || inventoryLoading}>{inventoryLoading ? "Loading jump inventory…" : "Load happy-jump inventory (Candy + Booster + Drug)"}</button>
+              <button className="tc-secondary" onClick={() => void loadItemCatalogue()} disabled={itemCatalogueLoading}>{itemCatalogueLoading ? "Loading item IDs…" : itemCatalogue.length ? "Refresh public item catalogue" : "Load public item catalogue"}</button>
+              {itemCatalogue.length > 0 && <p className="tc-muted">{itemCatalogue.length.toLocaleString()} item IDs loaded · {itemCatalogueUpdatedAt ? new Date(itemCatalogueUpdatedAt).toLocaleTimeString() : "—"}</p>}
               {inventoryData !== undefined && (
                 <>
                   <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
@@ -663,6 +717,18 @@ export function CompanionHud() {
                       })}
                     </div>
                   ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
+                  {happyInventory.length > 0 && (
+                    <div className="tc-inventory-list">
+                      <strong>Verified happy-jump catalogue</strong>
+                      {happyInventory.map(item => (
+                        <div className="tc-inventory-row" key={item.itemId}>
+                          <div><strong>{item.name}</strong><small>{item.happyGain} happy per item{item.name === "Xanax" ? " · 250 energy" : ""}</small></div>
+                          <span>Owned ×{item.ownedQuantity.toLocaleString()}</span>
+                          <button className="tc-secondary" onClick={() => void loadMarketQuote(item.itemId)} disabled={marketLoadingId === item.itemId}>{marketLoadingId === item.itemId ? "…" : marketQuotes[item.itemId]?.lowestListingPrice ? "$" + marketQuotes[item.itemId]!.lowestListingPrice!.toLocaleString() : "Quote"}</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <details className="tc-raw-data">
                     <summary>Inspect raw inventory response</summary>
                     <pre>{pretty(inventoryData)}</pre>
