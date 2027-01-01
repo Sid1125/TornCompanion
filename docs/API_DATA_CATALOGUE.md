@@ -38,7 +38,7 @@ The adapter tolerates older/unwrapped and object-shaped cooldown values, but the
 
 ## Request policy
 
-Torn documents a rolling limit of 100 individual requests per user per minute and warns that repeated invalid-key requests may temporarily block an IP. The extension uses three sequential requests per manual refresh and stops if Torn reports an invalid/disabled key. It does not poll automatically.
+Torn documents a rolling limit of 100 individual requests per user per minute and warns that repeated invalid-key requests may temporarily block an IP. The Overview refresh makes three sequential requests. Other modules issue only the specific selections requested by the user, and inventory pagination is bounded. Invalid/disabled keys are cleared immediately. No module polls automatically.
 
 Official reference: https://www.torn.com/api.html
 
@@ -48,4 +48,9 @@ Official reference: https://www.torn.com/api.html
 - User inventory: `GET https://api.torn.com/v2/user/inventory?cat=CATEGORY&key=...` (API v2, Minimal access). A supported category is required; the UI offers Torn's category enum, and requests one category at a time. Results are paginated in bounded 250-row pages.
 - Item market: `GET https://api.torn.com/v2/market/{itemId}/itemmarket` (Public access). The endpoint returns the item market's globally cached listings and average price; it is queried only when the user requests a quote for a recognised inventory item.
 - The inventory adapter validates item names and numeric quantities before allowing happy-jump planning. It requests Candy, Booster, Drug and Special categories in bounded 250-row pages; unrecognised or incomplete responses block planning instead of assuming zero owned items. The raw first page is retained for inspection.
-- Market quotes are time-stamped estimates. The cheapest currently returned listing is not a guaranteed executable purchase price.
+- Market quotes are time-stamped estimates. The lowest listing's available amount is tracked separately from its price. The jump optimiser only treats that quoted quantity as priced stock; any additional required quantity remains explicitly unpriced. Market listings are globally cached and are not a guaranteed executable purchase price.
+
+
+## Happy-jump rules references
+
+The item-effect catalogue is based on the official Torn Wiki pages for [Happy](https://wiki.torn.com/wiki/Happy), [Candy](https://wiki.torn.com/wiki/Candy), [Drug](https://wiki.torn.com/wiki/Drug), [Energy](https://wiki.torn.com/wiki/Energy), [Sweet Shop](https://wiki.torn.com/wiki/Sweet_Shop) and [Grocery Store](https://wiki.torn.com/wiki/Grocery_Store). User-confirmed modifiers are not inferred from the API. Company specials, faction candy bonuses, book effects, event multipliers and cooldown reductions must be checked by the player before relying on a plan.
