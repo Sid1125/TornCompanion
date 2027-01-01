@@ -25,6 +25,18 @@ describe("verified happy jump planner", () => {
     expect(plan.lines[0].happyPerItem).toBe(50);
     expect(plan.warnings.some(w => w.includes("multiplier"))).toBe(true);
   });
+  it("uses minimum total market cost rather than a greedy value-per-happy ratio", () => {
+    const plan = calculateHappyJump({
+      currentHappy: 0, targetHappy: 10, ecstasyEnabled: false, happyMultiplier: 1,
+      items: [
+        { itemId: 10, name: "Six happy", happyGain: 6, ownedQuantity: 0, unitPrice: 5, source: "manual", category: "candy" },
+        { itemId: 11, name: "Ten happy", happyGain: 10, ownedQuantity: 0, unitPrice: 9, source: "manual", category: "candy" }
+      ]
+    });
+    expect(plan.totalCost).toBe(9);
+    expect(plan.lines).toHaveLength(1);
+    expect(plan.lines[0].itemId).toBe(11);
+  });
   it("reports infeasible plans when no eligible items are configured", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
     expect(plan.feasible).toBe(false);
