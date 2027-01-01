@@ -3,13 +3,15 @@
 ## Before v1.0
 
 - [ ] Confirm user inventory response and category values with a real account.
-- [ ] Confirm item IDs, names and quantities against the API response.
+- [ ] Confirm the paginated public item catalogue resolves all happy-item IDs.
+- [ ] Confirm item names and numeric quantities across Candy, Booster, Drug and Special inventory categories.
 - [ ] Confirm item-market quote mapping against a real response.
 - [ ] Verify every enabled selection and required access level.
-- [ ] Verify happiness item values and modifiers against current game rules.
-- [ ] Test happy-jump calculations with owned items, quoted prices, unknown prices and Ecstasy option.
-- [ ] Test IndexedDB history persistence across extension reloads.
-- [ ] Test SYM II manual goal persistence and confirm the exact target with the user.
+- [ ] Verify candy, Xanax, DVD, special-item values, cooldowns, Sweet Shop/Grocery Store/Adult Novelties modifiers against current game rules.
+- [ ] Test happy-jump calculations with owned items, unowned catalogue items, market quotes, unknown prices, company bonuses, cooldown reductions and Ecstasy option.
+- [ ] Test IndexedDB jump history, SYM progress, training and finance snapshot persistence across extension reloads.
+- [ ] Test local drug and booster cooldown reminders.
+- [ ] Confirm SYM share holdings, block increments and market price with the user's Limited-access key; confirm the user's next-block cash goal.
 - [ ] Validate training and finance field mappings with real responses.
 - [ ] Verify HUD appearance on Torn pages at common viewport sizes.
 - [ ] Confirm the extension never scrapes inactive pages or performs gameplay actions.
