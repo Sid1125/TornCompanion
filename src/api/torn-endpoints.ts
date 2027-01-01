@@ -1,3 +1,4 @@
+export const TORN_API_V1 = "https://api.torn.com";
 export const TORN_API_V2 = "https://api.torn.com/v2";
 
 export const USER_INVENTORY_CATEGORIES = [
@@ -12,11 +13,15 @@ export function buildUserInventoryUrl(apiKey: string, category: string, offset =
   if (!USER_INVENTORY_CATEGORIES.some(value => value.toLowerCase() === normalized.toLowerCase())) {
     throw new Error("Choose a valid Torn inventory category.");
   }
-  const url = new URL(`${TORN_API_V2}/user/inventory`);
-  url.searchParams.set("key", apiKey);
+  // Torn's current selection table lists user -> inventory without a v2
+  // marker, so this is an API v1-only selection. v1 does not expose v2
+  // offset/limit pagination parameters for this endpoint.
+  void offset;
+  void limit;
+  const url = new URL(`${TORN_API_V1}/user/`);
+  url.searchParams.set("selections", "inventory");
   url.searchParams.set("cat", normalized);
-  url.searchParams.set("offset", String(Math.max(0, Math.floor(offset))));
-  url.searchParams.set("limit", String(Math.min(250, Math.max(1, Math.floor(limit)))));
+  url.searchParams.set("key", apiKey);
   return url.toString();
 }
 
