@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.5.0 — Happy-jump planning and data-integrity milestone
+
+- Corrected the user inventory integration to the documented Torn API v2 endpoint with category-scoped, bounded pagination.
+- Added explicit, user-triggered bulk market quote retrieval for recognised happy-jump items.
+- Authenticated public market requests with the session API key; invalid/disabled keys are surfaced and disconnected.
+- Passed the lowest quoted listing quantity into the bounded purchase optimiser so it does not assume the cheapest listing has unlimited stock.
+- Added a total happy-jump preparation budget, including the separately estimated Xanax cost, with over-budget warnings.
+- Added page-aware shortcuts from Gym, Items, Bank and Stocks pages to the corresponding Companion tools.
+- Preserved manual gameplay controls, session-only API key storage and read-only API access.
+- Added tests for market request authentication and total budget calculations.
+- CI typecheck, unit tests, production build and ZIP packaging passed for the pre-release implementation.
+
+## 0.4.0
+
+- Initial in-game dashboard, inventory integration, happy-jump planner, market lookup, history, SYM tracker, training and finance modules.
