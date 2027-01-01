@@ -12,6 +12,11 @@ describe("energy preparation calculator", () => {
     expect(calculateEnergyPrep(500, 500).xanaxNeeded).toBe(0);
     expect(calculateEnergyPrep(500, 1000, 250, 1, 100000)).toMatchObject({ xanaxNeeded: 2, xanaxOwnedUsed: 1, xanaxToBuy: 1, estimatedCost: 100000, priceKnown: true, xanaxHappyBonus: 150 });
   });
+  it("caps the displayed target but marks an impossible requested target infeasible", () => {
+    const result = calculateEnergyPrep(500, 1200);
+    expect(result.targetEnergy).toBe(1000);
+    expect(result.feasible).toBe(false);
+  });
   it("caps the target and reports overflow", () => {
     const result = calculateEnergyPrep(900, 1000);
     expect(result.xanaxNeeded).toBe(1);
