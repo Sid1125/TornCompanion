@@ -50,7 +50,7 @@ export function summarizeInventory(payload: unknown): InventoryItem[] {
 export function hasInventoryRowsSchema(payload: unknown): boolean {
   const rows = findRows(payload);
   return rows !== undefined && rows.every(row => {
-    const item = rec(row);
+    const item = asRecord(row);
     return typeof item?.name === "string" && (finite(item.quantity) ?? finite(item.amount) ?? finite(item.qty)) !== undefined;
   });
 }
