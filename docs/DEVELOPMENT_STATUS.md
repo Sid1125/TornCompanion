@@ -6,6 +6,7 @@
 - Persistent in-game HUD and expandable workspace.
 - Session-only API key entry through the service worker.
 - Explicit, read-only Torn API v2 requests for basic, bars and cooldowns.
+- On-demand user inventory request routed through the documented API v1 `user/?selections=inventory&cat=...` endpoint (inventory is not listed as a v2 selection).
 - Sequential key validation: invalid, paused or inactive keys are cleared after the first failing selection rather than issuing more requests.
 - Per-selection permission/error isolation for non-key errors.
 - Defensive dashboard adapter for the API v2 profile wrapper, bars and numeric cooldown seconds.
@@ -18,6 +19,8 @@
 - Manually checked jump preparation workflow.
 - Unit tests for dashboard mapping, jump planner arithmetic and jump workflow.
 - GitHub Actions CI for typecheck, tests and production build.
+- Inventory request URL builder with validation and unit tests.
+- Inventory response adapter tests for common shapes and malformed rows.
 - Installation and API data documentation.
 
 ## Verified
@@ -37,7 +40,7 @@
 
 ## Next engineering tasks
 
-1. Verify dashboard mapping with a real response, without sharing or committing the API key.
+1. Validate inventory category names and response fields against a live account (do not share the API key).
 2. Add a proper editable inventory catalogue to jump presets.
 3. Verify happiness and energy mechanics before calculating effects.
 4. Add IndexedDB jump history and SYM goal tracking.
