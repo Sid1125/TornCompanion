@@ -25,6 +25,25 @@ describe("verified happy jump planner", () => {
     expect(plan.lines[0].happyPerItem).toBe(50);
     expect(plan.warnings.some(w => w.includes("multiplier"))).toBe(true);
   });
+  it("rounds faction candy gain up and includes manual company bonuses", () => {
+    const plan = calculateHappyJump({
+      currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false,
+      happyMultiplier: 1.5, otherHappyBonus: 1000, candyExtraMultiplier: 1,
+      items: [{ ...candy, ownedQuantity: 0, unitPrice: 1000 }]
+    });
+    expect(plan.otherHappyBonus).toBe(1000);
+    expect(plan.happyRequiredBeforeEcstasy).toBe(0);
+    expect(plan.projectedHappyBeforeEcstasy).toBe(1000);
+    expect(plan.lines).toHaveLength(0);
+  });
+  it("rounds fractional candy modifiers upward and counts booster cooldown", () => {
+    const plan = calculateHappyJump({
+      currentHappy: 0, targetHappy: 38, ecstasyEnabled: false,
+      happyMultiplier: 1.5, candyExtraMultiplier: 1, items: [{ ...candy, ownedQuantity: 1, unitPrice: 1000 }]
+    });
+    expect(plan.lines[0].happyPerItem).toBe(38);
+    expect(plan.boosterCooldownMinutes).toBe(30);
+  });
   it("uses minimum total market cost rather than a greedy value-per-happy ratio", () => {
     const plan = calculateHappyJump({
       currentHappy: 0, targetHappy: 10, ecstasyEnabled: false, happyMultiplier: 1,
