@@ -5,10 +5,10 @@
 - [ ] Confirm user inventory response and category values with a real account.
 - [ ] Confirm the paginated public item catalogue resolves all happy-item IDs.
 - [ ] Confirm item names and numeric quantities across Candy, Booster, Drug and Special inventory categories.
-- [ ] Confirm item-market quote mapping against a real response.
+- [ ] Confirm item-market quote mapping, including `amount`/`quantity` at the lowest listing, against a real response.
 - [ ] Verify every enabled selection and required access level.
 - [ ] Verify candy, Xanax, DVD, special-item values, cooldowns, Sweet Shop/Grocery Store/Adult Novelties modifiers against current game rules.
-- [ ] Test happy-jump calculations with owned items, unowned catalogue items, market quotes, unknown prices, company bonuses, cooldown reductions and Ecstasy option.
+- [ ] Test happy-jump calculations with owned items, unowned catalogue items, bounded listing quantities, partial quotes, unknown prices, company bonuses, cooldown reductions and Ecstasy option.
 - [ ] Test IndexedDB jump history, SYM progress, training and finance snapshot persistence across extension reloads.
 - [ ] Test local drug and booster cooldown reminders.
 - [ ] Confirm SYM share holdings, block increments and market price with the user's Limited-access key; confirm the user's next-block cash goal.
