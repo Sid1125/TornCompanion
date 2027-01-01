@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculateHappyJump } from "../api/happy-jump";
 
-const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, source: "verified-game-reference" as const, category: "candy" as const, cooldownMinutes: 30 };
+const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, marketQuantity: 100, source: "verified-game-reference" as const, category: "candy" as const, cooldownMinutes: 30 };
 
 describe("verified happy jump planner", () => {
   it("uses owned items before estimating purchases", () => {
@@ -48,8 +48,8 @@ describe("verified happy jump planner", () => {
     const plan = calculateHappyJump({
       currentHappy: 0, targetHappy: 10, ecstasyEnabled: false, happyMultiplier: 1,
       items: [
-        { itemId: 10, name: "Six happy", happyGain: 6, ownedQuantity: 0, unitPrice: 5, source: "manual", category: "candy" },
-        { itemId: 11, name: "Ten happy", happyGain: 10, ownedQuantity: 0, unitPrice: 9, source: "manual", category: "candy" }
+        { itemId: 10, name: "Six happy", happyGain: 6, ownedQuantity: 0, unitPrice: 5, marketQuantity: 100, source: "manual", category: "candy" },
+        { itemId: 11, name: "Ten happy", happyGain: 10, ownedQuantity: 0, unitPrice: 9, marketQuantity: 100, source: "manual", category: "candy" }
       ]
     });
     expect(plan.totalCost).toBe(9);
@@ -78,6 +78,14 @@ describe("verified happy jump planner", () => {
     expect(over.budgetShortfall).toBe(500);
     expect(over.withinBudget).toBe(false);
     expect(over.feasible).toBe(false);
+  });
+  it("does not treat a lowest-price listing as unlimited stock", () => {
+    const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 100, ecstasyEnabled: false, happyMultiplier: 1,
+      items: [{ ...candy, happyGain: 25, ownedQuantity: 0, unitPrice: 10, marketQuantity: 2 }] });
+    expect(plan.lines[0].quantityToBuy).toBe(4);
+    expect(plan.lines[0].subtotal).toBe(20);
+    expect(plan.lines[0].priceKnown).toBe(false);
+    expect(plan.feasible).toBe(false);
   });
   it("reports infeasible plans when no eligible items are configured", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
