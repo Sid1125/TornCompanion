@@ -29,6 +29,9 @@ function stockName(value: Rec): string {
   return typeof value.name === "string" ? value.name.toLowerCase() : "";
 }
 export function summarizeSymStock(userStocks: unknown, marketStocks: unknown): SymStockProgress | undefined {
+  const userRoot = rec(userStocks);
+  const marketRoot = rec(marketStocks);
+  if (!(Array.isArray(userRoot?.stocks) || rec(userRoot?.stocks)) || !(Array.isArray(marketRoot?.stocks) || rec(marketRoot?.stocks))) return undefined;
   const market = rows(marketStocks).map(rec).filter((v): v is Rec => !!v);
   const definition = market.find(item =>
     String(item.acronym ?? "").toUpperCase() === "SYM" || stockName(item).includes("symbiotic ltd")
