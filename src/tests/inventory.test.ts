@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeInventory } from "../api/inventory";
+import { hasInventoryRowsSchema, summarizeInventory } from "../api/inventory";
 import { buildUserInventoryUrl } from "../api/torn-endpoints";
 
 describe("inventory API request", () => {
@@ -17,6 +17,12 @@ describe("inventory API request", () => {
   });
 });
 
+describe("inventory schema recognition", () => {
+  it("recognises a valid empty inventory separately from an unknown response", () => {
+    expect(hasInventoryRowsSchema({ inventory: [] })).toBe(true);
+    expect(hasInventoryRowsSchema({ unexpected: [] })).toBe(false);
+  });
+});
 describe("inventory response adapter", () => {
   it("maps common API item fields without assuming missing quantities", () => {
     expect(summarizeInventory({ inventory: [
