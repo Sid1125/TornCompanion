@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildItemMarketUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
 
-describe("Torn v2 endpoint builders", () => {
+describe("Torn API endpoint builders", () => {
   it("uses the v2 user inventory endpoint with a required supported category", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Candy"));
     expect(url.pathname).toBe("/v2/user/inventory");
@@ -24,14 +24,17 @@ describe("Torn v2 endpoint builders", () => {
     expect(() => buildItemMarketUrl(0, "abcdefghijklmnop")).toThrow();
     expect(() => buildItemMarketUrl(123, "")).toThrow();
   });
-  it("builds paginated public item catalogue requests", () => {
-    const url = new URL(buildTornSelectionUrl("items", "abcdefghijklmnop", 250, 500));
-    expect(url.pathname).toBe("/v2/torn/items");
-    expect(url.searchParams.get("offset")).toBe("250");
-    expect(url.searchParams.get("limit")).toBe("250");
+  it("uses the v1 public full item catalogue selection", () => {
+    const url = new URL(buildTornSelectionUrl("items", "abcdefghijklmnop"));
+    expect(url.pathname).toBe("/torn/");
+    expect(url.searchParams.get("selections")).toBe("items");
+    expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
+    expect(url.searchParams.has("offset")).toBe(false);
   });
-  it("allows the public Torn stock catalogue only", () => {
-    expect(new URL(buildTornSelectionUrl("stocks", "abcdefghijklmnop")).pathname).toBe("/v2/torn/stocks");
+  it("uses the v1 public stock metadata selection", () => {
+    const url = new URL(buildTornSelectionUrl("stocks", "abcdefghijklmnop"));
+    expect(url.pathname).toBe("/torn/");
+    expect(url.searchParams.get("selections")).toBe("stocks");
     expect(() => buildTornSelectionUrl("bank", "abcdefghijklmnop")).toThrow();
   });
   it("allows only explicit supported user data selections", () => {
