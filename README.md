@@ -8,7 +8,8 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Persistent HUD mounted on Torn pages.
 - Session-only Torn API key connection.
 - Explicit read-only API refresh for user basic, bars and cooldowns.
-- On-demand Torn API v2 inventory category lookup.
+- On-demand, paginated Torn API v2 inventory retrieval for Candy, Booster, Drug and Special categories, with schema validation.
+- Public Torn item catalogue lookup to resolve item IDs for unowned purchase candidates.
 - On-demand public item-market quotes for inventory items.
 - Account overview cards for recognized bars and cooldown timers.
 - Independent selection errors, so a missing permission does not hide other successful data.
