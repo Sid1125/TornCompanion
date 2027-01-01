@@ -87,6 +87,7 @@ export function CompanionHud() {
   const [inventoryLoading, setInventoryLoading] = useState(false);
   const [marketQuotes, setMarketQuotes] = useState<Record<number, MarketPriceSummary>>({});
   const [marketLoadingId, setMarketLoadingId] = useState<number>();
+  const [bulkMarketLoading, setBulkMarketLoading] = useState(false);
   const [happyTarget, setHappyTarget] = useState(10000);
   const [happyMultiplier, setHappyMultiplier] = useState(1);
   const [ecstasyEnabled, setEcstasyEnabled] = useState(false);
@@ -309,6 +310,25 @@ export function CompanionHud() {
       setError(e instanceof Error ? e.message : "Could not load market quote.");
     } finally {
       setMarketLoadingId(undefined);
+    }
+  }
+
+  async function loadMarketQuotesFor(items: Array<{ itemId: number }>) {
+    const ids = [...new Set(items.map(item => item.itemId).filter(id => Number.isSafeInteger(id) && id > 0))];
+    if (!ids.length) return;
+    setBulkMarketLoading(true);
+    setError("");
+    try {
+      // Sequential, user-triggered lookups stay comfortably below Torn's
+      // per-key request limit and avoid a burst of parallel requests.
+      for (const itemId of ids) {
+        const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId });
+        if (result.ok) setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Some market quotes could not be loaded.");
+    } finally {
+      setBulkMarketLoading(false);
     }
   }
 
@@ -628,6 +648,9 @@ export function CompanionHud() {
                   <p className="tc-muted">Energy estimate remains manual. Gameplay actions are never automated.</p>
                   <div className="tc-happy-planner">
                     <div className="tc-items-heading"><strong>Happy jump planner</strong><button className="tc-secondary" onClick={() => { setTab("inventory"); if (!inventoryData) void loadInventory(); }}>Inventory</button></div>
+                    <button className="tc-secondary" onClick={() => void loadMarketQuotesFor(happyInventory)} disabled={bulkMarketLoading || happyInventory.length === 0}>
+                      {bulkMarketLoading ? "Loading market quotes…" : "Get market quotes for all recognised happy items"}
+                    </button>
                     <div className="tc-plan-input-grid">
                       <label className="tc-label">Target happiness
                         <input className="tc-input" type="number" min="0" max="99999" value={happyTarget} onChange={e => setHappyTarget(Math.min(99999, Math.max(0, Number(e.target.value) || 0)))} />
