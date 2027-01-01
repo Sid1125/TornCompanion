@@ -13,6 +13,9 @@ import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
 import { summarizeSymStock, type SymStockProgress } from "../../api/stocks";
 import { calculateGoalProgress } from "../../api/progress";
+import { prioritiseDailyActions } from "../../api/daily-command";
+import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
+import { compareMoneyOpportunities, type MoneyOpportunity } from "../../api/money-advisor";
 import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
@@ -74,7 +77,7 @@ export function CompanionHud() {
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
-  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress">("home");
+  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress" | "daily" | "merits" | "advisor">("home");
   const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
@@ -112,6 +115,19 @@ export function CompanionHud() {
   const [selectedPreset, setSelectedPreset] = useState("standard");
   const [progress, setProgress] = useState<JumpProgress>({ presetId: "standard", checked: [], updatedAt: Date.now() });
   const [newName, setNewName] = useState("");
+  const [dailyReminderName,setDailyReminderName]=useState("Check energy and nerve");
+  const [dailyReminderMinutes,setDailyReminderMinutes]=useState("60");
+  const [meritCandidates,setMeritCandidates]=useState<MeritCandidate[]>([]);
+  const [meritName,setMeritName]=useState("");
+  const [meritRequirement,setMeritRequirement]=useState("");
+  const [meritRemaining,setMeritRemaining]=useState("1");
+  const [meritEffort,setMeritEffort]=useState("15");
+  const [moneyOpportunities,setMoneyOpportunities]=useState<MoneyOpportunity[]>([]);
+  const [moneyName,setMoneyName]=useState("");
+  const [moneyPrincipal,setMoneyPrincipal]=useState("1000000");
+  const [moneyReturn,setMoneyReturn]=useState("0");
+  const [moneyFees,setMoneyFees]=useState("0");
+  const [moneyHours,setMoneyHours]=useState("1");
 
   useEffect(() => {
     send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
@@ -520,6 +536,9 @@ export function CompanionHud() {
             <button className={tab === "training" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("training")}>Training</button>
             <button className={tab === "finance" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("finance")}>Finance</button>
             <button className={tab === "progress" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("progress")}>Progress</button>
+            <button className={tab === "daily" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("daily")}>Daily</button>
+            <button className={tab === "merits" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("merits")}>Merits</button>
+            <button className={tab === "advisor" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("advisor")}>Money</button>
           </nav>
 
           {showSettings && (
@@ -887,6 +906,20 @@ export function CompanionHud() {
               ))}
               <button className="tc-secondary" onClick={() => void clearLocalProgress()}>Clear local history and snapshots</button>
             </div>
+          ) : tab === "daily" ? (
+            <div className="tc-module"><strong>Daily Command Center</strong><p className="tc-muted">Suggested actions from latest bars and local goals. Gameplay stays manual.</p>
+              <div className="tc-plan-summary"><div><small>Energy</small><strong>{snapshot?.bars.energy ? snapshot.bars.energy.current.toLocaleString()+" / "+snapshot.bars.energy.maximum.toLocaleString() : "Unavailable"}</strong></div><div><small>Nerve</small><strong>{snapshot?.bars.nerve ? snapshot.bars.nerve.current.toLocaleString()+" / "+snapshot.bars.nerve.maximum.toLocaleString() : "Unavailable"}</strong></div><div><small>Last refresh</small><strong>{updatedAt ? new Date(updatedAt).toLocaleTimeString() : "Never"}</strong></div></div>
+              {prioritiseDailyActions({energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,nerve:snapshot?.bars.nerve?.current,nerveMax:snapshot?.bars.nerve?.maximum,goals:[{name:"SYM II cash goal",remaining:calculateGoalProgress(symGoal.current,symGoal.target).remaining,priority:70}],now:clockNow}).map(a=><div className="tc-history-row" key={a.id}><strong>{a.title}</strong><small>{a.reason} · {a.confidence} confidence</small></div>)}
+              <div className="tc-plan-editor"><b>Local reminder</b><input className="tc-input" value={dailyReminderName} onChange={e=>setDailyReminderName(e.target.value)}/><input className="tc-input" type="number" min="1" value={dailyReminderMinutes} onChange={e=>setDailyReminderMinutes(e.target.value)}/><button className="tc-primary" onClick={()=>void setCooldownReminder(dailyReminderName,Math.max(60,Number(dailyReminderMinutes)||60)*60)}>Set reminder</button></div>
+              <p className="tc-muted">Freshness: {updatedAt ? Math.max(0,Math.round((clockNow-updatedAt)/60000))+" min old" : "unknown"}. No background Torn polling.</p></div>
+          ) : tab === "merits" ? (
+            <div className="tc-module"><strong>Merit Hunter</strong><p className="tc-muted">No verified honors API integration yet. Add achievements from your honors page; entries are explicitly user-entered.</p>
+              <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered",unlocked:false}]);setMeritName("");}}>Add honor</button></div>
+              {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</div>
+          ) : tab === "advisor" ? (
+            <div className="tc-module"><strong>Money-Making Advisor</strong><p className="tc-muted">Compare manually entered or verified opportunities by net return and time. Manual estimates are high uncertainty.</p>
+              <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" min="0" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;setMoneyOpportunities(v=>[...v,{id:crypto.randomUUID(),name:moneyName.trim(),kind:"trading",principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:"medium",updatedAt:Date.now(),source:"manual"}]);setMoneyName("");}}>Compare</button></div>
+              {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
           {reminderMessage && <p className="tc-muted">{reminderMessage}</p>}
