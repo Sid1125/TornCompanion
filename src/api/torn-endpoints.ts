@@ -43,8 +43,8 @@ export function buildUserSelectionUrl(selection: string, apiKey: string, categor
 }
 
 export function buildTornSelectionUrl(selection: string, apiKey: string): string {
-  if (!["stocks", "items", "honors", "merits"].includes(selection)) throw new Error("Unsupported Torn selection.");
-  if (selection === "honors" || selection === "merits") {
+  if (!["stocks", "items", "honors", "merits", "bank"].includes(selection)) throw new Error("Unsupported Torn selection.");
+  if (selection === "honors" || selection === "merits" || selection === "bank") {
     const url = new URL(`${TORN_API_V2}/torn/${selection}`);
     if (apiKey.trim()) url.searchParams.set("key", apiKey);
     return url.toString();
