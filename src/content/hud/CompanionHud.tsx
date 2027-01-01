@@ -466,6 +466,7 @@ export function CompanionHud() {
           itemId, name: known.name, happyGain: known.name === "Erotic DVD" && adultNoveltiesTenStar ? 5000 : known.baseHappy,
           ownedQuantity: inventoryItem?.quantity ?? 0,
           unitPrice: marketQuotes[itemId]?.lowestListingPrice ?? 0,
+          marketQuantity: marketQuotes[itemId]?.lowestListingQuantity ?? 0,
           source: "verified-game-reference" as const,
           category: known.category,
           cooldownMinutes: known.cooldownMinutes
