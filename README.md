@@ -10,7 +10,7 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Explicit read-only API refresh for user basic, bars and cooldowns.
 - On-demand, paginated Torn API v2 inventory retrieval for Candy, Booster, Drug and Special categories, with schema validation.
 - Public Torn item catalogue lookup to resolve item IDs for unowned purchase candidates.
-- On-demand public item-market quotes for inventory items.
+- On-demand public item-market quotes for inventory items, including lowest-listing quantity so the planner does not assume unlimited stock at the cheapest price.
 - Account overview cards for recognized bars and cooldown timers.
 - Independent selection errors, so a missing permission does not hide other successful data.
 - Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
