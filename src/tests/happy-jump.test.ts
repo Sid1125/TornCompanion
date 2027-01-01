@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculateHappyJump } from "../api/happy-jump";
 
-const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, source: "verified-game-reference" as const, category: "candy" as const };
+const candy = { itemId: 1, name: "Lollipop", happyGain: 25, ownedQuantity: 10, unitPrice: 1000, source: "verified-game-reference" as const, category: "candy" as const, cooldownMinutes: 30 };
 
 describe("verified happy jump planner", () => {
   it("uses owned items before estimating purchases", () => {
@@ -55,6 +55,15 @@ describe("verified happy jump planner", () => {
     expect(plan.totalCost).toBe(9);
     expect(plan.lines).toHaveLength(1);
     expect(plan.lines[0].itemId).toBe(11);
+  });
+  it("includes special-item cooldowns and applies the selected reduction", () => {
+    const plan = calculateHappyJump({
+      currentHappy: 0, targetHappy: 500, ecstasyEnabled: false, happyMultiplier: 1,
+      boosterCooldownReduction: 0.25,
+      items: [{ itemId: 99, name: "Feathery Hotel Coupon", happyGain: 500, ownedQuantity: 1, unitPrice: 0, source: "verified-game-reference", category: "special", cooldownMinutes: 360 }]
+    });
+    expect(plan.boosterCooldownMinutes).toBe(270);
+    expect(plan.feasible).toBe(true);
   });
   it("reports infeasible plans when no eligible items are configured", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
