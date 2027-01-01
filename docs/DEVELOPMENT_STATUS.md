@@ -1,36 +1,35 @@
 # Development Status
 
-## Current working baseline
+## Implemented
 
-- Manifest V3 + Vite + React + TypeScript scaffold.
-- Persistent in-game HUD shell on Torn pages.
-- Expandable Overview and Jump Planner tabs.
-- API key entry handled by the extension service worker.
-- API key stored in Chrome session storage only.
-- Explicit user-triggered read-only requests to Torn API v2: `user/basic`, `user/bars`, `user/cooldowns`.
-- Raw API response viewer pending field mapping.
-- Sync storage for compact jump presets.
-- Local storage for active checklist progress.
-- Jump checklist helpers and state-transition model.
-- GitHub Actions CI: typecheck, unit tests and production build.
+- Manifest V3 + Vite + React + TypeScript extension scaffold.
+- Persistent in-game HUD and expandable workspace.
+- Session-only API key entry through the service worker.
+- Explicit, read-only Torn API v2 requests for basic, bars and cooldowns.
+- Per-selection error isolation: one unavailable selection does not suppress successful sections.
+- Defensive dashboard adapter for player identity, bars and cooldown timers.
+- Compact duration formatting.
+- Jump planner checklist and saved preset starter UI.
+- Local checklist persistence and sync preset storage.
+- Unit tests for jump workflow and dashboard mapping.
+- GitHub Actions CI for typecheck, tests and production build.
+- Installation and API data documentation.
 
-## Verified in CI
+## Verified
 
-The GitHub Actions run for the current implementation completed dependency installation, TypeScript typechecking, unit tests and Vite/CRXJS production build successfully.
+Latest CI on the documentation commit passed typecheck, tests and production build. Dashboard mapping work is being validated in the next CI run.
 
-## Not yet verified in a live Torn session
+## Not yet verified in a live Torn account
 
-- Actual account response schemas and required API key access.
-- Visual fit across Torn layouts and viewport sizes.
-- API selection availability for the user's chosen key.
-- Field-level energy, happiness and cooldown mapping.
-- Item quantity planner and jump cost calculations.
-- IndexedDB history and SYM goal tracker.
+- Actual response shape for every enabled selection and access level.
+- Dashboard appearance on different Torn layouts.
+- Real account values and cooldown countdown behaviour.
+- Preset item quantities, happiness calculations and cost estimates.
+- Persistent jump history and SYM tracking.
 
 ## Next engineering tasks
 
-1. Validate real API response shapes without sharing or committing the key.
-2. Replace raw JSON with mapped account bars and cooldown cards.
-3. Add editable jump preset fields and item requirements.
-4. Add IndexedDB jump history and training snapshots.
-5. Add SYM II goal tracking and local financial planning.
+1. Verify dashboard mapping with a real response, without sharing or committing the API key.
+2. Add a refresh timestamp and stale-data state.
+3. Add typed item planning and happiness calculations only after their mechanics and API data are verified.
+4. Add IndexedDB jump history and SYM goal tracking.

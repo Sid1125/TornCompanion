@@ -1,10 +1,22 @@
 # Torn API Data Catalogue
 
-## Official v2 request format
+## Read-only v2 resources currently requested
 
-Torn's official API documentation shows v2 user resources in the form `https://api.torn.com/v2/user/basic?key=YOUR_KEY`.
+- `user/basic`
+- `user/bars`
+- `user/cooldowns`
 
-The extension currently requests `user/basic`, `user/bars` and `user/cooldowns` only when the player presses Refresh. Responses are displayed as raw JSON until the exact field schemas and access levels are verified against the official v2 Swagger/playground.
+Torn documents API v2 as a read-only interface. The app makes requests only after the player presses Refresh. Each selection is requested independently so a key missing permission for one selection does not hide successful results from the others.
+
+## Dashboard field mapping
+
+The dashboard adapter currently recognizes these response fields when present:
+
+- Basic: `name`, `level`, `status.description` or `status.state`.
+- Bars: `energy`, `nerve`, `happy`, `life`, each with numeric `current` and `maximum`.
+- Cooldowns: `drug`, `medical`, `booster`, each with numeric `time` or `remaining` seconds.
+
+The mapper is deliberately defensive: absent, malformed or differently shaped fields are shown as unavailable, never fabricated. Validate against an actual response from the user's key before expanding the field map.
 
 ## API key handling
 
@@ -12,15 +24,10 @@ The extension currently requests `user/basic`, `user/bars` and `user/cooldowns` 
 - Service worker stores it in `chrome.storage.session`.
 - It is not written to sync storage, IndexedDB, repository files or logs.
 - Requests go directly to `api.torn.com`.
-- Disconnect removes the session key; it is not persisted across browser sessions.
+- Disconnect removes the session key.
 
-## Request policy
+## Rate and request policy
 
-- Explicit user refresh only; no automatic polling.
-- Three selected resource requests are made concurrently.
-- Errors are surfaced without logging the key.
-- Add endpoints only when required and verified.
+Torn documents a rolling limit of 100 requests per user per minute and recommends requesting only the data needed. This prototype uses three explicit requests per manual refresh and does not poll automatically.
 
-## Official reference
-
-https://www.torn.com/api.html
+Official reference: https://www.torn.com/api.html
