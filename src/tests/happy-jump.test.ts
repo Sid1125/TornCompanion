@@ -68,6 +68,17 @@ describe("verified happy jump planner", () => {
     expect(plan.boosterCooldownMinutes).toBe(383);
     expect(plan.feasible).toBe(true);
   });
+  it("compares the full planned purchase cost with the optional cash budget", () => {
+    const within = calculateHappyJump({ currentHappy: 0, targetHappy: 50, ecstasyEnabled: false, happyMultiplier: 1, cashBudget: 2500, additionalCost: 500, items: [{ ...candy, ownedQuantity: 0, unitPrice: 1000 }] });
+    expect(within.estimatedTotalCost).toBe(2500);
+    expect(within.budgetConfigured).toBe(true);
+    expect(within.withinBudget).toBe(true);
+    expect(within.feasible).toBe(true);
+    const over = calculateHappyJump({ currentHappy: 0, targetHappy: 50, ecstasyEnabled: false, happyMultiplier: 1, cashBudget: 2000, additionalCost: 1500, items: [{ ...candy, ownedQuantity: 0, unitPrice: 1000 }] });
+    expect(over.budgetShortfall).toBe(500);
+    expect(over.withinBudget).toBe(false);
+    expect(over.feasible).toBe(false);
+  });
   it("reports infeasible plans when no eligible items are configured", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
     expect(plan.feasible).toBe(false);
