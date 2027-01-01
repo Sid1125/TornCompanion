@@ -37,6 +37,7 @@ export interface FinanceSnapshot {
   stocks: unknown;
   travel?: unknown;
   travelInventory?: unknown;
+  bankRates?: unknown;
 }
 const DB_NAME = "torn-companion";
 const DB_VERSION = 1;
