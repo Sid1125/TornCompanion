@@ -123,6 +123,11 @@ export function CompanionHud() {
   const [honorLoading,setHonorLoading]=useState(false);
   const [honorCategory,setHonorCategory]=useState("");
   const [honorUpdatedAt,setHonorUpdatedAt]=useState<number>();
+  const [advisorItemId,setAdvisorItemId]=useState("");
+  const [advisorBuyCost,setAdvisorBuyCost]=useState("0");
+  const [advisorQuantity,setAdvisorQuantity]=useState("1");
+  const [advisorHours,setAdvisorHours]=useState("1");
+  const [advisorFees,setAdvisorFees]=useState("0");
   const [meritName,setMeritName]=useState("");
   const [meritRequirement,setMeritRequirement]=useState("");
   const [meritRemaining,setMeritRemaining]=useState("1");
@@ -324,6 +329,20 @@ export function CompanionHud() {
     await loadItemCatalogue();
   }
 
+  async function quoteAndAddTradingOpportunity() {
+    const itemId = Number(advisorItemId), buyCost = Number(advisorBuyCost), quantity = Number(advisorQuantity), hours = Number(advisorHours), fees = Number(advisorFees);
+    if (!Number.isSafeInteger(itemId) || itemId <= 0 || !Number.isFinite(buyCost) || buyCost < 0 || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(hours) || hours < 0 || !Number.isFinite(fees) || fees < 0) { setError("Enter valid item ID, buy cost, quantity, time and fees."); return; }
+    setMarketLoadingId(itemId); setError("");
+    try {
+      const result = await send<ApiReply & {data?:MarketPriceSummary}>({type:"COMPANION_MARKET_PRICE",itemId});
+      if (!result.ok || !result.data?.lowestListingPrice) throw new Error(result.error ?? "No current lowest listing quote was returned.");
+      const opportunity: MoneyOpportunity = { id:crypto.randomUUID(),name:"Item #"+itemId+" market spread",kind:"trading",principal:buyCost*quantity,grossReturn:(result.data.lowestListingPrice-buyCost)*quantity,fees,hours,risk:"medium",updatedAt:result.updatedAt??Date.now(),source:"torn-api",notes:"Lowest public listing is a sell-price proxy, not a guaranteed sale; listing depth and competition can change." };
+      setMarketQuotes(current=>({...current,[itemId]:result.data!}));
+      setMoneyOpportunities(current=>{const next=[opportunity,...current];void chrome.storage.local.set({moneyOpportunities:next});return next;});
+    } catch(e) { setError(e instanceof Error ? e.message : "Could not calculate market spread."); }
+    finally { setMarketLoadingId(undefined); }
+  }
+
   async function loadMarketQuote(itemId: number) {
     setMarketLoadingId(itemId);
     setError("");
@@ -428,8 +447,10 @@ export function CompanionHud() {
       const money = await loadSelection("money");
       const networth = await loadSelection("networth");
       const stocks = await loadSelection("stocks");
-      if (money !== undefined || networth !== undefined || stocks !== undefined) {
-        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks });
+      const travel = await loadSelection("travel");
+      const travelInventory = await loadSelection("travelinventory");
+      if (money !== undefined || networth !== undefined || stocks !== undefined || travel !== undefined || travelInventory !== undefined) {
+        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks, travel, travelInventory });
         const rows = await listFinanceSnapshots();
         if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
       }
@@ -901,8 +922,8 @@ export function CompanionHud() {
                   <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
                 </div>;
               })()}
-              {["money", "networth", "stocks"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
-              <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
+              {["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
+              <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
             </div>
           ) : tab === "progress" ? (
             <div className="tc-module">
@@ -952,7 +973,9 @@ export function CompanionHud() {
               <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>{const next=[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered" as const,unlocked:false}];void chrome.storage.local.set({meritCandidates:next});return next;});setMeritName("");}}>Add honor</button></div>
               {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</div>
           ) : tab === "advisor" ? (
-            <div className="tc-module"><strong>Money-Making Advisor</strong><p className="tc-muted">Compare manually entered or verified opportunities by net return and time. Manual estimates are high uncertainty.</p>
+            <div className="tc-module"><div className="tc-items-heading"><strong>Money-Making Advisor</strong><button className="tc-secondary" onClick={()=>void loadFinance()} disabled={!connected||extraLoading}>{extraLoading?"Loading…":"Sync live account & travel data"}</button></div><p className="tc-muted">Live balances, stock holdings, travel status and item-market listings are read-only. Bank yield, overseas purchase costs and time estimates must be supplied by you where Torn exposes no dependable API value.</p>
+              <div className="tc-plan-editor"><b>Live item-market spread</b><input className="tc-input" type="number" min="1" value={advisorItemId} onChange={e=>setAdvisorItemId(e.target.value)} placeholder="Torn item ID"/><input className="tc-input" type="number" min="0" value={advisorBuyCost} onChange={e=>setAdvisorBuyCost(e.target.value)} placeholder="Your buy cost per item"/><input className="tc-input" type="number" min="1" value={advisorQuantity} onChange={e=>setAdvisorQuantity(e.target.value)} placeholder="Quantity"/><input className="tc-input" type="number" min="0" value={advisorFees} onChange={e=>setAdvisorFees(e.target.value)} placeholder="Total fees"/><input className="tc-input" type="number" min="0" value={advisorHours} onChange={e=>setAdvisorHours(e.target.value)} placeholder="Hours committed"/><button className="tc-primary" onClick={()=>void quoteAndAddTradingOpportunity()} disabled={!connected||marketLoadingId!==undefined}>{marketLoadingId!==undefined?"Quoting…":"Fetch market quote & compare"}</button></div>
+              <div className="tc-plan-summary"><div><small>Travel status</small><strong>{selectionData.travel===undefined?"Not synced":pretty(selectionData.travel).slice(0,180)}</strong></div><div><small>Travel inventory</small><strong>{selectionData.travelinventory===undefined?"Not synced":"Synced · inspect details"}</strong></div><div><small>Stock holdings</small><strong>{selectionData.stocks===undefined?"Not synced":"Synced · inspect details"}</strong></div></div>
               <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><select className="tc-input" value={moneyKind} onChange={e=>setMoneyKind(e.target.value as OpportunityKind)}><option value="bank">Bank</option><option value="stock">Stocks</option><option value="travel">Travel</option><option value="trading">Item trading</option></select><select className="tc-input" value={moneyRisk} onChange={e=>setMoneyRisk(e.target.value as "low"|"medium"|"high")}><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option></select><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" min="0" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;setMoneyOpportunities(v=>{const next=[...v,{id:crypto.randomUUID(),name:moneyName.trim(),kind:moneyKind,principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:moneyRisk,updatedAt:Date.now(),source:"manual" as const}];void chrome.storage.local.set({moneyOpportunities:next});return next;});setMoneyName("");}}>Compare</button></div>
               {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name} · {o.kind}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</div>
           ) : null}
