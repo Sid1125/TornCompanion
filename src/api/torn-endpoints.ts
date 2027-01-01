@@ -7,7 +7,7 @@ export const USER_INVENTORY_CATEGORIES = [
   "Secondary", "Special", "Supply Pack", "Temporary", "Tool"
 ] as const;
 
-export function buildUserInventoryUrl(apiKey: string, category: string): string {
+export function buildUserInventoryUrl(apiKey: string, category: string, offset = 0, limit = 100): string {
   const normalized = category.trim();
   if (!USER_INVENTORY_CATEGORIES.some(value => value.toLowerCase() === normalized.toLowerCase())) {
     throw new Error("Choose a valid Torn inventory category.");
@@ -15,6 +15,8 @@ export function buildUserInventoryUrl(apiKey: string, category: string): string 
   const url = new URL(`${TORN_API_V2}/user/inventory`);
   url.searchParams.set("key", apiKey);
   url.searchParams.set("cat", normalized);
+  url.searchParams.set("offset", String(Math.max(0, Math.floor(offset))));
+  url.searchParams.set("limit", String(Math.min(100, Math.max(1, Math.floor(limit)))));
   return url.toString();
 }
 
