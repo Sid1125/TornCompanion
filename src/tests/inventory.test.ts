@@ -21,6 +21,7 @@ describe("inventory schema recognition", () => {
   it("recognises a valid empty inventory separately from an unknown response", () => {
     expect(hasInventoryRowsSchema({ inventory: [] })).toBe(true);
     expect(hasInventoryRowsSchema({ unexpected: [] })).toBe(false);
+    expect(hasInventoryRowsSchema({ inventory: [{ id: 1, name: "Item" }] })).toBe(false);
   });
 });
 describe("inventory response adapter", () => {
