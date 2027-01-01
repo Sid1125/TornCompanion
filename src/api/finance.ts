@@ -7,6 +7,10 @@ function numeric(value: unknown): number | undefined {
 export interface FinanceSummary {
   wallet?: number;
   bank?: number;
+  cityBank?: number;
+  vault?: number;
+  caymanBank?: number;
+  company?: number;
   points?: number;
   networthTotal?: number;
   stockMarketValue?: number;
@@ -19,6 +23,10 @@ export function summarizeFinance(money: unknown, networth: unknown): FinanceSumm
   return {
     wallet: numeric(moneyData?.wallet),
     bank: numeric(moneyData?.bank),
+    cityBank: numeric(asRecord(moneyData?.city_bank)?.amount),
+    vault: numeric(moneyData?.vault),
+    caymanBank: numeric(moneyData?.cayman_bank),
+    company: numeric(moneyData?.company),
     points: numeric(moneyData?.points),
     networthTotal: numeric(networthData?.total),
     stockMarketValue: numeric(networthData?.stockmarket)
