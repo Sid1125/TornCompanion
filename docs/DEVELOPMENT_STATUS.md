@@ -27,7 +27,7 @@
 
 ## Verification
 
-- The v0.5.0 pre-release commit passed TypeScript typecheck, all 60 unit tests, the production Vite build and extension ZIP packaging in GitHub Actions.
+- The v0.5.0 pre-release commit passed TypeScript typecheck, all 61 unit tests, the production Vite build and extension ZIP packaging in GitHub Actions.
 - Inventory, market, stock and dashboard adapters have fixture tests; they have not yet been validated against this user's live Torn responses.
 - CI now generates an ephemeral lockfile, performs a clean npm ci install, reports production dependency audit results, and uploads a preview extension ZIP.
 - A successful build is not proof of live-account compatibility.
