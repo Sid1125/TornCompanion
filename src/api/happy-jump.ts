@@ -12,6 +12,8 @@ export interface HappyJumpInput {
   targetHappy: number;
   ecstasyEnabled: boolean;
   happyMultiplier: number;
+  candyExtraMultiplier?: number;
+  otherHappyBonus?: number;
   items: HappyItemOption[];
 }
 export interface HappyJumpLine {
@@ -31,6 +33,8 @@ export interface HappyJumpPlan {
   projectedHappyBeforeEcstasy: number;
   projectedHappyAfterEcstasy: number;
   totalCost: number;
+  otherHappyBonus: number;
+  boosterCooldownMinutes: number;
   lines: HappyJumpLine[];
   warnings: string[];
   feasible: boolean;
@@ -48,15 +52,17 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const multiplier = Number.isFinite(input.happyMultiplier) && input.happyMultiplier > 0
     ? input.happyMultiplier : 1;
   const targetBeforeEcstasy = input.ecstasyEnabled ? Math.ceil(targetHappy / 2) : targetHappy;
-  const happyRequiredBeforeEcstasy = Math.max(0, targetBeforeEcstasy - currentHappy);
+  const otherHappyBonus = safe(input.otherHappyBonus ?? 0);
+  const happyRequiredBeforeEcstasy = Math.max(0, targetBeforeEcstasy - currentHappy - otherHappyBonus);
   let remaining = happyRequiredBeforeEcstasy;
   const warnings: string[] = [];
   const lines: HappyJumpLine[] = [];
+  const candyExtraMultiplier = Number.isFinite(input.candyExtraMultiplier) && (input.candyExtraMultiplier ?? 0) > 0 ? input.candyExtraMultiplier! : 1;
   const items = input.items
     .filter(item => item.itemId > 0 && item.name.trim() && item.happyGain > 0)
     .map(item => ({
       ...item,
-      happyPerItem: Math.max(1, Math.floor(item.happyGain * (item.category === "candy" ? multiplier : 1))),
+      happyPerItem: Math.max(1, Math.ceil(item.happyGain * (item.category === "candy" ? multiplier * candyExtraMultiplier : 1))),
       ownedQuantity: Math.floor(safe(item.ownedQuantity)),
       unitPrice: safe(item.unitPrice)
     }));
@@ -139,15 +145,18 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const projectedHappyBeforeEcstasy = currentHappy + plannedHappyGain;
   const projectedHappyAfterEcstasy = input.ecstasyEnabled ? Math.min(99999, projectedHappyBeforeEcstasy * 2) : projectedHappyBeforeEcstasy;
   const totalCost = lines.reduce((sum, line) => sum + line.subtotal, 0);
+  const boosterCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category === "candy" ? (line.quantityOwnedUsed + line.quantityToBuy) * 30 : 0), 0);
   const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
   if (input.ecstasyEnabled) warnings.push("Ecstasy is a manual, optional action. Check drug cooldown, overdose risk and current game conditions yourself.");
-  if (multiplier !== 1) warnings.push("The happiness multiplier is user-confirmed. Verify faction, book, event and company effects before relying on it.");
+  if (multiplier !== 1 || candyExtraMultiplier !== 1) warnings.push("Candy modifiers are user-confirmed. Verify faction, book, event and Grocery Store effects before relying on them.");
+  if (otherHappyBonus > 0) warnings.push("Company/job-point happy bonus is manually entered; verify company star level and available job points.");
   if (hasUnpricedPurchases) warnings.push("Some required items have no market quote. They are not treated as free; fetch a quote before relying on the total.");
   if (remaining > 0) warnings.push("Available configured items cannot reach the requested target.");
   if (targetHappy >= 99999) warnings.push("99,999 is the temporary happiness cap; excess happiness can be lost at the next quarter-hour reset.");
   return {
     targetBeforeEcstasy, happyRequiredBeforeEcstasy, plannedHappyGain,
-    projectedHappyBeforeEcstasy, projectedHappyAfterEcstasy, totalCost,
+    projectedHappyBeforeEcstasy: projectedHappyBeforeEcstasy + otherHappyBonus, projectedHappyAfterEcstasy: input.ecstasyEnabled ? Math.min(99999, (projectedHappyBeforeEcstasy + otherHappyBonus) * 2) : projectedHappyBeforeEcstasy + otherHappyBonus,
+    totalCost, otherHappyBonus, boosterCooldownMinutes,
     lines, warnings, feasible: remaining <= 0 && !hasUnpricedPurchases
   };
 }
