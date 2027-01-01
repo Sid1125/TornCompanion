@@ -23,6 +23,14 @@ describe("SYM stock benefit progress", () => {
     expect(third.nextBlockShares).toBe(2000000);
     expect(third.nextTargetShares).toBe(3500000);
   });
+  it("supports keyed stock objects", () => {
+    const result = summarizeSymStock(
+      { stocks: { "42": { shares: 500000 } } },
+      { stocks: { "42": { name: "Symbiotic Ltd.", acronym: "SYM", market: { price: 300 }, benefit: { requirement: 500000 } } } }
+    )!;
+    expect(result.blocksOwned).toBe(1);
+    expect(result.estimatedNextBlockCost).toBe(300000000);
+  });
   it("does not invent market price when missing", () => {
     const result = summarizeSymStock({ stocks: [{ id: 42, shares: 100000 }] }, { stocks: [{ id: 42, name: "Symbiotic Ltd.", bonus: { requirement: 500000 } }] })!;
     expect(result.currentSharePrice).toBeUndefined();
