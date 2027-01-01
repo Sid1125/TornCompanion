@@ -63,6 +63,16 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   // First consume items already owned. Among owned items, prefer larger
   // happiness per item to minimise the number of clicks/items consumed.
   const ownedFirst = [...items].sort((a, b) => b.happyPerItem - a.happyPerItem);
+  const quantities = new Map<number, { owned: number; buy: number; item: typeof items[number] }>();
+  const unpriced = new Map<number, number>();
+  for (const item of ownedFirst) {
+    if (remaining <= 0) break;
+    const ownedUsed = Math.min(Math.ceil(remaining / item.happyPerItem), item.ownedQuantity);
+    if (ownedUsed > 0) {
+      quantities.set(item.itemId, { owned: ownedUsed, buy: 0, item });
+      remaining = Math.max(0, remaining - ownedUsed * item.happyPerItem);
+    }
+  }
   const pricedItems = [...items].filter(item => item.unitPrice > 0);
   const targetPurchaseHappy = Math.ceil(remaining);
   if (targetPurchaseHappy > 0 && pricedItems.length > 0) {
