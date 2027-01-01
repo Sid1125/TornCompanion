@@ -43,10 +43,16 @@ export function buildUserSelectionUrl(selection: string, apiKey: string): string
 
 export function buildTornSelectionUrl(selection: string, apiKey: string): string {
   if (selection !== "stocks" && selection !== "items") throw new Error("Unsupported Torn selection.");
-  // The all-items and stock metadata catalogues are v1 selections. The
-  // v2 /torn/{ids}/items route is for selected item IDs, not the full catalogue.
+  if (selection === "stocks") {
+    // Torn's current v2 Playground exposes /torn/stocks as a stable public endpoint.
+    const url = new URL(`${TORN_API_V2}/torn/stocks`);
+    if (apiKey.trim()) url.searchParams.set("key", apiKey);
+    return url.toString();
+  }
+  // The full item catalogue is the v1 torn -> items selection. The v2
+  // /torn/{ids}/items route is for explicit item IDs, not the full catalogue.
   const url = new URL("https://api.torn.com/torn/");
-  url.searchParams.set("selections", selection);
+  url.searchParams.set("selections", "items");
   if (apiKey.trim()) url.searchParams.set("key", apiKey);
   return url.toString();
 }
