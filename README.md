@@ -14,6 +14,7 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Account overview cards for recognized bars and cooldown timers.
 - Independent selection errors, so a missing permission does not hide other successful data.
 - Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
+- Happy-jump budget validation includes quoted item costs and separately estimated Xanax costs; limited lowest-listing quantities are never treated as unlimited stock.
 - Energy-gap, planned quantity, total spend and remaining-budget calculations.
 - Saved jump presets and a manually checked preparation workflow.
 - Local IndexedDB jump history, SYM II manual goal tracking, training snapshots and financial snapshots.
