@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type DashboardSnapshot } from "../../api/dashboard";
 import { calculateJumpPlan } from "../../api/jump-planner";
 import { summarizeInventory } from "../../api/inventory";
+import { USER_INVENTORY_CATEGORIES } from "../../api/torn-endpoints";
 import { findVerifiedHappyItem } from "../../api/happy-items";
 import { calculateHappyJump } from "../../api/happy-jump";
 import { calculateEnergyPrep } from "../../api/energy-prep";
@@ -71,7 +72,7 @@ export function CompanionHud() {
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
   const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress">("home");
-  const [inventoryCategory, setInventoryCategory] = useState("");
+  const [inventoryCategory, setInventoryCategory] = useState("All");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
   const [inventoryLoading, setInventoryLoading] = useState(false);
@@ -563,7 +564,7 @@ export function CompanionHud() {
                     ))}
                     {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
                     {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
-                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
+                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading || !inventoryCategory}>Load inventory to plan</button>}
                     <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
                     <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Candy modifiers apply to candy only; DVDs use their base gain here. Confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
                   </div>
@@ -591,9 +592,11 @@ export function CompanionHud() {
           ) : tab === "inventory" ? (
             <div className="tc-inventory">
               <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load all inventory or filter by category. Torn caches user inventory; requests are never polled.</p>
-              <label className="tc-label">Torn inventory category (optional)
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Blank = all inventory" />
+              <p className="tc-muted">Choose All or a category. Torn caches each inventory category for 15 minutes; requests are never polled.</p>
+              <label className="tc-label">Torn inventory category
+                <select className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)}>
+                  {USER_INVENTORY_CATEGORIES.map(category => <option value={category} key={category}>{category}</option>)}
+                </select>
               </label>
               <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading}>
                 {inventoryLoading ? "Loading inventory…" : "Load inventory"}
