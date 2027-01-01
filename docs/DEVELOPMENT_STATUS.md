@@ -57,3 +57,11 @@
 - No page scraping, CAPTCHA bypass, undocumented endpoints or automated gameplay actions.
 - All API requests are initiated by explicit user actions.
 - Local reminders are based on user-requested snapshots and never poll Torn in the background.
+
+
+## Post-v1.0 expansion modules (prototype)
+
+- Daily Command Center: ranks actions from the latest energy/nerve snapshot, the locally tracked SYM cash goal and user-created reminders. Displays source freshness and confidence; no background Torn polling.
+- Merit Hunter: ranks remaining honor candidates by user-entered effort estimates. The current implementation deliberately labels these as user-entered because no verified honors/merit feed has been integrated yet.
+- Money-Making Advisor: compares entered opportunities after fees and time, calculates net return, ROI and profit/hour, and flags stale inputs and uncertainty. The current UI accepts manual estimates; bank/stock/travel/trading live opportunity ingestion remains future work.
+- Merit candidates and money opportunities are stored in Chrome local storage. All actions remain informational or user-triggered; no gameplay action is automated.
