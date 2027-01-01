@@ -51,7 +51,7 @@ Load the generated `dist/` directory through `chrome://extensions` with Develope
 - Never commit API keys, tokens, passwords or personal account data.
 - No backend or third-party analytics are used by this prototype.
 
-See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-use disclosure.
+See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-use disclosure and [Real-account Test Plan](docs/REAL_ACCOUNT_TEST_PLAN.md) for the final validation steps.
 
 ## Compliance
 
