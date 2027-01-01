@@ -2,7 +2,7 @@
 
 ## Before v1.0
 
-- [ ] Confirm user inventory response and category values with a real account.
+- [ ] Complete [Real-account Test Plan](REAL_ACCOUNT_TEST_PLAN.md), including user inventory response and category values.
 - [ ] Confirm the paginated public item catalogue resolves all happy-item IDs.
 - [ ] Confirm item names and numeric quantities across Candy, Booster, Drug and Special inventory categories.
 - [ ] Confirm item-market quote mapping, including `amount`/`quantity` at the lowest listing, against a real response.
