@@ -163,7 +163,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const key = await getKey();
         if (!key) throw new Error("Connect your Torn API key first.");
         const selection = String(message.selection ?? "");
-        if (["stocks", "honors", "merits"].includes(selection)) {
+        if (["stocks", "honors", "merits", "bank"].includes(selection)) {
           const url = buildTornSelectionUrl(selection, key);
           const response = await fetch(url, { method: "GET", cache: "no-store" });
           const payload = await response.json() as { error?: { error?: string; code?: number } };
