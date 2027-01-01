@@ -16,7 +16,7 @@ export function buildUserInventoryUrl(apiKey: string, category: string, offset =
   url.searchParams.set("key", apiKey);
   url.searchParams.set("cat", normalized);
   url.searchParams.set("offset", String(Math.max(0, Math.floor(offset))));
-  url.searchParams.set("limit", String(Math.min(100, Math.max(1, Math.floor(limit)))));
+  url.searchParams.set("limit", String(Math.min(250, Math.max(1, Math.floor(limit)))));
   return url.toString();
 }
 
