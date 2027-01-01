@@ -5,6 +5,10 @@ import { summarizeInventory } from "../../api/inventory";
 import { findVerifiedHappyItem } from "../../api/happy-items";
 import { calculateHappyJump } from "../../api/happy-jump";
 import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market";
+import { summarizeTraining, trainingStatsRecord } from "../../api/training";
+import { summarizeFinance } from "../../api/finance";
+import { calculateGoalProgress } from "../../api/progress";
+import { getSymGoal, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
 type ApiReply = {
@@ -64,7 +68,7 @@ export function CompanionHud() {
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
-  const [tab, setTab] = useState<"home" | "jump" | "inventory">("home");
+  const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress">("home");
   const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
@@ -74,6 +78,14 @@ export function CompanionHud() {
   const [happyTarget, setHappyTarget] = useState(10000);
   const [happyMultiplier, setHappyMultiplier] = useState(1);
   const [ecstasyEnabled, setEcstasyEnabled] = useState(false);
+  const [selectionData, setSelectionData] = useState<Record<string, unknown>>({});
+  const [selectionErrors, setSelectionErrors] = useState<Record<string, string>>({});
+  const [extraLoading, setExtraLoading] = useState(false);
+  const [jumpHistory, setJumpHistory] = useState<JumpHistoryRecord[]>([]);
+  const [symGoal, setSymGoalState] = useState<SymGoalRecord>({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
+  const [symCurrentInput, setSymCurrentInput] = useState("0");
+  const [symTargetInput, setSymTargetInput] = useState("300000000");
+  const [trainingHistoryCount, setTrainingHistoryCount] = useState(0);
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState("standard");
   const [progress, setProgress] = useState<JumpProgress>({ presetId: "standard", checked: [], updatedAt: Date.now() });
@@ -81,6 +93,9 @@ export function CompanionHud() {
 
   useEffect(() => {
     send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
+    void listJumpHistory().then(setJumpHistory).catch(() => undefined);
+    void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
+    void listTrainingSnapshots().then(rows => setTrainingHistoryCount(rows.length)).catch(() => undefined);
     chrome.storage.sync.get("jumpPresets").then(result => {
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
         const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
@@ -215,6 +230,67 @@ export function CompanionHud() {
     }
   }
 
+  async function loadSelection(selection: string): Promise<unknown | undefined> {
+    const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_SELECTION", selection });
+    if (!result.ok) {
+      if (result.connected === false) setConnected(false);
+      setSelectionErrors(current => ({ ...current, [selection]: result.error ?? "Selection unavailable." }));
+      return undefined;
+    }
+    setSelectionErrors(current => { const next = { ...current }; delete next[selection]; return next; });
+    setSelectionData(current => ({ ...current, [selection]: result.data }));
+    return result.data;
+  }
+
+  async function loadTraining() {
+    setExtraLoading(true);
+    try {
+      const battlestats = await loadSelection("battlestats");
+      const gym = await loadSelection("gym");
+      await loadSelection("jobpoints");
+      if (battlestats !== undefined || gym !== undefined) {
+        const summary = summarizeTraining(battlestats, gym);
+        await saveTrainingSnapshot({
+          id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api",
+          stats: trainingStatsRecord(summary), gymName: summary.gymName, gymDots: summary.gymDots
+        });
+        setTrainingHistoryCount(count => count + 1);
+      }
+    } finally { setExtraLoading(false); }
+  }
+
+  async function loadFinance() {
+    setExtraLoading(true);
+    try {
+      const money = await loadSelection("money");
+      const networth = await loadSelection("networth");
+      const stocks = await loadSelection("stocks");
+      await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks });
+    } finally { setExtraLoading(false); }
+  }
+
+  async function recordJumpResult() {
+    if (!activePreset) return;
+    const record: JumpHistoryRecord = {
+      id: crypto.randomUUID(), createdAt: Date.now(), presetName: activePreset.name,
+      energyBefore: activePreset.currentEnergy, energyAfter: snapshot?.bars.energy?.current,
+      happyBefore: snapshot?.bars.happy?.current ?? 0, targetHappy: happyTarget,
+      projectedHappy: happyPlan.projectedHappyAfterEcstasy,
+      estimatedSpend: happyPlan.totalCost + (planSummary?.totalCost ?? 0), notes: activePreset.notes
+    };
+    await saveJumpHistory(record);
+    setJumpHistory(await listJumpHistory());
+  }
+
+  async function persistSymGoal() {
+    const next: SymGoalRecord = {
+      ...symGoal, current: Math.max(0, Number(symCurrentInput) || 0),
+      target: Math.max(0, Number(symTargetInput) || 0), updatedAt: Date.now()
+    };
+    await saveSymGoal(next);
+    setSymGoalState(next);
+  }
+
   async function savePreset() {
     const preset: Preset = {
       id: crypto.randomUUID(),
@@ -274,6 +350,9 @@ export function CompanionHud() {
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
             <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
             <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
+            <button className={tab === "training" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("training")}>Training</button>
+            <button className={tab === "finance" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("finance")}>Finance</button>
+            <button className={tab === "progress" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("progress")}>Progress</button>
           </nav>
 
           {showSettings && (
@@ -474,6 +553,201 @@ export function CompanionHud() {
                   </details>
                 </>
               )}
+            </div>
+          ) : tab === "training" ? (
+            <div className="tc-module">
+              <div className="tc-items-heading"><strong>Training dashboard</strong><button className="tc-primary" onClick={() => void loadTraining()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh training data"}</button></div>
+              <p className="tc-muted">Read-only snapshots. Training actions remain manual. Battle-stat data requires the appropriate API key permission.</p>
+              {(() => {
+                const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
+                return <div className="tc-plan-summary">
+                  {(["strength", "defense", "speed", "dexterity", "total"] as const).map(key => <div key={key}><small>{key[0].toUpperCase() + key.slice(1)}</small><strong>{summary[key] === undefined ? "Unavailable" : summary[key]!.toLocaleString()}</strong></div>)}
+                  <div><small>Current gym</small><strong>{summary.gymName ?? "Unavailable"}</strong></div>
+                  <div><small>Gym dots</small><strong>{summary.gymDots ?? "Unavailable"}</strong></div>
+                </div>;
+              })()}
+              {["battlestats", "gym", "jobpoints"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
+              <details className="tc-raw-data"><summary>Inspect training API data</summary>{["battlestats", "gym", "jobpoints"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
+              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved. Deltas are only calculated between snapshots captured by this extension.</p>
+            </div>
+          ) : tab === "finance" ? (
+            <div className="tc-module">
+              <div className="tc-items-heading"><strong>Financial dashboard</strong><button className="tc-primary" onClick={() => void loadFinance()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh finances"}</button></div>
+              <p className="tc-muted">Wallet, bank, networth and stock data are read-only. Some selections require Limited access.</p>
+              {(() => {
+                const summary = summarizeFinance(selectionData.money, selectionData.networth);
+                return <div className="tc-plan-summary">
+                  <div><small>Wallet</small><strong>{summary.wallet === undefined ? "Unavailable" : "$" + summary.wallet.toLocaleString()}</strong></div>
+                  <div><small>Bank</small><strong>{summary.bank === undefined ? "Unavailable" : "$" + summary.bank.toLocaleString()}</strong></div>
+                  <div><small>Points</small><strong>{summary.points === undefined ? "Unavailable" : summary.points.toLocaleString()}</strong></div>
+                  <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
+                  <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
+                </div>;
+              })()}
+              {["money", "networth", "stocks"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
+              <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
+            </div>
+          ) : (
+            <div className="tc-module">
+              <strong>Progress & history</strong>
+              <div className="tc-plan-editor">
+                <b>SYM II benefit goal</b>
+                <p className="tc-muted">Manual tracker: enter the amount you have and the verified in-game target. The extension does not infer faction or stock upgrade requirements.</p>
+                <label className="tc-label">Current amount<input className="tc-input" type="number" min="0" value={symCurrentInput} onChange={e => setSymCurrentInput(e.target.value)} /></label>
+                <label className="tc-label">Target amount<input className="tc-input" type="number" min="0" value={symTargetInput} onChange={e => setSymTargetInput(e.target.value)} /></label>
+                <div className="tc-progress-track"><div style={{ width: calculateGoalProgress(symGoal.current, symGoal.target).percent + "%" }} /></div>
+                <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
+                <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button>
+              </div>
+              <div className="tc-items-heading"><strong>Jump history</strong><span>{jumpHistory.length} records</span></div>
+              {jumpHistory.length === 0 ? <p className="tc-muted">No jump results recorded yet. Use “Record jump result” in the planner after a session.</p> : jumpHistory.slice(0, 20).map(row => (
+                <div className="tc-history-row" key={row.id}>
+                  <strong>{row.presetName}</strong>
+                  <span>{new Date(row.createdAt).toLocaleString()}</span>
+                  <small>{'Energy ' + row.energyBefore.toLocaleString() + ' → ' + (row.energyAfter === undefined ? '—' : row.energyAfter.toLocaleString()) + ' · Happy target ' + row.targetHappy.toLocaleString() + ' · Est. spend  <div className="tc-error" role="alert">{error}</div>}
+          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
+}
+}{happyPlan.totalCost.toLocaleString()}</strong></div>
+                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible ? "Priced plan" : "Needs items / quotes"}</strong></div>
+                    </div>
+                    {happyPlan.lines.map(line => (
+                      <div className="tc-happy-line" key={line.itemId}>
+                        <span>{line.name}</span>
+                        <span>{'Own ' + line.quantityOwnedUsed + ' · Buy ' + line.quantityToBuy}</span>
+                        <span>{line.priceKnown ? '
+                </div>
+              )}
+              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
+              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
+              {STEPS.map(([id, label]) => {
+                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
+                return <label className="tc-step" key={id}>
+                  <input type="checkbox" checked={checked} onChange={e => {
+                    const base = progress.presetId === selectedPreset ? progress.checked : [];
+                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
+                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
+                  }} />
+                  <span>{label}</span>
+                </label>;
+              })}
+              <div className="tc-create-preset">
+                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
+                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
+              </div>
+              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+            </div>
+          ) : (
+            <div className="tc-inventory">
+              <strong>Read-only inventory</strong>
+              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
+              <label className="tc-label">Torn inventory category
+                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
+              </label>
+              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
+                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
+              </button>
+              {inventoryData !== undefined && (
+                <>
+                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
+                  {summarizeInventory(inventoryData).length > 0 ? (
+                    <div className="tc-inventory-list">
+                      {summarizeInventory(inventoryData).map((item, index) => (
+                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
+                          <strong>{item.name}</strong>
+                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
+                  <details className="tc-raw-data">
+                    <summary>Inspect raw inventory response</summary>
+                    <pre>{pretty(inventoryData)}</pre>
+                  </details>
+                </>
+              )}
+            </div>
+          )}
+          {error && <div className="tc-error" role="alert">{error}</div>}
+          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
+}
+ + line.subtotal.toLocaleString() : "Price needed"}</span>
+                      </div>
+                    ))}
+                    {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
+                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
+                    <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
+                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Multipliers are selectable assumptions; confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
+                  </div>
+                </div>
+              )}
+              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
+              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
+              {STEPS.map(([id, label]) => {
+                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
+                return <label className="tc-step" key={id}>
+                  <input type="checkbox" checked={checked} onChange={e => {
+                    const base = progress.presetId === selectedPreset ? progress.checked : [];
+                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
+                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
+                  }} />
+                  <span>{label}</span>
+                </label>;
+              })}
+              <div className="tc-create-preset">
+                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
+                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
+              </div>
+              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+            </div>
+          ) : (
+            <div className="tc-inventory">
+              <strong>Read-only inventory</strong>
+              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
+              <label className="tc-label">Torn inventory category
+                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
+              </label>
+              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
+                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
+              </button>
+              {inventoryData !== undefined && (
+                <>
+                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
+                  {summarizeInventory(inventoryData).length > 0 ? (
+                    <div className="tc-inventory-list">
+                      {summarizeInventory(inventoryData).map((item, index) => (
+                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
+                          <strong>{item.name}</strong>
+                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
+                  <details className="tc-raw-data">
+                    <summary>Inspect raw inventory response</summary>
+                    <pre>{pretty(inventoryData)}</pre>
+                  </details>
+                </>
+              )}
+            </div>
+          )}
+          {error && <div className="tc-error" role="alert">{error}</div>}
+          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
+}
+ + row.estimatedSpend.toLocaleString()}</small>
+                </div>
+              ))}
             </div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
