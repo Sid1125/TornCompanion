@@ -38,10 +38,9 @@ describe("Torn API endpoint builders", () => {
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
     expect(url.searchParams.has("offset")).toBe(false);
   });
-  it("uses the v1 public stock metadata selection", () => {
+  it("uses the v2 public stock metadata endpoint", () => {
     const url = new URL(buildTornSelectionUrl("stocks", "abcdefghijklmnop"));
-    expect(url.pathname).toBe("/torn/");
-    expect(url.searchParams.get("selections")).toBe("stocks");
+    expect(url.pathname).toBe("/v2/torn/stocks");
     expect(() => buildTornSelectionUrl("bank", "abcdefghijklmnop")).toThrow();
   });
   it("allows only explicit supported user data selections", () => {
