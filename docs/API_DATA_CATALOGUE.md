@@ -5,7 +5,7 @@
 - GET /v2/user/basic
 - GET /v2/user/bars
 - GET /v2/user/cooldowns
-- GET /v2/user/inventory?cat=CATEGORY
+- GET /v2/user/inventory?cat=CATEGORY&offset=0&limit=250
 - GET /v2/user/stocks (Limited access)
 - GET /v2/user/battlestats (Limited access)
 - GET /v2/user/gym
