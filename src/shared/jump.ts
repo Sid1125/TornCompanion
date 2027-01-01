@@ -19,9 +19,8 @@ export function toggleJumpStep(completed: string[], step: JumpStep, checked: boo
 }
 
 export function getJumpProgress(completed: string[]): number {
-  if (JUMP_STEPS.length === 0) return 0;
-  const valid = new Set(JUMP_STEPS);
-  const count = new Set(completed.filter(item => valid.has(item as JumpStep))).size;
+  const valid = new Set<string>(JUMP_STEPS);
+  const count = new Set(completed.filter(item => valid.has(item))).size;
   return Math.round((count / JUMP_STEPS.length) * 100);
 }
 
