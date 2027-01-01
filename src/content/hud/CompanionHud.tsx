@@ -497,11 +497,26 @@ export function CompanionHud() {
                     <div className="tc-plan-summary">
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
                       <div><small>Projected final happy</small><strong>{happyPlan.projectedHappyAfterEcstasy.toLocaleString()}</strong></div>
-                      <div><small>Estimated purchase cost</small><strong>{'
+                      <div><small>Estimated purchase cost</small><strong>{'$'}{happyPlan.totalCost.toLocaleString()}</strong></div>
+                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible ? "Priced plan" : "Needs items / quotes"}</strong></div>
+                    </div>
+                    {happyPlan.lines.map(line => (
+                      <div className="tc-happy-line" key={line.itemId}>
+                        <span>{line.name}</span>
+                        <span>{'Own ' + line.quantityOwnedUsed + ' · Buy ' + line.quantityToBuy}</span>
+                        <span>{line.priceKnown ? '$' + line.subtotal.toLocaleString() : "Price needed"}</span>
+                      </div>
+                    ))}
+                    {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
+                    {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
+                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
+                    <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
+                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Multipliers are selectable assumptions; confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
+                  </div>
                 </div>
               )}
               <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
+              <div className="tc-progress-track"><div style={{ width: (checkedCount / STEPS.length * 100) + "%" }} /></div>
               {STEPS.map(([id, label]) => {
                 const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
                 return <label className="tc-step" key={id}>
@@ -519,10 +534,10 @@ export function CompanionHud() {
               </div>
               <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
             </div>
-          ) : (
+          ) : tab === "inventory" ? (
             <div className="tc-inventory">
               <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
+              <p className="tc-muted">Load one category on demand. Torn caches user inventory; requests are never polled.</p>
               <label className="tc-label">Torn inventory category
                 <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
               </label>
@@ -604,283 +619,9 @@ export function CompanionHud() {
                 <div className="tc-history-row" key={row.id}>
                   <strong>{row.presetName}</strong>
                   <span>{new Date(row.createdAt).toLocaleString()}</span>
-                  <small>{'Energy ' + row.energyBefore.toLocaleString() + ' → ' + (row.energyAfter === undefined ? '—' : row.energyAfter.toLocaleString()) + ' · Happy target ' + row.targetHappy.toLocaleString() + ' · Est. spend  <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
-}{happyPlan.totalCost.toLocaleString()}</strong></div>
-                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible ? "Priced plan" : "Needs items / quotes"}</strong></div>
-                    </div>
-                    {happyPlan.lines.map(line => (
-                      <div className="tc-happy-line" key={line.itemId}>
-                        <span>{line.name}</span>
-                        <span>{'Own ' + line.quantityOwnedUsed + ' · Buy ' + line.quantityToBuy}</span>
-                        <span>{line.priceKnown ? '
-                </div>
-              )}
-              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
-              {STEPS.map(([id, label]) => {
-                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
-                return <label className="tc-step" key={id}>
-                  <input type="checkbox" checked={checked} onChange={e => {
-                    const base = progress.presetId === selectedPreset ? progress.checked : [];
-                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
-                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
-                  }} />
-                  <span>{label}</span>
-                </label>;
-              })}
-              <div className="tc-create-preset">
-                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
-                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
-              </div>
-              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-            </div>
-          ) : (
-            <div className="tc-inventory">
-              <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
-              <label className="tc-label">Torn inventory category
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
-              </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
-                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
-              </button>
-              {inventoryData !== undefined && (
-                <>
-                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
-                  {summarizeInventory(inventoryData).length > 0 ? (
-                    <div className="tc-inventory-list">
-                      {summarizeInventory(inventoryData).map((item, index) => (
-                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
-                          <strong>{item.name}</strong>
-                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
-                  <details className="tc-raw-data">
-                    <summary>Inspect raw inventory response</summary>
-                    <pre>{pretty(inventoryData)}</pre>
-                  </details>
-                </>
-              )}
-            </div>
-          )}
-          {error && <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
- + line.subtotal.toLocaleString() : "Price needed"}</span>
-                      </div>
-                    ))}
-                    {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
-                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
-                    <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
-                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Multipliers are selectable assumptions; confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
-                  </div>
-                </div>
-              )}
-              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
-              {STEPS.map(([id, label]) => {
-                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
-                return <label className="tc-step" key={id}>
-                  <input type="checkbox" checked={checked} onChange={e => {
-                    const base = progress.presetId === selectedPreset ? progress.checked : [];
-                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
-                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
-                  }} />
-                  <span>{label}</span>
-                </label>;
-              })}
-              <div className="tc-create-preset">
-                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
-                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
-              </div>
-              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-            </div>
-          ) : (
-            <div className="tc-inventory">
-              <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
-              <label className="tc-label">Torn inventory category
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
-              </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
-                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
-              </button>
-              {inventoryData !== undefined && (
-                <>
-                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
-                  {summarizeInventory(inventoryData).length > 0 ? (
-                    <div className="tc-inventory-list">
-                      {summarizeInventory(inventoryData).map((item, index) => (
-                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
-                          <strong>{item.name}</strong>
-                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
-                  <details className="tc-raw-data">
-                    <summary>Inspect raw inventory response</summary>
-                    <pre>{pretty(inventoryData)}</pre>
-                  </details>
-                </>
-              )}
-            </div>
-          )}
-          {error && <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
- + row.estimatedSpend.toLocaleString()}</small>
+                  <small>{'Energy ' + row.energyBefore.toLocaleString() + ' → ' + (row.energyAfter === undefined ? '—' : row.energyAfter.toLocaleString()) + ' · Happy target ' + row.targetHappy.toLocaleString() + ' · Est. spend $' + row.estimatedSpend.toLocaleString()}</small>
                 </div>
               ))}
-            </div>
-          )}
-          {error && <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
-}{happyPlan.totalCost.toLocaleString()}</strong></div>
-                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible ? "Priced plan" : "Needs items / quotes"}</strong></div>
-                    </div>
-                    {happyPlan.lines.map(line => (
-                      <div className="tc-happy-line" key={line.itemId}>
-                        <span>{line.name}</span>
-                        <span>{'Own ' + line.quantityOwnedUsed + ' · Buy ' + line.quantityToBuy}</span>
-                        <span>{line.priceKnown ? '
-                </div>
-              )}
-              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
-              {STEPS.map(([id, label]) => {
-                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
-                return <label className="tc-step" key={id}>
-                  <input type="checkbox" checked={checked} onChange={e => {
-                    const base = progress.presetId === selectedPreset ? progress.checked : [];
-                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
-                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
-                  }} />
-                  <span>{label}</span>
-                </label>;
-              })}
-              <div className="tc-create-preset">
-                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
-                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
-              </div>
-              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-            </div>
-          ) : (
-            <div className="tc-inventory">
-              <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
-              <label className="tc-label">Torn inventory category
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
-              </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
-                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
-              </button>
-              {inventoryData !== undefined && (
-                <>
-                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
-                  {summarizeInventory(inventoryData).length > 0 ? (
-                    <div className="tc-inventory-list">
-                      {summarizeInventory(inventoryData).map((item, index) => (
-                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
-                          <strong>{item.name}</strong>
-                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
-                  <details className="tc-raw-data">
-                    <summary>Inspect raw inventory response</summary>
-                    <pre>{pretty(inventoryData)}</pre>
-                  </details>
-                </>
-              )}
-            </div>
-          )}
-          {error && <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
- + line.subtotal.toLocaleString() : "Price needed"}</span>
-                      </div>
-                    ))}
-                    {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
-                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading}>Load inventory to plan</button>}
-                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Multipliers are selectable assumptions; confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
-                  </div>
-                </div>
-              )}
-              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
-              {STEPS.map(([id, label]) => {
-                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
-                return <label className="tc-step" key={id}>
-                  <input type="checkbox" checked={checked} onChange={e => {
-                    const base = progress.presetId === selectedPreset ? progress.checked : [];
-                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
-                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
-                  }} />
-                  <span>{label}</span>
-                </label>;
-              })}
-              <div className="tc-create-preset">
-                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
-                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
-              </div>
-              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-            </div>
-          ) : (
-            <div className="tc-inventory">
-              <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches inventory responses for 15 minutes; this is not part of the dashboard refresh.</p>
-              <label className="tc-label">Torn inventory category
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
-              </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
-                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
-              </button>
-              {inventoryData !== undefined && (
-                <>
-                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
-                  {summarizeInventory(inventoryData).length > 0 ? (
-                    <div className="tc-inventory-list">
-                      {summarizeInventory(inventoryData).map((item, index) => (
-                        <div className="tc-inventory-row" key={item.id ?? `${item.name}-${index}`}>
-                          <strong>{item.name}</strong>
-                          <span>{item.quantity === undefined ? "Qty unavailable" : `×${item.quantity.toLocaleString()}`}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
-                  <details className="tc-raw-data">
-                    <summary>Inspect raw inventory response</summary>
-                    <pre>{pretty(inventoryData)}</pre>
-                  </details>
-                </>
-              )}
             </div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
