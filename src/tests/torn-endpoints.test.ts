@@ -2,17 +2,16 @@ import { describe, expect, it } from "vitest";
 import { buildItemMarketUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
 
 describe("Torn v2 endpoint builders", () => {
-  it("uses the v1-only user inventory selection with a required supported category", () => {
+  it("uses the v2 user inventory endpoint with a required supported category", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Candy"));
-    expect(url.pathname).toBe("/user/");
-    expect(url.searchParams.get("selections")).toBe("inventory");
+    expect(url.pathname).toBe("/v2/user/inventory");
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
-  it("does not add unsupported v2 pagination parameters to the v1 inventory selection", () => {
+  it("caps inventory page size and supports offset pagination", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All", 100, 500));
-    expect(url.searchParams.has("offset")).toBe(false);
-    expect(url.searchParams.has("limit")).toBe(false);
+    expect(url.searchParams.get("offset")).toBe("100");
+    expect(url.searchParams.get("limit")).toBe("250");
   });
   it("rejects unsupported inventory categories", () => {
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "")).toThrow();
