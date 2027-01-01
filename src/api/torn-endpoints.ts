@@ -37,3 +37,10 @@ export function buildUserSelectionUrl(selection: string, apiKey: string): string
   url.searchParams.set("key", apiKey);
   return url.toString();
 }
+
+export function buildTornSelectionUrl(selection: string, apiKey: string): string {
+  if (selection !== "stocks") throw new Error("Unsupported Torn selection.");
+  const url = new URL(`https://api.torn.com/v2/torn/${selection}`);
+  if (apiKey.trim()) url.searchParams.set("key", apiKey);
+  return url.toString();
+}
