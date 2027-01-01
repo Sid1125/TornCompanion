@@ -547,6 +547,9 @@ export function CompanionHud() {
               </div>
               <div className="tc-context-links">
                 <small>Current Torn page: <strong>{pageContext}</strong></small>
+                <button className="tc-secondary" onClick={() => setTab(pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory" : pageContext === "Bank" ? "finance" : pageContext === "Stocks" ? "progress" : "jump")}>
+                  Open {pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory & jump prep" : pageContext === "Bank" ? "financial dashboard" : pageContext === "Stocks" ? "SYM tracker" : "jump planner"}
+                </button>
                 <div>
                   <a href="https://www.torn.com/gym.php" target="_blank" rel="noreferrer">Gym</a>
                   <a href="https://www.torn.com/item.php" target="_blank" rel="noreferrer">Items</a>
