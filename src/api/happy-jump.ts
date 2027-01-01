@@ -5,7 +5,7 @@ export interface HappyItemOption {
   ownedQuantity: number;
   unitPrice: number;
   source: "verified-game-reference" | "manual";
-  category?: "candy" | "booster";
+  category?: "candy" | "booster" | "drug";
 }
 export interface HappyJumpInput {
   currentHappy: number;
