@@ -1,0 +1,33 @@
+export interface VerifiedHappyItem {
+  name: string;
+  baseHappy: number;
+  sourceUrl: string;
+  category: "candy" | "booster";
+}
+const WIKI_HAPPY = "https://wiki.torn.com/wiki/Happy";
+export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
+  ...[
+    "Bag of Bon Bons", "Bag of Chocolate Kisses", "Box of Bon Bons",
+    "Box of Extra Strong Mints", "Box of Sweet Hearts", "Lollipop", "Box of Chocolate Bars"
+  ].map(name => ({ name, baseHappy: 25, sourceUrl: WIKI_HAPPY, category: "candy" as const })),
+  { name: "Big Box of Chocolate Bars", baseHappy: 35, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Candy Kisses", baseHappy: 50, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Chocolate Egg", baseHappy: 50, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Bloody Eyeballs", baseHappy: 75, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Tootsie Rolls", baseHappy: 75, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Chocolate Truffles", baseHappy: 100, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Reindeer Droppings", baseHappy: 100, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Humbugs", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Bag of Sherbet", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Jawbreaker", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Pixie Sticks", baseHappy: 150, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Birthday Cupcake", baseHappy: 250, sourceUrl: WIKI_HAPPY, category: "candy" },
+  { name: "Erotic DVD", baseHappy: 2500, sourceUrl: WIKI_HAPPY, category: "booster" }
+];
+function normalize(name: string): string {
+  return name.toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+}
+const lookup = new Map(VERIFIED_HAPPY_ITEMS.map(item => [normalize(item.name), item]));
+export function findVerifiedHappyItem(name: string): VerifiedHappyItem | undefined {
+  return lookup.get(normalize(name));
+}
