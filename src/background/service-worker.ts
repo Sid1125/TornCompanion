@@ -179,39 +179,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return;
         }
         if (selection === "items") {
-          const pageSize = 250;
-          const maxPages = 10;
-          const items: unknown[] = [];
-          let rawFirstPage: unknown;
-          let total = Number.POSITIVE_INFINITY;
-          let pagesFetched = 0;
-          for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
-            const url = buildTornSelectionUrl(selection, key, offset, pageSize);
-            const response = await fetch(url, { method: "GET", cache: "no-store" });
-            const payload = await response.json() as { error?: { error?: string; code?: number }; pagination?: { total?: number } };
-            if (!response.ok || payload?.error) {
-              const code = payload?.error?.code;
-              if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
-              sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn item catalogue request failed.", errorCode: code });
-              return;
-            }
-            if (pagesFetched === 0) rawFirstPage = payload;
-            const rows = summarizeItemCatalogue(payload);
-            if (!rows.length) break;
-            items.push(...rows);
-            pagesFetched += 1;
-            if (typeof payload.pagination?.total === "number") total = payload.pagination.total;
-            else if (rows.length < pageSize) break;
+          // API v1's torn -> items selection returns the full public catalogue
+          // in one response. Do not invent pagination by repeating this request.
+          const url = buildTornSelectionUrl(selection, key);
+          const response = await fetch(url, { method: "GET", cache: "no-store" });
+          const payload = await response.json() as { error?: { error?: string; code?: number } };
+          if (!response.ok || payload?.error) {
+            const code = payload?.error?.code;
+            if ([2, 13, 18].includes(code ?? -1)) await chrome.storage.session.remove(KEY_NAME);
+            sendResponse({ ok: false, connected: ![2, 13, 18].includes(code ?? -1), error: payload?.error?.error ?? "Torn item catalogue request failed.", errorCode: code });
+            return;
           }
+          const items = summarizeItemCatalogue(payload);
           sendResponse({
             ok: true,
-            data: {
-              items,
-              pagesFetched,
-              pagination: { total: Number.isFinite(total) ? total : items.length },
-              truncated: (Number.isFinite(total) && items.length < total) || (pagesFetched === maxPages && items.length === pageSize * maxPages),
-              rawFirstPage
-            },
+            data: { items, pagesFetched: 1, pagination: { total: items.length }, truncated: false, rawFirstPage: payload },
             selection,
             updatedAt: Date.now()
           });
