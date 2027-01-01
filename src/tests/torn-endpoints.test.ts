@@ -23,6 +23,12 @@ describe("Torn v2 endpoint builders", () => {
     expect(url.searchParams.has("key")).toBe(false);
     expect(() => buildItemMarketUrl(0, "")).toThrow();
   });
+  it("builds paginated public item catalogue requests", () => {
+    const url = new URL(buildTornSelectionUrl("items", "abcdefghijklmnop", 250, 500));
+    expect(url.pathname).toBe("/v2/torn/items");
+    expect(url.searchParams.get("offset")).toBe("250");
+    expect(url.searchParams.get("limit")).toBe("250");
+  });
   it("allows the public Torn stock catalogue only", () => {
     expect(new URL(buildTornSelectionUrl("stocks", "abcdefghijklmnop")).pathname).toBe("/v2/torn/stocks");
     expect(() => buildTornSelectionUrl("bank", "abcdefghijklmnop")).toThrow();
