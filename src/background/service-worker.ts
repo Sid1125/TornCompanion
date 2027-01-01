@@ -26,6 +26,20 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
   return payload;
 }
 
+async function requestInventory(category: string, key: string): Promise<unknown> {
+  const url = new URL(`${API_BASE}/user/inventory`);
+  url.searchParams.set("key", key);
+  url.searchParams.set("cat", category);
+  const response = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+  const payload = await response.json() as { error?: { error?: string; code?: number } };
+  if (!response.ok || payload?.error) {
+    const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
+    error.code = payload?.error?.code;
+    throw error;
+  }
+  return payload;
+}
+
 async function safeSelection(selection: ApiSelection, key: string): Promise<ApiSection> {
   try {
     return { ok: true, data: await requestSelection(selection, key) };
@@ -61,6 +75,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       if (message?.type === "COMPANION_GET_STATUS") {
         sendResponse({ ok: true, connected: Boolean(await getKey()) });
+        return;
+      }
+
+      if (message?.type === "COMPANION_INVENTORY") {
+        const key = await getKey();
+        if (!key) throw new Error("Connect your Torn API key first.");
+        const category = String(message.category ?? "").trim();
+        if (!category || category.length > 40) throw new Error("Enter a valid inventory category.");
+        try {
+          const inventory = await requestInventory(category, key);
+          sendResponse({ ok: true, data: inventory, category, updatedAt: Date.now() });
+        } catch (error) {
+          const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "number" ? error.code : undefined;
+          if ([2, 13, 18].includes(code ?? -1)) {
+            await chrome.storage.session.remove(KEY_NAME);
+            sendResponse({ ok: false, connected: false, error: error instanceof Error ? error.message : "Torn API error." });
+            return;
+          }
+          sendResponse({ ok: false, error: error instanceof Error ? error.message : "Inventory request failed." });
+        }
         return;
       }
 
