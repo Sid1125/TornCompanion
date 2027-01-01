@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.2 — API connection hotfix
+
+- Fixed a native Chromium worker fetch receiver error that prevented Torn API connections despite the endpoint being reachable.
+- Added an actual production-worker browser regression with native fetch, intercepted fixture responses, private Authorization header, connection plus refresh/cache assertions. The test fails on RC1 and passes on RC2.
+- Added the worker browser regression to CI alongside the responsive smoke tests.
+
 ## 1.0.0-rc.1 — Intelligent Companion
 
 - Redesigned responsive HUD/workspace, next-action home, calculated resource and history charts.

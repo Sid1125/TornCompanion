@@ -1,4 +1,4 @@
-# Torn Companion — Intelligent Companion v1.0 RC1
+# Torn Companion — Intelligent Companion v1.0 RC2
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -6,7 +6,7 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.1**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.2**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
 
 ## Automatic intelligence
 
@@ -43,6 +43,7 @@ Browser fixture smoke checks (actual built UI, no live account):
 ```bash
 python -m pip install playwright==1.62.0
 python -m playwright install --with-deps chromium --only-shell
+python scripts/browser-worker-fixture.py
 python scripts/browser-fixture.py
 ```
 

@@ -25,7 +25,8 @@ it("integrates worker messages, private key transport, deduped notifications and
  };
  vi.stubGlobal("chrome",chromeMock);
  const all=fixture.responses as Record<string,unknown>;
- const fetcher=vi.fn(async(url:string,init:RequestInit)=>{
+ const fetcher=vi.fn(async function(this:unknown,url:string,init:RequestInit){
+  expect(this).toBeUndefined();
   const u=new URL(url);
   expect(u.origin).toBe("https://api.torn.com");
   expect(u.searchParams.has("key")).toBe(false);

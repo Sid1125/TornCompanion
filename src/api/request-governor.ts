@@ -56,7 +56,11 @@ export class RequestGovernor {
       await this.storage.writeBudget(state);
       this.check();
       try {
-        const response = await this.fetcher(address.toString(), {
+        // Native browser fetch is a Web IDL method: invoking it as this.fetcher(...)
+        // binds the RequestGovernor instance and throws "Illegal invocation" in
+        // a Chrome worker. Call it detached; injected test transports work too.
+        const fetcher = this.fetcher;
+        const response = await fetcher(address.toString(), {
           method: "GET", cache: "no-store", credentials: "omit", redirect: "error",
           headers: { Authorization: "ApiKey " + this.secret },
           signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(15_000)])

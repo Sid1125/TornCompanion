@@ -23,6 +23,7 @@ jobs:
           python-version: "3.12"
       - run: pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium --only-shell
+      - run: python scripts/browser-worker-fixture.py
       - run: python scripts/browser-fixture.py
       - run: cd dist && zip -r ../torn-companion-extension.zip .
       - uses: actions/upload-artifact@v4

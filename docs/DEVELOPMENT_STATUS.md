@@ -1,8 +1,10 @@
-# RC1 implementation and validation
+# RC2 implementation and validation
 
 The preview branch builds on main and the existing v0.6 intelligent preview. Current API schema checked against official Torn OpenAPI version 6.29.2 (the real public schema, not invented UI fixtures). Scripting boundary: documented read-only API, no scraping or automated gameplay.
 
 ## Release gates
+
+- RC2 hotfix: confirmed native Chromium worker fetch called with an invalid receiver produced the exact RC1 connection error. The production worker now runs a live native-fetch regression against intercepted synthetic API requests, alongside the existing fixture checks.
 
 - TypeScript typecheck and production MV3 build passed. Vitest: 84 tests / 22 files passed, including unit/adapters/request-governor/worker integration. Both production-only and full npm dependency audits reported 0 vulnerabilities.
 - Real headless Chromium tested actual bundled HUD and workspace with synthetic account fixtures at 360×800, 768×1024, and 1440×900: 60 responsive module/settings checks and no page errors.
