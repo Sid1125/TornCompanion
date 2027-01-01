@@ -260,7 +260,7 @@ export function CompanionHud() {
       setInventoryData({
         inventory: combined,
         schemaRecognised,
-        pagesFetched: pages.reduce((sum, page) => sum + (Number((page as { pagesFetched?: number })?.pagesFetched) || 0), 0),
+        pagesFetched: pages.reduce<number>((sum, page) => sum + (Number((page as { pagesFetched?: number })?.pagesFetched) || 0), 0),
         pagination: { total: combined.length },
         rawFirstPage: pages
       });
@@ -443,6 +443,7 @@ export function CompanionHud() {
         }];
       })
     : [];
+  const xanaxItem = happyInventory.find(item => item.name.toLowerCase() === "xanax");
   const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
   const happyPlan = calculateHappyJump({
     currentHappy: snapshot?.bars.happy?.current ?? 0,
