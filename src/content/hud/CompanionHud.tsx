@@ -69,6 +69,7 @@ export function CompanionHud() {
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [reminderMessage, setReminderMessage] = useState("");
   const [snapshot, setSnapshot] = useState<DashboardSnapshot>();
   const [sections, setSections] = useState<ApiReply["data"]>();
   const [updatedAt, setUpdatedAt] = useState<number>();
@@ -196,8 +197,9 @@ export function CompanionHud() {
   }
 
   async function setCooldownReminder(label: string, seconds: number) {
-    const result = await send({ type: "COMPANION_SET_REMINDER", label, seconds });
+    const result = await send<ApiReply & { reminderAt?: number }>({ type: "COMPANION_SET_REMINDER", label, seconds });
     if (!result.ok) setError(result.error ?? "Could not set reminder.");
+    else setReminderMessage(label + " reminder set for " + new Date(result.reminderAt ?? Date.now() + seconds * 1000).toLocaleTimeString() + ".");
   }
 
   async function refresh() {
@@ -692,6 +694,7 @@ export function CompanionHud() {
                     {energyPrep.xanaxToBuy > 0 && !energyPrep.priceKnown && <p className="tc-section-warning">Xanax purchase price is unknown. Request a market quote before relying on the total.</p>}
                     {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
                     {(!inventoryCoverage.includes("Candy") || !inventoryCoverage.includes("Booster") || !inventoryCoverage.includes("Drug") || !inventoryCoverage.includes("Special") || itemCatalogue.length === 0) && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadHappyJumpData(); }} disabled={!connected || inventoryLoading || itemCatalogueLoading}>Load complete happy-jump data</button>}
+                    {happyPlan.boosterCooldownMinutes > 0 && <button className="tc-secondary" onClick={() => void setCooldownReminder("Booster cooldown", happyPlan.boosterCooldownMinutes * 60)}>Remind me when booster cooldown ends</button>}
                     <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
                     <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Candy modifiers and company specials are assumptions; confirm your faction, book, event, company star level and available job points. Your 8* Sweet Shop setting preselects the 5* Gluttony special, but no uses are assumed until you enter them. Market prices are fetched only when you request a quote.</p>
                   </div>
@@ -848,6 +851,7 @@ export function CompanionHud() {
             </div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
+          {reminderMessage && <p className="tc-muted">{reminderMessage}</p>}
           <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
         </section>
       )}
