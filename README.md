@@ -46,7 +46,7 @@ Load the generated `dist/` directory through `chrome://extensions` with Develope
 
 - `chrome.storage.sync`: small, non-sensitive preferences and jump presets.
 - `chrome.storage.session`: API key for the current browser session.
-- Current API responses are held in the active UI session.
+- Live API responses are held in UI memory; selected training/finance snapshots, jump history and SYM progress are stored locally in IndexedDB.
 - Never commit API keys, tokens, passwords or personal account data.
 - No backend or third-party analytics are used by this prototype.
 
