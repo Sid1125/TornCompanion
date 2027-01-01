@@ -1,7 +1,7 @@
 export const TORN_API_V2 = "https://api.torn.com/v2";
 
 export const USER_INVENTORY_CATEGORIES = [
-  "All", "Alcohol", "Artifact", "Booster", "Candy", "Car", "Clothing",
+  "Alcohol", "Artifact", "Booster", "Candy", "Car", "Clothing",
   "Collectible", "Defensive", "Drug", "Energy Drink", "Enhancer", "Flower",
   "Jewelry", "Material", "Medical", "Melee", "Other", "Plushie", "Primary",
   "Secondary", "Special", "Supply Pack", "Temporary", "Tool"
