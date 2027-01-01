@@ -360,7 +360,7 @@ export function CompanionHud() {
               <strong>Torn API connection</strong>
               <div className="tc-disclosure">
                 <b>Data & key use</b>
-                <p>Your API key is stored in Chrome session storage and sent only to the official Torn API. Account responses remain in this browser session; no Companion backend receives them. Requests are made only when you press Refresh.</p>
+                <p>Your API key is stored in Chrome session storage and sent only to the official Torn API. Jump history, training/finance snapshots and goal progress are stored locally in IndexedDB; preferences and compact presets use Chrome Sync. No Companion backend or analytics receives your data. API calls occur only after you request a refresh, inventory load, selection or market quote.</p>
               </div>
               {!connected && <input className="tc-input" type="password" autoComplete="off" placeholder="Paste 16-character API key" value={apiKey} onChange={e => setApiKey(e.target.value)} />}
               <div className="tc-actions">
