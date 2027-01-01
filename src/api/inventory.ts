@@ -27,7 +27,7 @@ function findRows(payload: unknown): unknown[] | undefined {
       for (const nestedKey of ["inventory", "items"]) {
         if (Array.isArray(nested[nestedKey])) return nested[nestedKey] as unknown[];
       }
-      const mapped = Object.entries(nested).map(([id, value]) => ({ id: Number(id), ...(asRecord(value) ?? {}) }));
+      const mapped: Array<Record<string, unknown>> = Object.entries(nested).map(([id, value]) => ({ id: Number(id), ...(asRecord(value) ?? {}) }));
       if (mapped.some(item => typeof item.name === "string")) return mapped;
     }
   }
