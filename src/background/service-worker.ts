@@ -1,4 +1,5 @@
 const API_BASE = "https://api.torn.com/v2";
+import { buildInventoryRequestUrl } from "../api/inventory";
 const KEY_NAME = "tornApiKey";
 
 type ApiSelection = "user/basic" | "user/bars" | "user/cooldowns";
@@ -27,10 +28,8 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
-  const url = new URL(`${API_BASE}/user/inventory`);
-  url.searchParams.set("key", key);
-  url.searchParams.set("cat", category);
-  const response = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+  const url = buildInventoryRequestUrl(category, key);
+  const response = await fetch(url, { method: "GET", cache: "no-store" });
   const payload = await response.json() as { error?: { error?: string; code?: number } };
   if (!response.ok || payload?.error) {
     const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
