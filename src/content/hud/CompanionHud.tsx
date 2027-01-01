@@ -230,7 +230,9 @@ export function CompanionHud() {
         throw new Error(result.error ?? "Inventory request failed.");
       }
       setInventoryData(result.data);
-      setInventoryCoverage([inventoryCategory]);
+      const recognised = Boolean((result.data as { schemaRecognised?: boolean } | undefined)?.schemaRecognised);
+      setInventoryCoverage(recognised ? [inventoryCategory] : []);
+      if (!recognised) throw new Error("Torn returned an inventory shape this version cannot safely interpret. The raw response is retained; no zero-quantity assumptions were made.");
       setInventoryUpdatedAt(result.updatedAt);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load inventory.");
@@ -251,13 +253,16 @@ export function CompanionHud() {
         pages.push(result.data);
       }
       const combined = pages.flatMap(page => summarizeInventory(page));
+      const schemaRecognised = pages.every(page => Boolean((page as { schemaRecognised?: boolean } | undefined)?.schemaRecognised));
       setInventoryData({
         inventory: combined,
+        schemaRecognised,
         pagesFetched: pages.reduce((sum, page) => sum + (Number((page as { pagesFetched?: number })?.pagesFetched) || 0), 0),
         pagination: { total: combined.length },
         rawFirstPage: pages
       });
-      setInventoryCoverage(categories);
+      setInventoryCoverage(schemaRecognised ? categories : []);
+      if (!schemaRecognised) throw new Error("At least one inventory category returned an unrecognised schema. The planner will not assume those items are absent.");
       setInventoryUpdatedAt(Date.now());
       setInventoryCategory("Candy");
     } catch (e) {
@@ -412,7 +417,7 @@ export function CompanionHud() {
   const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
   const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
   const inventoryRows = summarizeInventory(inventoryData);
-  const happyInventory = inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug")
+  const happyInventory = Boolean((inventoryData as { schemaRecognised?: boolean } | undefined)?.schemaRecognised) && inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug")
     ? VERIFIED_HAPPY_ITEMS.flatMap(known => {
         const inventoryItem = inventoryRows.find(item => item.name.toLowerCase() === known.name.toLowerCase());
         const catalogueItem = itemCatalogue.find(item => item.name.toLowerCase() === known.name.toLowerCase());
