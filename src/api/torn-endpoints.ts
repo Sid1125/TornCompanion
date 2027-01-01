@@ -24,8 +24,9 @@ export function buildUserInventoryUrl(apiKey: string, category: string, offset =
 
 export function buildItemMarketUrl(itemId: number, apiKey: string): string {
   if (!Number.isSafeInteger(itemId) || itemId <= 0) throw new Error("Item ID must be a positive integer.");
+  if (!/^[a-zA-Z0-9]{16}$/.test(apiKey)) throw new Error("A valid Torn API key is required for market quotes.");
   const url = new URL(`${TORN_API_V2}/market/${itemId}/itemmarket`);
-  if (apiKey.trim()) url.searchParams.set("key", apiKey);
+  url.searchParams.set("key", apiKey);
   return url.toString();
 }
 
