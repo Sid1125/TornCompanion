@@ -652,7 +652,10 @@ export function CompanionHud() {
                     <div className="tc-plan-summary">
                       <div><small>Happy required before Ecstasy</small><strong>{happyPlan.happyRequiredBeforeEcstasy.toLocaleString()}</strong></div>
                       <div><small>Projected final happy</small><strong>{happyPlan.projectedHappyAfterEcstasy.toLocaleString()}</strong></div>
-                      <div><small>Estimated purchase cost</small><strong>{'
+                      <div><small>Estimated purchase cost</small><strong>{'$'}{(happyPlan.totalCost + energyPrep.estimatedCost).toLocaleString()}</strong></div>
+                      <div><small>Xanax happy bonus</small><strong>{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
+                      <div><small>Company special bonus</small><strong>{(companySpecialGain * companySpecialUses).toLocaleString()}</strong></div>
+                      <div><small>Booster cooldown added</small><strong>{happyPlan.boosterCooldownMinutes.toLocaleString()} min</strong></div>
                       <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible && energyPrep.priceKnown ? "Priced plan" : "Needs items / quotes"}</strong></div>
                     </div>
                     {happyPlan.lines.map(line => (
@@ -803,148 +806,6 @@ export function CompanionHud() {
                 ) : <p className="tc-muted">Connect a Limited-access key and refresh SYM holdings to calculate your real share count, next increment and current estimated cost.</p>}
                 <b>Cash goal for next block</b>
                 <p className="tc-muted">Track cash earmarked for the next SYM block. Share requirements and estimated cost above are calculated from the read-only stock APIs; this cash goal is your own manual budget.</p>
-                <label className="tc-label">Current amount<input className="tc-input" type="number" min="0" value={symCurrentInput} onChange={e => setSymCurrentInput(e.target.value)} /></label>
-                <label className="tc-label">Target amount<input className="tc-input" type="number" min="0" value={symTargetInput} onChange={e => setSymTargetInput(e.target.value)} /></label>
-                <div className="tc-progress-track"><div style={{ width: calculateGoalProgress(symGoal.current, symGoal.target).percent + "%" }} /></div>
-                <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
-                <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button>
-              </div>
-              <div className="tc-items-heading"><strong>Jump history</strong><span>{jumpHistory.length} records</span></div>
-              {jumpHistory.length === 0 ? <p className="tc-muted">No jump results recorded yet. Use “Record jump result” in the planner after a session.</p> : jumpHistory.slice(0, 20).map(row => (
-                <div className="tc-history-row" key={row.id}>
-                  <strong>{row.presetName}</strong>
-                  <span>{new Date(row.createdAt).toLocaleString()}</span>
-                  <small>{'Energy ' + row.energyBefore.toLocaleString() + ' → ' + (row.energyAfter === undefined ? '—' : row.energyAfter.toLocaleString()) + ' · Happy target ' + row.targetHappy.toLocaleString() + ' · Est. spend $' + row.estimatedSpend.toLocaleString()}</small>
-                </div>
-              ))}
-              <button className="tc-secondary" onClick={() => void clearLocalProgress()}>Clear local history and snapshots</button>
-            </div>
-          )}
-          {error && <div className="tc-error" role="alert">{error}</div>}
-          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
-        </section>
-      )}
-    </aside>
-  );
-}
-}{happyPlan.totalCost.toLocaleString()}</strong></div>
-                      <div><small>Xanax happy bonus</small><strong>{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
-                      <div><small>Company special bonus</small><strong>{(companySpecialGain * companySpecialUses).toLocaleString()}</strong></div>
-                      <div><small>Booster cooldown added</small><strong>{happyPlan.boosterCooldownMinutes.toLocaleString()} min</strong></div>
-                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible ? "Priced plan" : "Needs items / quotes"}</strong></div>
-                    </div>
-                    {happyPlan.lines.map(line => (
-                      <div className="tc-happy-line" key={line.itemId}>
-                        <span>{line.name}</span>
-                        <span>{'Own ' + line.quantityOwnedUsed + ' · Buy ' + line.quantityToBuy}</span>
-                        <span>{line.priceKnown ? '$' + line.subtotal.toLocaleString() : "Price needed"}</span>
-                      </div>
-                    ))}
-                    {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
-                    {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
-                    {!inventoryData && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadInventory(); }} disabled={!connected || inventoryLoading || !inventoryCategory}>Load inventory to plan</button>}
-                    <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
-                    <p className="tc-muted">Happy item effects are sourced from the Torn wiki. Candy modifiers apply to candy only; DVDs use their base gain here. Confirm your faction, book, event and company modifiers. Market prices are fetched only when you request a quote.</p>
-                  </div>
-                </div>
-              )}
-              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
-              <div className="tc-progress-track"><div style={{ width: (checkedCount / STEPS.length * 100) + "%" }} /></div>
-              {STEPS.map(([id, label]) => {
-                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
-                return <label className="tc-step" key={id}>
-                  <input type="checkbox" checked={checked} onChange={e => {
-                    const base = progress.presetId === selectedPreset ? progress.checked : [];
-                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
-                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
-                  }} />
-                  <span>{label}</span>
-                </label>;
-              })}
-              <div className="tc-create-preset">
-                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
-                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
-              </div>
-              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
-            </div>
-          ) : tab === "inventory" ? (
-            <div className="tc-inventory">
-              <strong>Read-only inventory</strong>
-              <p className="tc-muted">Choose All or a category. Torn applies a server-side cache to each inventory category; requests are never polled.</p>
-              <label className="tc-label">Torn inventory category
-                <select className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)}>
-                  {USER_INVENTORY_CATEGORIES.map(category => <option value={category} key={category}>{category}</option>)}
-                </select>
-              </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading}>
-                {inventoryLoading ? "Loading inventory…" : "Load inventory"}
-              </button>
-              {inventoryData !== undefined && (
-                <>
-                  <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
-                  {summarizeInventory(inventoryData).length > 0 ? (
-                    <div className="tc-inventory-list">
-                      {summarizeInventory(inventoryData).map((item, index) => {
-                        const known = findVerifiedHappyItem(item.name);
-                        const quote = item.id ? marketQuotes[item.id] : undefined;
-                        return (
-                          <div className="tc-inventory-row" key={item.id ?? item.name + index}>
-                            <div><strong>{item.name}</strong><small>{known ? known.baseHappy + " base happy" : "No verified happy effect"}</small></div>
-                            <span>{item.quantity === undefined ? "Qty unavailable" : "×" + item.quantity.toLocaleString()}</span>
-                            {known && item.id && <button className="tc-secondary" onClick={() => void loadMarketQuote(item.id!)} disabled={marketLoadingId === item.id}>{marketLoadingId === item.id ? "…" : quote?.lowestListingPrice ? "$" + quote.lowestListingPrice.toLocaleString() : "Quote"}</button>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
-                  <details className="tc-raw-data">
-                    <summary>Inspect raw inventory response</summary>
-                    <pre>{pretty(inventoryData)}</pre>
-                  </details>
-                </>
-              )}
-            </div>
-          ) : tab === "training" ? (
-            <div className="tc-module">
-              <div className="tc-items-heading"><strong>Training dashboard</strong><button className="tc-primary" onClick={() => void loadTraining()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh training data"}</button></div>
-              <p className="tc-muted">Read-only snapshots. Training actions remain manual. Battle-stat data requires the appropriate API key permission.</p>
-              {(() => {
-                const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
-                return <div className="tc-plan-summary">
-                  {(["strength", "defense", "speed", "dexterity", "total"] as const).map(key => <div key={key}><small>{key[0].toUpperCase() + key.slice(1)}</small><strong>{summary[key] === undefined ? "Unavailable" : summary[key]!.toLocaleString()}</strong></div>)}
-                  <div><small>Current gym</small><strong>{summary.gymName ?? "Unavailable"}</strong></div>
-                  <div><small>Gym dots</small><strong>{summary.gymDots ?? "Unavailable"}</strong></div>
-                </div>;
-              })()}
-              {["battlestats", "gym", "jobpoints"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
-              <details className="tc-raw-data"><summary>Inspect training API data</summary>{["battlestats", "gym", "jobpoints"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
-              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved.</p>
-              {Object.keys(trainingDelta).length > 0 && <div className="tc-plan-summary">{Object.entries(trainingDelta).map(([key, delta]) => <div key={key}><small>{key} change since previous snapshot</small><strong className={delta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{delta >= 0 ? "+" : ""}{delta.toLocaleString()}</strong></div>)}</div>}
-            </div>
-          ) : tab === "finance" ? (
-            <div className="tc-module">
-              <div className="tc-items-heading"><strong>Financial dashboard</strong><button className="tc-primary" onClick={() => void loadFinance()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh finances"}</button></div>
-              <p className="tc-muted">Wallet, bank, networth and stock data are read-only. Some selections require Limited access.</p>
-              {(() => {
-                const summary = summarizeFinance(selectionData.money, selectionData.networth);
-                return <div className="tc-plan-summary">
-                  <div><small>Wallet</small><strong>{summary.wallet === undefined ? "Unavailable" : "$" + summary.wallet.toLocaleString()}</strong></div>
-                  <div><small>Bank</small><strong>{summary.bank === undefined ? "Unavailable" : "$" + summary.bank.toLocaleString()}</strong></div>
-                  <div><small>Points</small><strong>{summary.points === undefined ? "Unavailable" : summary.points.toLocaleString()}</strong></div>
-                  <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
-                  {financeNetworthDelta !== undefined && <div><small>Networth change vs previous snapshot</small><strong className={financeNetworthDelta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{financeNetworthDelta >= 0 ? "+" : ""}${financeNetworthDelta.toLocaleString()}</strong></div>}
-                  <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
-                </div>;
-              })()}
-              {["money", "networth", "stocks"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
-              <details className="tc-raw-data"><summary>Inspect financial API data</summary>{["money", "networth", "stocks"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
-            </div>
-          ) : (
-            <div className="tc-module">
-              <strong>Progress & history</strong>
-              <div className="tc-plan-editor">
-                <b>SYM II benefit goal</b>
-                <p className="tc-muted">Manual tracker: enter the amount you have and the verified in-game target. The extension does not infer faction or stock upgrade requirements.</p>
                 <label className="tc-label">Current amount<input className="tc-input" type="number" min="0" value={symCurrentInput} onChange={e => setSymCurrentInput(e.target.value)} /></label>
                 <label className="tc-label">Target amount<input className="tc-input" type="number" min="0" value={symTargetInput} onChange={e => setSymTargetInput(e.target.value)} /></label>
                 <div className="tc-progress-track"><div style={{ width: calculateGoalProgress(symGoal.current, symGoal.target).percent + "%" }} /></div>
