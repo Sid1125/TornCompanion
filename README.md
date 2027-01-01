@@ -8,6 +8,7 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Persistent HUD mounted on Torn pages.
 - Session-only Torn API key connection.
 - Explicit read-only API refresh for user basic, bars and cooldowns.
+- On-demand inventory category lookup through the documented user inventory endpoint.
 - Account overview cards for recognized bars and cooldown timers.
 - Independent selection errors, so a missing permission does not hide other successful data.
 - Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
@@ -21,6 +22,7 @@ A local-first Chrome extension that adds a persistent companion HUD to Torn, wit
 - Item prices, energy values and quantities in the jump planner are entered manually.
 - No item-effect, happiness-gain, refill or drug-effect calculation is enabled until the game mechanics and relevant data are verified.
 - Gameplay actions remain manual. The extension does not consume items, use drugs, refill energy, train, attack or submit Torn forms.
+- Inventory is fetched only when requested, one category at a time; Torn's inventory selection is cached for 15 minutes.
 - No automatic API polling is enabled.
 
 ## Development
