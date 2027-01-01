@@ -10,10 +10,10 @@ describe("inventory API request", () => {
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
-  it("omits the category parameter when requesting all inventory", () => {
-    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", " "));
+  it("uses the All category for a complete inventory snapshot", () => {
+    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All"));
     expect(url.pathname).toBe("/v2/user/inventory");
-    expect(url.searchParams.has("cat")).toBe(false);
+    expect(url.searchParams.get("cat")).toBe("All");
   });
 });
 
