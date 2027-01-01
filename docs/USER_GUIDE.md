@@ -27,17 +27,19 @@ The extension does not need your Torn password.
 1. Refresh the Overview to retrieve current bars and cooldowns.
 2. Open Inventory and load the happy-jump inventory set (Candy, Booster, Drug and Special).
 3. Load the public Torn item catalogue so owned items and unowned purchasable items can be matched to item IDs.
-4. Request market quotes individually for items you may need to buy.
+4. In Jump Planner, use **Get market quotes for all recognised happy items** to request sequential item-market quotes, or quote individual items in Inventory.
 5. Open Jump Planner, choose a target happiness and confirm active candy, Grocery Store, Sweet Shop, Adult Novelties and cooldown modifiers.
 6. Review Xanax energy and happiness contribution together; the same doses are counted once.
-6. Optionally enable the Ecstasy calculation. This is a planning calculation only; check cooldown and overdose risk in-game.
-7. Review the required owned quantities, purchase quantities, estimated cost and warnings.
-8. Use the manual checklist and record the result after you finish.
+7. Optionally enable the Ecstasy calculation. This is a planning calculation only; check cooldown and overdose risk in-game.
+8. Review owned quantities, purchase quantities, lowest-listing quantity limits, total estimated cost, cash-budget status and warnings.
+9. Use the manual checklist and record the result after you finish.
 
 Important:
 - No item is consumed, bought, sold or used by the extension.
 - Unknown item effects are not guessed.
 - A missing market quote is never treated as a zero-cost purchase.
+- The planner only prices the quantity available at the lowest quoted listing; additional units remain unpriced until you refresh or inspect other listings.
+- Market requests use your session API key (the endpoint is public-access level, but still requires an API key).
 - Market listings are cached and are not a guaranteed live purchase price.
 - Happiness above the cap can reset at the next quarter-hour boundary.
 
