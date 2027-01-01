@@ -342,6 +342,12 @@ export function CompanionHud() {
     currentHappy: snapshot?.bars.happy?.current ?? 0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier, items: happyInventory
   });
+  const currentPath = window.location.pathname.toLowerCase();
+  const pageContext = currentPath.includes("gym.php") ? "Gym" :
+    currentPath.includes("item.php") ? "Items" :
+    currentPath.includes("bank.php") ? "Bank" :
+    currentPath.includes("stockexchange.php") ? "Stocks" :
+    currentPath.includes("company") ? "Company" : "Torn";
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
@@ -389,6 +395,15 @@ export function CompanionHud() {
               <div className="tc-status-row">
                 <span className={connected ? "tc-status tc-status-on" : "tc-status"}>{connected ? "API key stored for this session" : "Not connected"}</span>
                 <button className="tc-secondary" onClick={refresh} disabled={!connected || loading}>{loading ? "Loading…" : "Refresh"}</button>
+              </div>
+              <div className="tc-context-links">
+                <small>Current Torn page: <strong>{pageContext}</strong></small>
+                <div>
+                  <a href="https://www.torn.com/gym.php" target="_blank" rel="noreferrer">Gym</a>
+                  <a href="https://www.torn.com/item.php" target="_blank" rel="noreferrer">Items</a>
+                  <a href="https://www.torn.com/bank.php" target="_blank" rel="noreferrer">Bank</a>
+                  <a href="https://www.torn.com/stockexchange.php" target="_blank" rel="noreferrer">Stocks</a>
+                </div>
               </div>
 
               {snapshot && (
