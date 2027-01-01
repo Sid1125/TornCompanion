@@ -33,9 +33,9 @@ Torn documents a rolling limit of 100 individual requests per user per minute an
 Official reference: https://www.torn.com/api.html
 
 
-## Inventory compatibility
+## Inventory and market compatibility
 
-- User inventory: `GET https://api.torn.com/user/?selections=inventory&cat=CATEGORY&key=...` (API v1 selection).
-- This is intentionally not sent to `/v2/user/inventory`.
-- Torn caches the user inventory selection for 15 minutes. Category values are passed through exactly as entered; an "Incorrect category" response is shown rather than silently substituting another category.
-- The inventory adapter is best-effort. It displays recognised item names and quantities and retains the raw response for inspection. It does not infer item effects or prices.
+- User inventory: `GET https://api.torn.com/v2/user/inventory?cat=CATEGORY&key=...` (API v2, Minimal access). The category parameter is optional; the UI requests one category at a time.
+- Item market: `GET https://api.torn.com/v2/market/{itemId}/itemmarket` (Public access). The endpoint returns the item market's globally cached listings and average price; it is queried only when the user requests a quote for a recognised inventory item.
+- The inventory adapter is best-effort. It displays recognised item names and quantities and retains the raw response for inspection. It does not infer unknown item effects or prices.
+- Market quotes are time-stamped estimates. The cheapest currently returned listing is not a guaranteed executable purchase price.
