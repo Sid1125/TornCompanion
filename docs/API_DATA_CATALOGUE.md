@@ -5,6 +5,16 @@
 - GET /v2/user/basic
 - GET /v2/user/bars
 - GET /v2/user/cooldowns
+- GET /v2/user/inventory?cat=CATEGORY
+- GET /v2/user/stocks (Limited access)
+- GET /v2/user/battlestats (Limited access)
+- GET /v2/user/gym
+- GET /v2/user/jobpoints
+- GET /v2/user/money (Limited access)
+- GET /v2/user/networth (Limited access)
+- GET /v2/torn/items (public item ID catalogue)
+- GET /v2/torn/stocks (public stock metadata)
+- GET /v2/market/{itemId}/itemmarket (public market quote)
 
 Torn's API is read-only. The dashboard uses API v2 for basic, bars and cooldowns. The inventory selection uses the API v2 user inventory endpoint and is requested separately only when the player opens Inventory and presses Load. Requests are sequential to avoid continuing with a key that the API has rejected. A permission error on one selection does not hide the other successfully retrieved sections.
 
@@ -37,5 +47,5 @@ Official reference: https://www.torn.com/api.html
 
 - User inventory: `GET https://api.torn.com/v2/user/inventory?cat=CATEGORY&key=...` (API v2, Minimal access). A supported category is required; the UI offers Torn's category enum, and requests one category at a time. Results are paginated in bounded 250-row pages.
 - Item market: `GET https://api.torn.com/v2/market/{itemId}/itemmarket` (Public access). The endpoint returns the item market's globally cached listings and average price; it is queried only when the user requests a quote for a recognised inventory item.
-- The inventory adapter is best-effort. It displays recognised item names and quantities and retains the raw response for inspection. It does not infer unknown item effects or prices.
+- The inventory adapter validates item names and numeric quantities before allowing happy-jump planning. It requests Candy, Booster, Drug and Special categories in bounded 250-row pages; unrecognised or incomplete responses block planning instead of assuming zero owned items. The raw first page is retained for inspection.
 - Market quotes are time-stamped estimates. The cheapest currently returned listing is not a guaranteed executable purchase price.
