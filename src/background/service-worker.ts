@@ -112,7 +112,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const key = await getKey();
         if (!key) throw new Error("Connect your Torn API key first.");
         const category = String(message.category ?? "").trim();
-        if (!category || category.length > 40) throw new Error("Enter a valid inventory category.");
+        if (category.length > 40) throw new Error("Inventory category is too long.");
         try {
           const inventory = await requestInventory(category, key);
           sendResponse({ ok: true, data: inventory, category, updatedAt: Date.now() });
