@@ -31,7 +31,7 @@ async function requestSelection(selection: ApiSelection, key: string): Promise<u
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
-  const pageSize = 100;
+  const pageSize = 250;
   const maxPages = 10;
   const items: unknown[] = [];
   let firstRaw: unknown;
