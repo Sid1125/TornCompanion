@@ -330,13 +330,16 @@ export function CompanionHud() {
       await loadSelection("jobpoints");
       if (battlestats !== undefined || gym !== undefined) {
         const summary = summarizeTraining(battlestats, gym);
-        await saveTrainingSnapshot({
-          id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api",
-          stats: trainingStatsRecord(summary), gymName: summary.gymName, gymDots: summary.gymDots
-        });
-        const rows = await listTrainingSnapshots();
-        setTrainingHistoryCount(rows.length);
-        if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats));
+        const stats = trainingStatsRecord(summary);
+        if (Object.keys(stats).length > 0 || summary.gymName !== undefined || summary.gymDots !== undefined) {
+          await saveTrainingSnapshot({
+            id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api",
+            stats, gymName: summary.gymName, gymDots: summary.gymDots
+          });
+          const rows = await listTrainingSnapshots();
+          setTrainingHistoryCount(rows.length);
+          if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats));
+        }
       }
     } finally { setExtraLoading(false); }
   }
@@ -347,9 +350,11 @@ export function CompanionHud() {
       const money = await loadSelection("money");
       const networth = await loadSelection("networth");
       const stocks = await loadSelection("stocks");
-      await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks });
-      const rows = await listFinanceSnapshots();
-      if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
+      if (money !== undefined || networth !== undefined || stocks !== undefined) {
+        await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks });
+        const rows = await listFinanceSnapshots();
+        if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
+      }
     } finally { setExtraLoading(false); }
   }
 
