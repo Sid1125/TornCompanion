@@ -11,7 +11,7 @@ import { calculateStatDelta } from "../../api/progress";
 import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market";
 import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
-import { summarizeSymStock, type SymStockProgress } from "../../api/stocks";
+import { summarizeSymStock, summarizeStockPortfolio, type SymStockProgress } from "../../api/stocks";
 import { calculateGoalProgress } from "../../api/progress";
 import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
@@ -933,6 +933,7 @@ export function CompanionHud() {
                   <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
                   {financeNetworthDelta !== undefined && <div><small>Networth change vs previous snapshot</small><strong className={financeNetworthDelta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{financeNetworthDelta >= 0 ? "+" : ""}${financeNetworthDelta.toLocaleString()}</strong></div>}
                   <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
+                  {summarizeStockPortfolio(selectionData.stocks, selectionData.bankRates?.stocks ?? selectionData.stocks).slice(0,8).map(stock=><div key={stock.id}><small>{stock.name} · {stock.shares.toLocaleString()} shares</small><strong>{stock.marketValue===undefined?"Price unavailable":"$"+stock.marketValue.toLocaleString()}</strong></div>)}
                 </div>;
               })()}
               {["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
