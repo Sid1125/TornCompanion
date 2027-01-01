@@ -1,49 +1,57 @@
 # Torn Companion
 
-A Chrome extension that adds a persistent, unobtrusive companion HUD to Torn, with an expandable workspace for jump planning, training, inventory, finances and progression.
+A local-first Chrome extension that adds a persistent companion HUD to Torn, with an expandable workspace for account overview and jump preparation.
 
-## Product direction
+## Current features
 
-- Platform: Chrome Manifest V3 extension
-- Interface: hybrid — persistent in-game HUD + expandable workspace
-- Scope: full Torn companion, developed incrementally
-- Storage: local-first, with sync for non-sensitive preferences and presets
-- Interaction: assisted planning and navigation; gameplay actions remain manual
+- Manifest V3 extension built with Vite, React and TypeScript.
+- Persistent HUD mounted on Torn pages.
+- Session-only Torn API key connection.
+- Explicit read-only API refresh for user basic, bars and cooldowns.
+- Account overview cards for recognized bars and cooldown timers.
+- Independent selection errors, so a missing permission does not hide other successful data.
+- Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
+- Energy-gap, planned quantity, total spend and remaining-budget calculations.
+- Saved jump presets and a manually checked preparation workflow.
 
-## Repository status
+## Important limitations
 
-Initial implementation scaffold. The HUD is a UI shell; API integration, jump calculations and contextual widgets are not yet complete. Do not treat placeholder values as live account data.
+- API field mapping is defensive and still needs confirmation against a real response from the user's key.
+- Unknown or unavailable fields are shown as unavailable, not guessed.
+- Item prices, energy values and quantities in the jump planner are entered manually.
+- No item-effect, happiness-gain, refill or drug-effect calculation is enabled until the game mechanics and relevant data are verified.
+- Gameplay actions remain manual. The extension does not consume items, use drugs, refill energy, train, attack or submit Torn forms.
+- No automatic API polling is enabled.
 
 ## Development
 
-Requires Node.js 20+.
+Requires Node.js 22+.
 
 ```bash
 npm install
 npm run typecheck
+npm test
 npm run build
 ```
 
-Load the generated `dist/` directory through `chrome://extensions` with Developer mode enabled.
+Load the generated `dist/` directory through `chrome://extensions` with Developer mode enabled. See [installation guide](docs/INSTALL.md).
 
 ## Storage and security
 
-- `chrome.storage.sync`: small, non-sensitive preferences and jump presets only.
-- `chrome.storage.session`: API key in memory for the current browser session.
-- IndexedDB: larger local history and analytics.
+- `chrome.storage.sync`: small, non-sensitive preferences and jump presets.
+- `chrome.storage.session`: API key for the current browser session.
+- Current API responses are held in the active UI session.
 - Never commit API keys, tokens, passwords or personal account data.
-- No backend or third-party analytics in the initial release.
-
-Chrome Sync has strict quotas and is not an appropriate place for secrets or large histories. Cross-device sync of larger data will require a separately designed encrypted sync feature and explicit opt-in.
+- No backend or third-party analytics are used by this prototype.
 
 ## Compliance
 
 - Use documented Torn API v2 endpoints and read-only requests.
-- No automated item consumption, drug use, refills, attacks, training or form submissions.
+- Request only the selections needed by a feature.
 - No CAPTCHA bypass or undocumented endpoints.
 - No background scraping of Torn pages.
-- Review current Torn scripting rules before adding page-specific DOM integrations.
+- Review current Torn API terms and scripting rules before adding page-specific DOM integrations.
 
 ## Roadmap
 
-See [Implementation Specification](docs/IMPLEMENTATION_SPEC.md) and [Development Roadmap](docs/ROADMAP.md).
+See [Implementation Specification](docs/IMPLEMENTATION_SPEC.md), [Development Roadmap](docs/ROADMAP.md) and [Development Status](docs/DEVELOPMENT_STATUS.md).
