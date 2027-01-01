@@ -7,10 +7,12 @@
 - Explicit read-only API v2 overview refresh for profile, bars and cooldowns, with projected live cooldown timers.
 - On-demand, paginated inventory requests for Candy, Booster, Drug and Special categories; item names and numeric quantities are schema-validated before the jump planner treats an inventory as complete.
 - Public Torn item catalogue retrieval with bounded pagination, allowing the planner to resolve item IDs for both owned and unowned items.
-- On-demand public item-market quotes by item ID, with lowest listing price, available quantity and average price summaries.
+- On-demand public item-market quotes by item ID, with lowest listing price, available quantity and average price summaries. Market requests include the session API key; missing/disabled keys are handled explicitly.
+- Sequential bulk market quote action for all recognised happy-jump candidates.
 - Bounded minimum-cost happy-item purchase optimisation constrained by the quoted quantity at the lowest market listing; shortages beyond that quantity are marked unpriced.
 - Sourced happy item catalogue including candy, Erotic DVD, Feathery Hotel Coupon, Yellow Easter Egg and Xanax.
 - Happy-jump planner with owned-item allocation, candy-only faction/book/event modifiers, optional Grocery Store absorption, Sweet Shop job-point bonuses, Adult Novelties DVD bonus, item-specific cooldowns and candy cooldown reductions.
+- Total preparation budget validation including quoted happy items and separately estimated Xanax cost; over-budget plans are marked infeasible.
 - Xanax energy and happiness contribution counted once across the energy and happiness plans; purchase quantities and costs are shown separately.
 - Minimum-cost unbounded purchase optimiser using currently quoted prices; missing prices or unknown item effects are not treated as free.
 - Energy preparation estimator respecting the 1,000-energy cap, preserving existing over-cap energy and flagging impossible targets above the cap.
@@ -25,7 +27,7 @@
 
 ## Verification
 
-- Latest completed code validation passed TypeScript typecheck, all 57 unit tests and the production Vite build. Follow-up inventory compatibility, bounded market-quantity and energy-cap fixes are being revalidated by CI.
+- The v0.5.0 pre-release commit passed TypeScript typecheck, all 60 unit tests, the production Vite build and extension ZIP packaging in GitHub Actions.
 - Inventory, market, stock and dashboard adapters have fixture tests; they have not yet been validated against this user's live Torn responses.
 - CI now generates an ephemeral lockfile, performs a clean npm ci install, reports production dependency audit results, and uploads a preview extension ZIP.
 - A successful build is not proof of live-account compatibility.
