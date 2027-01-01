@@ -20,7 +20,10 @@ function num(value: unknown): number | undefined {
 }
 function rows(payload: unknown): unknown[] {
   const root = rec(payload);
-  return Array.isArray(root?.stocks) ? root.stocks : Array.isArray(payload) ? payload : [];
+  if (Array.isArray(root?.stocks)) return root.stocks;
+  const stockMap = rec(root?.stocks);
+  if (stockMap) return Object.entries(stockMap).map(([id, value]) => ({ id: Number(id), ...(rec(value) ?? {}) }));
+  return Array.isArray(payload) ? payload : [];
 }
 function stockName(value: Rec): string {
   return typeof value.name === "string" ? value.name.toLowerCase() : "";
