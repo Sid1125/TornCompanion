@@ -73,21 +73,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const basic = await safeSelection("user/basic", key);
         if (!basic.ok && [2, 13, 18].includes(basic.errorCode ?? -1)) {
           await chrome.storage.session.remove(KEY_NAME);
-          sendResponse({ ok: false, error: basic.error });
+          sendResponse({ ok: false, connected: false, error: basic.error });
           return;
         }
 
         const bars = await safeSelection("user/bars", key);
         if (!bars.ok && [2, 13, 18].includes(bars.errorCode ?? -1)) {
           await chrome.storage.session.remove(KEY_NAME);
-          sendResponse({ ok: false, error: bars.error });
+          sendResponse({ ok: false, connected: false, error: bars.error });
           return;
         }
 
         const cooldowns = await safeSelection("user/cooldowns", key);
         if (!cooldowns.ok && [2, 13, 18].includes(cooldowns.errorCode ?? -1)) {
           await chrome.storage.session.remove(KEY_NAME);
-          sendResponse({ ok: false, error: cooldowns.error });
+          sendResponse({ ok: false, connected: false, error: cooldowns.error });
           return;
         }
 
