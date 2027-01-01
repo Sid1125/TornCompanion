@@ -65,3 +65,13 @@
 - Merit Hunter: ranks remaining honor candidates by user-entered effort estimates. The current implementation deliberately labels these as user-entered because no verified honors/merit feed has been integrated yet.
 - Money-Making Advisor: compares entered opportunities after fees and time, calculates net return, ROI and profit/hour, and flags stale inputs and uncertainty. The current UI accepts manual estimates; bank/stock/travel/trading live opportunity ingestion remains future work.
 - Merit candidates and money opportunities are stored in Chrome local storage. All actions remain informational or user-triggered; no gameplay action is automated.
+
+
+## Integrated expansion prototypes (2027-01-01)
+
+- Daily Command Center tab: ranks energy/nerve opportunities, local SYM cash-goal progress and local reminder scheduling. Uses the most recent dashboard snapshot and shows its age; no background Torn polling.
+- Merit Hunter tab: ranks locally entered honor candidates by estimated effort. These are explicitly marked user-entered; automatic honor unlock detection and verified requirement catalogue are not yet implemented.
+- Money-Making Advisor tab: compares locally entered opportunities after fees and time, showing net profit, ROI, profit/hour, quote age and uncertainty. Live ingestion of bank rates, stock opportunities, travel costs and item-market spreads is not yet implemented.
+- Merit candidates and money opportunity entries persist in Chrome local storage.
+- All modules remain advisory; no game actions, purchases, stock trades or travel actions are automated.
+- CI validation is in progress for the integrated HUD build. Do not treat these prototypes as a stable release until typecheck, tests, build and packaging pass and the new tabs are smoke-tested in Torn.
