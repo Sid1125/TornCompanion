@@ -762,9 +762,9 @@ export function CompanionHud() {
                       <strong>Verified happy-jump catalogue</strong>
                       {happyInventory.map(item => (
                         <div className="tc-inventory-row" key={item.itemId}>
-                          <div><strong>{item.name}</strong><small>{item.happyGain} happy per item{item.name === "Xanax" ? " · 250 energy" : ""}</small></div>
+                          <div><strong>{item.name}</strong><small>{item.happyGain} happy per item{item.name === "Xanax" ? " · 250 energy" : ""}{item.cooldownMinutes ? " · " + item.cooldownMinutes + "m cooldown" : ""}</small></div>
                           <span>Owned ×{item.ownedQuantity.toLocaleString()}</span>
-                          <button className="tc-secondary" onClick={() => void loadMarketQuote(item.itemId)} disabled={marketLoadingId === item.itemId}>{marketLoadingId === item.itemId ? "…" : marketQuotes[item.itemId]?.lowestListingPrice ? "$" + marketQuotes[item.itemId]!.lowestListingPrice!.toLocaleString() : "Quote"}</button>
+                          <button className="tc-secondary" onClick={() => void loadMarketQuote(item.itemId)} disabled={marketLoadingId === item.itemId}>{marketLoadingId === item.itemId ? "…" : marketQuotes[item.itemId]?.lowestListingPrice ? "$" + marketQuotes[item.itemId]!.lowestListingPrice!.toLocaleString() : marketQuotes[item.itemId]?.averagePrice ? "Avg $" + marketQuotes[item.itemId]!.averagePrice!.toLocaleString() : "Quote"}</button>
                         </div>
                       ))}
                     </div>
