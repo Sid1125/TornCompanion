@@ -48,5 +48,6 @@ export function summarizeInventory(payload: unknown): InventoryItem[] {
 }
 
 export function hasInventoryRowsSchema(payload: unknown): boolean {
-  return findRows(payload) !== undefined;
+  const rows = findRows(payload);
+  return rows !== undefined && (rows.length === 0 || rows.some(row => typeof rec(row)?.name === "string"));
 }
