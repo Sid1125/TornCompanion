@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.1 — Intelligent Companion
+
+- Redesigned responsive HUD/workspace, next-action home, calculated resource and history charts.
+- Automatic scope-aware core/extras sync, per-endpoint cache, pagination, deduplication, rolling budget, backoff and graceful partial results.
+- Inventory-aware Happy Jump, verified honor counters, account-specific money scenarios and actionable notification engine.
+- Local private key handling, opt-in persistence, explicit background sync and notification controls.
+- Schema fixtures, service-worker integration and production-bundle responsive browser checks.
+- Reproducible lockfile, security audits and release-candidate ZIP. Live acceptance remains required.
+
 ## 0.5.0 — Happy-jump planning and data-integrity milestone
 
 - Corrected the user inventory integration to the documented Torn API v2 endpoint with category-scoped, bounded pagination.

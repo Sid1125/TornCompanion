@@ -1,32 +1,10 @@
-# Privacy and Torn API Usage
+# Privacy and API use — RC1
 
-Torn Companion is a browser extension for the user's personal Torn account. It uses only the official, read-only Torn API for account data and does not automate gameplay.
-
-| Required disclosure | Torn Companion behaviour |
-|---|---|
-| Purpose of use | Personal dashboards, inventory-aware happy-jump planning, training/financial tracking, reminders and manual preparation checklists. |
-| Data received | Only the API selections the user explicitly requests: basic, bars, cooldowns, inventory, public item catalogue and market item listings, battle stats, gym, job points, money, networth, user stock holdings and public stock metadata. |
-| API key storage | Chrome session storage. The key is not written to Sync, IndexedDB, repository files or logs. |
-| Account data storage | Locally in the browser. Current dashboard values stay in UI memory; jump history, goal progress and training/finance snapshots are stored in IndexedDB. |
-| Data shared with | Nobody. No Companion backend, analytics service or third-party data transfer is used. |
-| Data use | Local calculations and display only. No resale, profiling or advertising. |
-| Data deletion | Disconnect clears the session API key. The Progress tab has a control to delete local jump history, SYM goal, training and finance snapshots. |
-| Request behaviour | Torn API requests are made only in response to explicit user actions. No background polling or page scraping. |
-| Gameplay actions | No buying, selling, consuming, using drugs, refilling energy, training, attacking, form submission, CAPTCHA bypass or other game actions are automated. |
-
-## API access guidance
-
-Use the lowest access level that covers the selections you choose. Minimal access is sufficient for basic bars, cooldowns, inventory, gym and job points. Limited access may be required for battle stats, money, networth and stock information. The extension displays selection errors instead of requesting broader permissions automatically.
-
-## Local data controls
-
-- **Disconnect:** clears the API key from Chrome session storage.
-- **Clear local history and snapshots:** deletes IndexedDB jump history, SYM II manual progress, training snapshots and finance snapshots. This is irreversible.
-- Chrome Sync preferences and jump presets are separate and are not deleted by that control.
-
-
-## Intelligent Companion preview additions
-
-The preview stores a short-lived local cache for user/basic, user/bars and user/cooldowns responses in Chrome local storage. Cache entries are keyed by selection and never contain the API key or a request URL. The cache remains on the user's device and can be cleared through Chrome extension storage controls. The connected API key remains in Chrome session storage.
-
-When the user opens Torn with a connected key, the extension automatically refreshes these read-only selections. Cooldown notifications are synchronized from the returned cooldown snapshot using Chrome alarms. Energy/nerve reminders are scheduled only when the API supplies validated regeneration values. Notifications prompt the user to open Torn and verify readiness. No gameplay action is performed. Cache entries are cleared when the key is changed or disconnected.
+- There is no Companion backend, telemetry or third-party API provider. Requests go only to the official Torn API v2 via GET and the key is in the Authorization header, never the URL.
+- Session-only is the default. Optional “remember key” persists only in extension-origin IndexedDB, not in Chrome Sync, page storage, or exported diagnostics. This is local storage, not an encrypted vault. Protect the browser profile and revoke a compromised key in Torn.
+- The key may only be entered from the extension workspace (sender origin checked). The worker returns connection status and redacted data, not the key. Session storage is restricted to trusted extension contexts. No secret is intentionally included in logs, snapshots or browser fixtures.
+- The extension requests key info and checks its scopes; higher permission keys do not expand the implemented endpoint allowlist. The currently supported reads are in the [official OpenAPI](https://www.torn.com/swagger/openapi.json). The governor uses bounded concurrency, caching, request budget, stale results and backoff. The 55/min default leaves headroom below Torn's documented 100/min limit, but cannot observe calls from other applications using your key.
+- Responses are held in session-scoped cache and UI memory. The older history implementation uses browser IndexedDB for manual jump records, SYM goals and training/financial snapshots. In the HUD this is Torn-origin storage; in the standalone workspace it is extension-origin storage. They are not merged. This means historic account snapshots on the Torn origin are not isolated from that origin's scripts. Do not enter secrets in free-text notes; use the clear-history control in each surface to delete its records. Preferences live in Chrome local extension storage; prior synced presets are migrated locally.
+- Disconnect removes credential, cache and automatic/manual alarms. History persists until cleared with the history control. The app does not send records elsewhere.
+- When automatic sync is enabled, opening a Torn page/workspace starts refresh; core and extra read cadence is controlled by cache and budget. Optional periodic background polling is off by default. Quiet hours use device local time, and notifications are best-effort Chrome alarms that may be delayed by sleep/OS settings.
+- Rules boundary: no game action execution, form submission, click automation, page scraping, CAPTCHA bypass or undocumented endpoints. Notification links and shortcuts only navigate on user action. Users should review [Torn rules](https://www.torn.com/rules.php) and [API documentation](https://www.torn.com/api.html).

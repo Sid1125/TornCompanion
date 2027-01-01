@@ -1,42 +1,24 @@
-# Install the development build
+# Install v1.0.0-rc.1
 
-## Requirements
+## Ready-to-load ZIP
+1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
+2. Open Chrome or Chromium, visit `chrome://extensions`, enable Developer mode and select **Load unpacked**.
+3. If upgrading an unpacked preview, replace files in the existing extension directory and select Reload. Do not remove the existing extension unless you intend to lose its extension-origin data. Back up important manual records first.
+4. Select the extracted folder. Pin the toolbar icon if useful. Open Torn or reload an existing Torn tab.
+5. Open the toolbar workspace, Settings, and enter a Torn API key. Never paste it in chat, GitHub or a Torn page. A session-only connection is the default; “remember” is optional and local.
+6. Start on Home. Initial cold sync can span multiple minute windows, and Torn's own server-side caches can delay inventory and quotes. Missing permissions do not block unrelated data.
+7. Open settings to adjust API budget, automatic sync, background sync, notifications, quiet hours and individual alerts.
 
-- Google Chrome or Chromium
-- Node.js 22 or newer
-- Git
-
-## Clone and build
-
+## Build from source
 ```bash
-git clone https://github.com/Sid1125/TornCompanion.git
+git clone --branch intelligent-companion-preview https://github.com/Sid1125/TornCompanion.git
 cd TornCompanion
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run build
 ```
+Select the resulting `dist/` directory. Requires Node 22.12+.
 
-## Load into Chrome
-
-1. Open `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Select **Load unpacked**.
-4. Choose the generated `dist/` directory.
-5. Open or refresh Torn at https://www.torn.com/.
-
-The floating **TORN COMPANION** pill should appear near the upper-right of the page. Click it to expand the panel. Open the gear menu to connect a Torn API key.
-
-## API key safety
-
-Use a custom Torn API key with only the permissions required by the features you intend to use. The current prototype holds the key in Chrome session storage and sends requests directly to the official Torn API. It does not send the key to this GitHub repository or a Torn Companion server.
-
-The key is cleared when the browser session ends or when you press Disconnect. Never paste your API key into GitHub issues, source files or chat messages.
-
-## Current prototype limitations
-
-- Overview shows raw API JSON while response fields are being validated.
-- Jump planner is a saved preset plus a manually checked workflow.
-- No gameplay action is automated.
-- Presets sync through Chrome Sync; active checklist progress stays local.
-- No automatic API polling or browser notifications are enabled yet.
+## Acceptance
+This is an unpacked release candidate, not Chrome Web Store distribution. Test with a real account using [the acceptance checklist](REAL_ACCOUNT_TEST_PLAN.md). A full-access key is accepted, but a scoped key is preferable. You can disconnect at any time.

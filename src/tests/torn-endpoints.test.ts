@@ -9,7 +9,7 @@ describe("Torn API endpoint builders", () => {
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
   it("caps inventory page size and supports offset pagination", () => {
-    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All", 100, 500));
+    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "Book", 100, 500));
     expect(url.searchParams.get("offset")).toBe("100");
     expect(url.searchParams.get("limit")).toBe("250");
   });
@@ -31,10 +31,10 @@ describe("Torn API endpoint builders", () => {
     expect(() => buildItemMarketUrl(0, "abcdefghijklmnop")).toThrow();
     expect(() => buildItemMarketUrl(123, "")).toThrow();
   });
-  it("uses the v1 public full item catalogue selection", () => {
+  it("uses documented v2 public full item catalogue selection", () => {
     const url = new URL(buildTornSelectionUrl("items", "abcdefghijklmnop"));
-    expect(url.pathname).toBe("/torn/");
-    expect(url.searchParams.get("selections")).toBe("items");
+    expect(url.pathname).toBe("/v2/torn/items");
+    expect(url.searchParams.get("cat")).toBe("All");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
     expect(url.searchParams.has("offset")).toBe(false);
   });
@@ -45,7 +45,7 @@ describe("Torn API endpoint builders", () => {
   });
   it("allows only explicit supported user data selections", () => {
     expect(new URL(buildUserSelectionUrl("gym", "abcdefghijklmnop")).pathname).toBe("/v2/user/gym");
-    expect(new URL(buildUserSelectionUrl("honors", "abcdefghijklmnop", "Attacks")).searchParams.get("cat")).toBe("Attacks");
+    expect(new URL(buildUserSelectionUrl("honors", "abcdefghijklmnop", "attacking")).searchParams.get("cat")).toBe("attacking");
     expect(new URL(buildUserSelectionUrl("travel", "abcdefghijklmnop")).pathname).toBe("/v2/user/travel");
     expect(new URL(buildUserSelectionUrl("travelinventory", "abcdefghijklmnop")).pathname).toBe("/v2/user/travelinventory");
     expect(new URL(buildTornSelectionUrl("honors", "abcdefghijklmnop")).pathname).toBe("/v2/torn/honors");

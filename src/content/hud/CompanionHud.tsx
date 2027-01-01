@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboardSnapshot, formatDuration, remainingCooldownSeconds, type DashboardSnapshot } from "../../api/dashboard";
 import { calculateJumpPlan } from "../../api/jump-planner";
 import { summarizeInventory } from "../../api/inventory";
@@ -19,13 +19,19 @@ import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
 import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
-type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
+import { body, HAPPY_CATEGORIES, rec, type Sections } from "../../api/account-sync";
+import { DEFAULT_SETTINGS, type CompanionSettings } from "../../api/account-settings";
+import { companyModifiers, detailedHonors, rankTrackedHonors, moneyAdvice } from "../../api/recommendations";
+import { secondsUntilBarFull } from "../../api/intelligence";
+import type { ReadResult } from "../../api/request-governor";
+type ApiSection = ReadResult;
 type ApiReply = {
   ok: boolean;
   connected?: boolean;
   error?: string;
   updatedAt?: number;
-  data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection };
+  data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection } & Sections;
+  settings?: CompanionSettings; stale?: boolean;
   category?: string;
 };
 type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
@@ -51,24 +57,43 @@ function pretty(value: unknown) {
   return JSON.stringify(value, null, 2) ?? String(value);
 }
 
-function BarCard({ label, metric }: { label: string; metric?: DashboardSnapshot["bars"]["energy"] }) {
+function BarCard({ label, metric, observedAt, now }: { label: string; metric?: DashboardSnapshot["bars"]["energy"]; observedAt?:number; now?:number }) {
+  const full=metric&&metric.increment&&metric.interval?secondsUntilBarFull({...metric,increment:metric.increment,interval:metric.interval}):undefined;
+  const remaining=full!==undefined&&observedAt&&now?Math.max(0,full-Math.floor((now-observedAt)/1000)):undefined;
   return (
-    <div className="tc-bar-card">
+    <div className={"tc-bar-card tc-bar-"+label.toLowerCase()}>
       <div className="tc-bar-heading"><strong>{label}</strong><span>{metric ? `${metric.current.toLocaleString()} / ${metric.maximum.toLocaleString()}` : "Unavailable"}</span></div>
       <div className="tc-progress-track"><div style={{ width: metric ? `${metric.percent}%` : "0%" }} /></div>
-      <small>{metric ? `${metric.percent}%` : "No recognized value in this API response"}</small>
+      <small>{metric ? remaining!==undefined&&metric.current<metric.maximum?"Est. "+formatDuration(remaining)+" to full":`${metric.percent}%` : "Unavailable"}</small>
     </div>
   );
 }
 
+function Trend({label,points}:{label:string;points:Array<{at:number;value:number}>}) {
+  const rows=points.slice(0,12).reverse();
+  if(rows.length<2)return <p className="tc-muted">Trend appears after two separate API observations.</p>;
+  const max=Math.max(1,...rows.map(r=>r.value));
+  return <figure className="tc-trend" aria-label={label}><figcaption>{label} · last {rows.length} observations</figcaption><div className="tc-trend-bars">{rows.map(p=><div key={p.at} title={new Date(p.at).toLocaleString()+" · "+p.value.toLocaleString()} style={{height:Math.max(2,p.value/max*100)+"%"}}/>)}</div><div className="tc-trend-labels"><small>{new Date(rows[0].at).toLocaleDateString()}</small><small>{new Date(rows[rows.length-1].at).toLocaleDateString()}</small></div></figure>;
+}
 function SectionError({ label, section }: { label: string; section?: ApiSection }) {
-  if (!section || section.ok) return null;
+  if (!section) return null;
+  if(section.ok)return section.stale?<div className="tc-section-warning">{label}: cached observation · {section.warning??"refresh pending"}</div>:null;
   return <div className="tc-section-warning"><strong>{label}</strong>: {section.error}</div>;
 }
 
-export function CompanionHud() {
-  const [expanded, setExpanded] = useState(false);
+export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
+  const [expanded, setExpanded] = useState(workspace);
   const [showSettings, setShowSettings] = useState(false);
+  const [settings,setSettings]=useState<CompanionSettings>(DEFAULT_SETTINGS);
+  const [rememberKey,setRememberKey]=useState(false);
+  const [extraSections,setExtraSections]=useState<Sections>({});
+  const [happyData,setHappyData]=useState<unknown>();
+  const [autoLoading,setAutoLoading]=useState(false);
+  const [prefsReady,setPrefsReady]=useState(false);
+  const refreshLock=useRef(false);
+  const extraLock=useRef(false);
+  const connectedRef=useRef(false);
+  const epoch=useRef(0);
   const [apiKey, setApiKey] = useState("");
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -98,7 +123,7 @@ export function CompanionHud() {
   const [groceryAbsorption, setGroceryAbsorption] = useState(false);
   const [adultNoveltiesTenStar, setAdultNoveltiesTenStar] = useState(false);
   const [boosterCooldownReduction, setBoosterCooldownReduction] = useState(0);
-  const [companySpecialGain, setCompanySpecialGain] = useState(1000);
+  const [companySpecialGain, setCompanySpecialGain] = useState(0);
   const [companySpecialUses, setCompanySpecialUses] = useState(0);
   const [selectionData, setSelectionData] = useState<Record<string, unknown>>({});
   const [selectionErrors, setSelectionErrors] = useState<Record<string, string>>({});
@@ -110,6 +135,8 @@ export function CompanionHud() {
   const [symStockProgress, setSymStockProgress] = useState<SymStockProgress>();
   const [symStockLoading, setSymStockLoading] = useState(false);
   const [trainingHistoryCount, setTrainingHistoryCount] = useState(0);
+  const [trainingTrend,setTrainingTrend]=useState<Array<{at:number;value:number}>>([]);
+  const [financeTrend,setFinanceTrend]=useState<Array<{at:number;value:number}>>([]);
   const [trainingDelta, setTrainingDelta] = useState<Record<string, number>>({});
   const [financeNetworthDelta, setFinanceNetworthDelta] = useState<number>();
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
@@ -146,14 +173,16 @@ export function CompanionHud() {
   useEffect(() => {
     send({ type: "COMPANION_GET_STATUS" }).then(r => {
       const ready = Boolean(r.connected);
-      setConnected(ready);
-      if (ready) void refresh();
+      setConnected(ready); connectedRef.current=ready;
+      if (r.settings) setSettings(r.settings);
+      if (!ready && workspace) setShowSettings(true);
     }).catch(() => setConnected(false));
     void listJumpHistory().then(setJumpHistory).catch(() => undefined);
     void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
-    void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);
-    void listFinanceSnapshots().then(rows => { if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); } }).catch(() => undefined);
-    chrome.storage.sync.get("jumpPresets").then(result => {
+    void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length);setTrainingTrend(rows.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)}))); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);
+    void listFinanceSnapshots().then(rows => { setFinanceTrend(rows.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];})); if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); } }).catch(() => undefined);
+    chrome.storage.local.get("jumpPresets").then(async result => {
+      if(!Array.isArray(result.jumpPresets))try{const old=await chrome.storage.sync.get("jumpPresets");if(Array.isArray(old.jumpPresets)){result=old;await chrome.storage.local.set({jumpPresets:old.jumpPresets});}}catch{/* legacy migration is optional */}
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
         const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
           const saved = raw && typeof raw === "object" ? raw as Partial<Preset> : {};
@@ -170,18 +199,93 @@ export function CompanionHud() {
         });
         setPresets(normalized);
         setSelectedPreset(normalized[0].id);
-        void chrome.storage.sync.set({ jumpPresets: normalized });
+        void chrome.storage.local.set({ jumpPresets: normalized });
       }
     });
-    chrome.storage.local.get(["activeJump","meritCandidates","moneyOpportunities"]).then(result => {
+    chrome.storage.local.get(["activeJump","meritCandidates","moneyOpportunities","happyPreferences"]).then(result => {
       if (Array.isArray(result.meritCandidates)) setMeritCandidates(result.meritCandidates);
       if (Array.isArray(result.moneyOpportunities)) setMoneyOpportunities(result.moneyOpportunities);
+      const pref=result.happyPreferences;
+      if(pref && typeof pref==="object"){if(Number.isFinite(pref.target))setHappyTarget(Math.max(0,Math.min(99999,pref.target)));if(Number.isFinite(pref.multiplier))setHappyMultiplier(pref.multiplier);if(typeof pref.ecstasy==="boolean")setEcstasyEnabled(pref.ecstasy);}
+      setPrefsReady(true);
       if (result.activeJump) {
         setProgress(result.activeJump);
         setSelectedPreset(result.activeJump.presetId);
       }
     });
   }, []);
+
+  useEffect(()=>{
+    connectedRef.current=connected;
+    if(!connected||!settings.autoSync)return;
+    const run=()=>{if(document.visibilityState==="visible")void refresh(true);};
+    const load=()=>{if(document.visibilityState==="visible")void syncAccount(true);};
+    run();load();
+    const timer=window.setInterval(run,60_000);
+    const slow=window.setInterval(load,5*60_000);
+    document.addEventListener("visibilitychange",run);
+    document.addEventListener("visibilitychange",load);
+    return()=>{clearInterval(timer);clearInterval(slow);document.removeEventListener("visibilitychange",run);document.removeEventListener("visibilitychange",load);};
+  },[connected,settings.autoSync]);
+  useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
+  useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{if(prefsReady)void chrome.storage.local.set({happyPreferences:{target:happyTarget,multiplier:happyMultiplier,ecstasy:ecstasyEnabled}});},[prefsReady,happyTarget,happyMultiplier,ecstasyEnabled]);
+  useEffect(()=>{
+    if(!connected||!settings.autoSync||tab!=="inventory")return;
+    void loadInventory();
+  },[connected,settings.autoSync,tab,inventoryCategory]);
+  async function changeSettings(next:CompanionSettings){
+    setSettings(next);const r=await send({type:"COMPANION_SETTINGS",settings:next});if(r.settings)setSettings(r.settings);
+  }
+  function resetAccountView(){
+    epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);
+    setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
+    setInventoryCoverage([]);setMarketQuotes({});setHonorRows([]);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+  }
+  async function syncAccount(automatic=false){
+    if(extraLock.current)return;
+    extraLock.current=true;setAutoLoading(true);const e=epoch.current;
+    try{
+      const r=await send({type:"COMPANION_ACCOUNT_SYNC",automatic});
+      if(epoch.current!==e)return;
+      if(r.connected===false){resetAccountView();return;}
+      if(!r.ok||!r.data){if(!automatic)setError(r.error??"Account sync unavailable.");return;}
+      const next=r.data as Sections;setExtraSections(next);
+      const selections=Object.fromEntries(Object.entries(next).filter(([k,v])=>v.ok&&!k.includes(":")).map(([k,v])=>[k,body(v)]));
+      setSelectionData(old=>({...old,...selections}));
+      setSelectionErrors(Object.fromEntries(Object.entries(next).filter(([,v])=>!v.ok||v.stale).map(([k,v])=>[k,v.ok?v.warning??"Cached data":v.error])));
+      const cat=next.itemCatalogue;
+      if(cat?.ok){setItemCatalogue(summarizeItemCatalogue(cat.data));setItemCatalogueRaw(cat.data);setItemCatalogueUpdatedAt(cat.updatedAt);}
+      const inv=HAPPY_CATEGORIES.map(c=>next["inventory:"+c]);
+      if(inv.every(r=>r?.ok&&!r.stale&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true)){
+        const combined=inv.flatMap(r=>summarizeInventory(body(r)));
+        const complete={inventory:combined,schemaRecognised:true,pagesFetched:inv.reduce((sum,r)=>sum+Number(rec(body(r))?.pagesFetched??0),0)};
+        setHappyData(complete);setInventoryCoverage([...HAPPY_CATEGORIES]);
+        setInventoryUpdatedAt(Math.min(...inv.map(r=>r.ok?r.updatedAt:0)));
+      }else{setHappyData(undefined);}
+      const quotes=Object.fromEntries(Object.entries(next).filter(([k,v])=>k.startsWith("quote:")&&v.ok).map(([k,v])=>[Number(k.slice(6)),body(v) as MarketPriceSummary]));
+      setMarketQuotes(old=>({...old,...quotes}));
+      const honors=detailedHonors(next);setHonorRows(honors);
+      const honorTimes=Object.entries(next).filter(([k,v])=>k.startsWith("honor:")&&v.ok).map(([,v])=>v.ok?v.updatedAt:0);
+      if(honorTimes.length)setHonorUpdatedAt(Math.min(...honorTimes));
+      setMeritAccountData(body(next.merits));setMeritCatalogueData(body(next.meritCatalogue));
+      setSymStockProgress(summarizeSymStock(body(next.stocks),body(next.stockCatalogue)));
+      const stats=next.battlestats;
+      if(stats?.ok&&!stats.stale){
+        const summary=summarizeTraining(stats.data,body(next.gym)),values=trainingStatsRecord(summary);
+        if(Object.keys(values).length){const rows=await listTrainingSnapshots();
+          if(!rows.some(row=>row.id==="auto-"+stats.updatedAt))await saveTrainingSnapshot({id:"auto-"+stats.updatedAt,capturedAt:stats.updatedAt,source:"torn-api",stats:values,gymName:summary.gymName,gymDots:summary.gymDots});
+          const latest=await listTrainingSnapshots();setTrainingHistoryCount(latest.length);setTrainingTrend(latest.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));if(latest.length>=2)setTrainingDelta(calculateStatDelta(latest[1].stats,latest[0].stats));
+        }
+      }
+      const nw=next.networth;
+      if(nw?.ok&&!nw.stale){
+        const rows=await listFinanceSnapshots();if(!rows.some(row=>row.id==="auto-"+nw.updatedAt))await saveFinanceSnapshot({id:"auto-"+nw.updatedAt,capturedAt:nw.updatedAt,source:"torn-api",money:undefined,networth:nw.data,stocks:body(next.stocks),travelInventory:body(next.travelinventory),bankRates:body(next.bankRates),stockCatalogue:body(next.stockCatalogue)});
+        const latest=await listFinanceSnapshots();setFinanceTrend(latest.flatMap(r=>{const value=summarizeFinance(undefined,r.networth).networthTotal;return value===undefined?[]:[{at:r.capturedAt,value}];}));if(latest.length>=2){const a=summarizeFinance(undefined,latest[0].networth).networthTotal,b=summarizeFinance(undefined,latest[1].networth).networthTotal;if(a!==undefined&&b!==undefined)setFinanceNetworthDelta(a-b);}
+      }
+    }catch {if(!automatic)setError("Account sync failed; retry later.");}
+    finally{extraLock.current=false;setAutoLoading(false);}
+  }
 
   async function persistProgress(next: JumpProgress) {
     setProgress(next);
@@ -194,8 +298,8 @@ export function CompanionHud() {
   }
 
   async function savePresetEdits(next = presets) {
-    try { await chrome.storage.sync.set({ jumpPresets: next }); }
-    catch { setError("Could not save preset. Chrome Sync storage may be full."); }
+    try { await chrome.storage.local.set({ jumpPresets: next }); }
+    catch { setError("Could not save preset. Local storage may be full."); }
   }
 
   async function addPlannedItem() {
@@ -214,22 +318,19 @@ export function CompanionHud() {
 
   async function connect() {
     setError("");
-    const result = await send({ type: "COMPANION_SET_KEY", key: apiKey });
+    const result = await send({ type: "COMPANION_SET_KEY", key: apiKey, remember:rememberKey });
     if (!result.ok) {
       setError(result.error ?? "Could not save API key.");
       return;
     }
     setApiKey("");
     setConnected(true);
-    await refresh();
+    await refresh(); void syncAccount();
   }
 
   async function disconnect() {
     await send({ type: "COMPANION_CLEAR_KEY" });
-    setConnected(false);
-    setSnapshot(undefined);
-    setSections(undefined);
-    setUpdatedAt(undefined);
+    resetAccountView();
     setError("");
   }
 
@@ -239,17 +340,20 @@ export function CompanionHud() {
     else setReminderMessage(label + " reminder set for " + new Date(result.reminderAt ?? Date.now() + seconds * 1000).toLocaleTimeString() + ".");
   }
 
-  async function refresh() {
+  async function refresh(automatic=false) {
+    if(refreshLock.current)return;refreshLock.current=true;const e=epoch.current;
     setLoading(true);
-    setError("");
+    if(!automatic)setError("");
     try {
-      const result = await send({ type: "COMPANION_REFRESH" });
+      const result = await send({ type: "COMPANION_REFRESH",automatic });
+      if(epoch.current!==e)return;
       if (!result.ok || !result.data) {
-        if (result.connected === false) setConnected(false);
+        if (result.connected === false) resetAccountView();
         throw new Error(result.error ?? "Refresh failed.");
       }
 
       setSections(result.data);
+      setSelectionData(old=>({...old,money:body(result.data?.money),travel:body(result.data?.travel)}));
       const basic = result.data.basic.ok ? result.data.basic.data : {};
       const bars = result.data.bars.ok ? result.data.bars.data : {};
       const cooldowns = result.data.cooldowns.ok ? result.data.cooldowns.data : {};
@@ -257,9 +361,9 @@ export function CompanionHud() {
       setSnapshot(buildDashboardSnapshot(basic, bars, cooldowns, result.updatedAt));
       setConnected(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not refresh Torn data.");
+      if(!automatic)setError(e instanceof Error ? e.message : "Could not refresh Torn data.");
     } finally {
-      setLoading(false);
+      refreshLock.current=false;setLoading(false);
     }
   }
 
@@ -296,7 +400,7 @@ export function CompanionHud() {
         pages.push(result.data);
       }
       const combined = pages.flatMap(page => summarizeInventory(page));
-      const schemaRecognised = pages.every(page => Boolean((page as { schemaRecognised?: boolean } | undefined)?.schemaRecognised));
+      const schemaRecognised = pages.every(page => Boolean((page as { schemaRecognised?: boolean } | undefined)?.schemaRecognised) && rec(page)?.truncated!==true);
       setInventoryData({
         inventory: combined,
         schemaRecognised,
@@ -305,6 +409,7 @@ export function CompanionHud() {
         rawFirstPage: pages
       });
       setInventoryCoverage(schemaRecognised ? categories : []);
+      if(schemaRecognised)setHappyData({inventory:combined,schemaRecognised:true});
       if (!schemaRecognised) throw new Error("At least one inventory category returned an unrecognised schema. The planner will not assume those items are absent.");
       setInventoryUpdatedAt(Date.now());
       setInventoryCategory("Candy");
@@ -444,7 +549,7 @@ export function CompanionHud() {
             stats, gymName: summary.gymName, gymDots: summary.gymDots
           });
           const rows = await listTrainingSnapshots();
-          setTrainingHistoryCount(rows.length);
+          setTrainingHistoryCount(rows.length);setTrainingTrend(rows.map(r=>({at:r.capturedAt,value:Object.values(r.stats).reduce((a,b)=>a+b,0)})));
           if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats));
         }
       }
@@ -494,7 +599,7 @@ export function CompanionHud() {
 
   async function clearLocalProgress() {
     if (!window.confirm("Delete all local jump history, SYM progress, training snapshots and finance snapshots? This cannot be undone.")) return;
-    await clearLocalRecords();
+    await clearLocalRecords();setTrainingTrend([]);setFinanceTrend([]);
     await chrome.storage.local.remove("activeJump");
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
@@ -545,9 +650,9 @@ export function CompanionHud() {
     setSelectedPreset(preset.id);
     setNewName("");
     try {
-      await chrome.storage.sync.set({ jumpPresets: next });
+      await chrome.storage.local.set({ jumpPresets: next });
     } catch {
-      setError("Could not sync preset. Chrome Sync storage may be full.");
+      setError("Could not save preset. Local storage may be full.");
     }
   }
 
@@ -555,17 +660,21 @@ export function CompanionHud() {
   const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
   const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
   const inventoryRows = summarizeInventory(inventoryData);
-  const happyInventory = Boolean((inventoryData as { schemaRecognised?: boolean } | undefined)?.schemaRecognised) && inventoryCoverage.includes("Candy") && inventoryCoverage.includes("Booster") && inventoryCoverage.includes("Drug") && inventoryCoverage.includes("Special")
+  const freshExtra=(key:string)=>extraSections[key]?.ok&&!extraSections[key].stale?body(extraSections[key]):undefined;
+  const company=companyModifiers(freshExtra("job"),freshExtra("jobpoints"),freshExtra("companies"));
+  const freshQuote=(id:number)=>{const q=marketQuotes[id];const at=q?.cacheTimestamp!==undefined?q.cacheTimestamp*1000:undefined;return at!==undefined&&clockNow>=at&&clockNow-at<=75*60_000?q:undefined;};
+  const happyInventory = Boolean(happyData) && itemCatalogue.length>0
     ? VERIFIED_HAPPY_ITEMS.flatMap(known => {
-        const inventoryItem = inventoryRows.find(item => item.name.toLowerCase() === known.name.toLowerCase());
+        const matches=summarizeInventory(happyData).filter(item=>item.name.toLowerCase()===known.name.toLowerCase());
+        const inventoryItem=matches[0];
         const catalogueItem = itemCatalogue.find(item => item.name.toLowerCase() === known.name.toLowerCase());
         const itemId = inventoryItem?.id ?? catalogueItem?.id;
         if (!itemId) return [];
         return [{
-          itemId, name: known.name, happyGain: known.name === "Erotic DVD" && adultNoveltiesTenStar ? 5000 : known.baseHappy,
-          ownedQuantity: inventoryItem?.quantity ?? 0,
-          unitPrice: marketQuotes[itemId]?.lowestListingPrice ?? 0,
-          marketQuantity: marketQuotes[itemId]?.lowestListingQuantity ?? 0,
+          itemId, name: known.name, happyGain: known.name === "Erotic DVD" && (company.confirmed?company.dvd:adultNoveltiesTenStar) ? 5000 : known.baseHappy,
+          ownedQuantity: matches.reduce((sum,item)=>sum+(item.quantity??0),0),
+          unitPrice: freshQuote(itemId)?.lowestListingPrice ?? 0,
+          marketQuantity: freshQuote(itemId)?.lowestListingQuantity ?? 0,
           source: "verified-game-reference" as const,
           category: known.category,
           cooldownMinutes: known.cooldownMinutes
@@ -573,39 +682,67 @@ export function CompanionHud() {
       })
     : [];
   const xanaxItem = happyInventory.find(item => item.name.toLowerCase() === "xanax");
+  const ecstasyId=itemCatalogue.find(i=>i.name.toLowerCase()==="ecstasy")?.id;
+  const ecstasyOwned=happyData?summarizeInventory(happyData).filter(i=>i.name.toLowerCase()==="ecstasy").reduce((sum,i)=>sum+(i.quantity??0),0):undefined;
+  const ecstasyQuote=ecstasyId?freshQuote(ecstasyId):undefined;
+  const ecstasyCost=ecstasyEnabled&&ecstasyOwned===0&&ecstasyQuote?.lowestListingPrice&&ecstasyQuote.lowestListingQuantity?ecstasyQuote.lowestListingPrice:0;
+  const ecstasyKnown=!ecstasyEnabled||(ecstasyOwned!==undefined&&ecstasyOwned>0)||ecstasyCost>0;
   const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
+  const companyGain=company.confirmed?company.specialGain:companySpecialGain;
+  const uses=company.confirmed?Math.min(companySpecialUses,company.points!==undefined&&company.specialCost?Math.floor(company.points/company.specialCost):0):companySpecialUses;
+  const planReady=!!(snapshot?.bars.energy&&snapshot?.bars.happy&&happyData&&itemCatalogue.length&&sections?.bars?.ok&&!sections.bars.stale);
   const happyPlan = calculateHappyJump({
-    currentHappy: snapshot?.bars.happy?.current ?? 0,
+    currentHappy: energyPrep.xanaxNeeded>0?Math.min(snapshot?.bars.happy?.current??0,snapshot?.bars.happy?.maximum??0):snapshot?.bars.happy?.current??0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier,
-    candyExtraMultiplier: groceryAbsorption ? 1.1 : 1,
-    otherHappyBonus: companySpecialGain * companySpecialUses + energyPrep.xanaxHappyBonus,
-    boosterCooldownReduction, cashBudget: activePreset?.cashBudget || undefined,
-    additionalCost: energyPrep.estimatedCost, additionalCostKnown: energyPrep.priceKnown,
-    items: happyInventory.filter(item => item.category !== "drug")
+    candyExtraMultiplier: (company.confirmed?company.grocery:groceryAbsorption) ? 1.1 : 1,
+    otherHappyBonus: companyGain * uses,
+    boosterCooldownReduction: company.confirmed?company.reduction:boosterCooldownReduction, cashBudget: activePreset?.cashBudget || undefined,
+    additionalCost: energyPrep.estimatedCost+ecstasyCost, additionalCostKnown: energyPrep.priceKnown && (energyPrep.xanaxToBuy===0 || (xanaxItem?.marketQuantity??0)>=energyPrep.xanaxToBuy) && ecstasyKnown,
+    items: happyInventory.filter(item => item.category !== "drug" && item.name!=="Yellow Easter Egg")
   });
-  const currentPath = window.location.pathname.toLowerCase();
+  const cooldownAt=sections?.cooldowns?.ok?sections.cooldowns.updatedAt:updatedAt??clockNow;
+  const barAt=sections?.bars?.ok?sections.bars.updatedAt:updatedAt??clockNow;
+  const finance=summarizeFinance(selectionData.money,selectionData.networth,clockNow);
+  const travel=rec(rec(selectionData.travel)?.travel);
+  const meritRank=rankTrackedHonors(honorRows);
+  const advice=moneyAdvice(sections??{},extraSections,clockNow);
+  const actions=sections?.bars?.ok&&!sections.bars.stale?prioritiseDailyActions({
+    energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,
+    nerve:snapshot?.bars.nerve?.current,nerveMax:snapshot?.bars.nerve?.maximum,
+    cooldowns:(["drug","booster","medical"] as const).flatMap(name=>snapshot?.cooldowns[name]?[{name:name[0].toUpperCase()+name.slice(1),remainingSeconds:remainingCooldownSeconds(snapshot.cooldowns[name]!.seconds,cooldownAt,clockNow)}]:[]),
+    now:clockNow
+  }).filter(a=>a.category!=="cooldown"||a.dueAt!==clockNow):[];
+  const nextActions=[
+    ...actions.map(a=>({...a,view:(a.id==="energy"?"training":a.id==="nerve"?"daily":"jump") as typeof tab})),
+    ...advice.filter(a=>a.priority>=60).map(a=>({id:a.id,title:a.title,reason:a.detail,score:a.priority,view:"finance" as typeof tab})),
+    ...(meritRank[0]?[{id:"merit",title:meritRank[0].name,reason:meritRank[0].percent+"% complete · "+meritRank[0].remaining.toLocaleString()+" remaining",score:45+meritRank[0].percent/3,view:"merits" as typeof tab}]:[]),
+    ...(planReady&&snapshot?.bars.energy?.current!>=1000&&snapshot?.cooldowns.drug?.seconds===0?[{id:"jump-ready",title:"Review stacked-energy jump",reason:"Energy stacked, drug cooldown clear; check supplies.",score:90,view:"jump" as typeof tab}]:[])
+  ].sort((a,b)=>b.score-a.score);
+  const actionList=(limit:number)=><div className="tc-action-list">{nextActions.slice(0,limit).map(a=><button key={a.id} className="tc-action-row" onClick={()=>setTab(a.view)}><span><strong>{a.title}</strong><small>{a.reason}</small></span><span aria-hidden>›</span></button>)}</div>;
+  const currentPath = (window.location.pathname + window.location.search).toLowerCase();
   const pageContext = currentPath.includes("gym.php") ? "Gym" :
     currentPath.includes("item.php") ? "Items" :
     currentPath.includes("bank.php") ? "Bank" :
-    currentPath.includes("stockexchange.php") ? "Stocks" :
+    currentPath.includes("page.php?sid=stocks") ? "Stocks" :
     currentPath.includes("company") ? "Company" : "Torn";
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
 
   return (
-    <aside className="tc-hud" aria-label="Torn Companion">
-      <button className="tc-pill" onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
-        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> TORN COMPANION <span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
-      </button>
+    <aside className={"tc-hud"+(workspace?" tc-workspace":"")} aria-label="Torn Companion">
+      {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
+        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
+      </button>}
       {expanded && (
         <section className="tc-panel" style={{ pointerEvents: "auto" }}>
           <header>
-            <div><strong>Companion</strong><div className="tc-muted">In-game assistant · v0.5.0</div></div>
+            <div><strong>Torn Companion</strong><div className="tc-muted">{connected?autoLoading?"Syncing account…":"Account intelligence":"Connect to get started"}</div></div>
+            {!workspace&&<button className="tc-secondary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})} aria-label="Open full workspace">↗ Workspace</button>}
             <button className="tc-icon-button" onClick={() => setShowSettings(v => !v)} aria-label="Settings">⚙</button>
           </header>
 
-          <nav className="tc-tabs">
+          <nav className="tc-tabs" aria-label="Companion sections">
             <button className={tab === "home" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("home")}>Overview</button>
             <button className={tab === "jump" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("jump")}>Jump planner</button>
             <button className={tab === "inventory" ? "tc-tab tc-tab-active" : "tc-tab"} onClick={() => setTab("inventory")}>Inventory</button>
@@ -619,28 +756,33 @@ export function CompanionHud() {
 
           {showSettings && (
             <div className="tc-settings">
-              <strong>Torn API connection</strong>
-              <div className="tc-disclosure">
-                <b>Data & key use</b>
-                <p>Your API key is stored in Chrome session storage and sent only to the official Torn API. Jump history, training/finance snapshots and goal progress are stored locally in IndexedDB; preferences and compact presets use Chrome Sync. No Companion backend or analytics receives your data. API calls occur only after you request a refresh, inventory load, selection or market quote. See the Privacy & API Usage document. You can clear local history and snapshots in Progress.</p>
-              </div>
-              {!connected && <input className="tc-input" type="password" autoComplete="off" placeholder="Paste 16-character API key" value={apiKey} onChange={e => setApiKey(e.target.value)} />}
-              <div className="tc-actions">
-                {!connected
-                  ? <button className="tc-primary" onClick={connect} disabled={apiKey.trim().length !== 16}>Connect</button>
-                  : <button className="tc-secondary" onClick={disconnect}>Disconnect</button>}
-                <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
-              </div>
+              <strong>Connection & automation</strong>
+              <p className="tc-muted">API reads only; no gameplay actions. A Minimal key enables bars and inventory; Limited enables finances and battle stats. Higher access is optional.</p>
+              {!connected&&workspace&&<><label className="tc-label">Torn API key<input className="tc-input" type="password" autoComplete="off" placeholder="16-character API key" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label><label className="tc-step"><input type="checkbox" checked={rememberKey} onChange={e=>setRememberKey(e.target.checked)}/>Remember on this device (extension-owned storage)</label><button className="tc-primary" onClick={connect} disabled={apiKey.trim().length!==16||loading}>Connect</button></>}
+              {!connected&&!workspace&&<button className="tc-primary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})}>Connect securely in workspace</button>}
+              {connected&&<button className="tc-secondary" onClick={disconnect}>Disconnect & clear account cache</button>}
+              <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
+              <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.notifications} onChange={e=>void changeSettings({...settings,notifications:e.target.checked})}/>Notifications enabled</label>
+              <label className="tc-step"><input type="checkbox" checked={settings.quietEnabled} onChange={e=>void changeSettings({...settings,quietEnabled:e.target.checked})}/>Quiet hours (device time)</label>
+              {settings.quietEnabled&&<div className="tc-plan-input-grid"><label className="tc-label">From<input className="tc-input" type="time" value={settings.quietStart} onChange={e=>void changeSettings({...settings,quietStart:e.target.value})}/></label><label className="tc-label">Until<input className="tc-input" type="time" value={settings.quietEnd} onChange={e=>void changeSettings({...settings,quietEnd:e.target.value})}/></label></div>}
+              <details className="tc-advanced"><summary>Notification categories & request budget</summary>
+                {Object.entries(settings.alerts).map(([id,on])=><label key={id} className="tc-step"><input type="checkbox" checked={on} onChange={e=>void changeSettings({...settings,alerts:{...settings.alerts,[id]:e.target.checked}})}/>{id[0].toUpperCase()+id.slice(1)}</label>)}
+                <label className="tc-label">Bar warning lead (minutes)<input className="tc-input" type="number" min="0" max="30" value={settings.leadMinutes} onChange={e=>void changeSettings({...settings,leadMinutes:Number(e.target.value)})}/></label>
+                <label className="tc-label">Companion requests / minute<input className="tc-input" type="number" min="10" max="70" value={settings.budget} onChange={e=>void changeSettings({...settings,budget:Number(e.target.value)})}/></label>
+              </details>
+              <p className="tc-muted">Keys are sent only to official Torn API servers. No analytics, external services, scraping or key export. The session cache is cleared on disconnect.</p>
             </div>
           )}
 
           {tab === "home" ? (
             <>
               <div className="tc-status-row">
-                <span className={connected ? "tc-status tc-status-on" : "tc-status"}>{connected ? "API key stored for this session" : "Not connected"}</span>
-                <button className="tc-secondary" onClick={refresh} disabled={!connected || loading}>{loading ? "Loading…" : "Refresh"}</button>
+                <span className={connected ? "tc-status tc-status-on" : "tc-status"}>{connected ? settings.autoSync?"Auto-sync on":"Auto-sync paused" : "Not connected"}</span>
+                <button className="tc-secondary" onClick={()=>{void refresh();void syncAccount();}} disabled={!connected || loading}>{loading ? "Syncing…" : "Sync now"}</button>
               </div>
-              <div className="tc-context-links">
+              <details className="tc-context-links tc-advanced"><summary>Quick links · {pageContext}</summary>
                 <small>Current Torn page: <strong>{pageContext}</strong></small>
                 <button className="tc-secondary" onClick={() => setTab(pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory" : pageContext === "Bank" ? "finance" : pageContext === "Stocks" ? "progress" : "jump")}>
                   Open {pageContext === "Gym" ? "training" : pageContext === "Items" ? "inventory & jump prep" : pageContext === "Bank" ? "financial dashboard" : pageContext === "Stocks" ? "SYM tracker" : "jump planner"}
@@ -649,9 +791,9 @@ export function CompanionHud() {
                   <a href="https://www.torn.com/gym.php" target="_blank" rel="noreferrer">Gym</a>
                   <a href="https://www.torn.com/item.php" target="_blank" rel="noreferrer">Items</a>
                   <a href="https://www.torn.com/bank.php" target="_blank" rel="noreferrer">Bank</a>
-                  <a href="https://www.torn.com/stockexchange.php" target="_blank" rel="noreferrer">Stocks</a>
+                  <a href="https://www.torn.com/page.php?sid=stocks" target="_blank" rel="noreferrer">Stocks</a>
                 </div>
-              </div>
+              </details>
 
               {snapshot && (
                 <div className="tc-dashboard">
@@ -659,29 +801,29 @@ export function CompanionHud() {
                     <div><small>ACCOUNT</small><strong>{playerLabel}</strong></div>
                     {snapshot.player.status && <span>{snapshot.player.status}</span>}
                   </div>
-                  <div className="tc-section-title">Bars</div>
+                  <div className="tc-section-title">Next up <small>Based on account data</small></div>{actionList(3)}
+                  <div className="tc-section-title">Resources</div>
                   <div className="tc-bars-grid">
-                    <BarCard label="Energy" metric={snapshot.bars.energy} />
-                    <BarCard label="Nerve" metric={snapshot.bars.nerve} />
-                    <BarCard label="Happy" metric={snapshot.bars.happy} />
-                    <BarCard label="Life" metric={snapshot.bars.life} />
+                    <BarCard label="Energy" metric={snapshot.bars.energy} observedAt={barAt} now={clockNow} />
+                    <BarCard label="Nerve" metric={snapshot.bars.nerve} observedAt={barAt} now={clockNow} />
+                    <BarCard label="Happy" metric={snapshot.bars.happy} observedAt={barAt} now={clockNow} />
+                    <BarCard label="Life" metric={snapshot.bars.life} observedAt={barAt} now={clockNow} />
                   </div>
                   <div className="tc-section-title">Cooldowns <small>Live estimate from last refresh</small></div>
                   <div className="tc-cooldown-grid">
                     {(["drug", "medical", "booster"] as const).map(key => (
                       <div className="tc-cooldown-card" key={key}>
                         <small>{key[0].toUpperCase() + key.slice(1)}</small>
-                        <strong>{snapshot.cooldowns[key] && updatedAt ? formatDuration(remainingCooldownSeconds(snapshot.cooldowns[key]!.seconds, updatedAt, clockNow)) : "Unavailable"}</strong>
+                        <strong>{snapshot.cooldowns[key] && updatedAt ? formatDuration(remainingCooldownSeconds(snapshot.cooldowns[key]!.seconds, cooldownAt, clockNow)) : "Unavailable"}</strong>
                       </div>
                     ))}
                   </div>
-                  {snapshot.cooldowns.drug && updatedAt && remainingCooldownSeconds(snapshot.cooldowns.drug.seconds, updatedAt, clockNow) > 0 && (
-                    <button className="tc-secondary" onClick={() => void setCooldownReminder("Drug cooldown", remainingCooldownSeconds(snapshot.cooldowns.drug!.seconds, updatedAt, clockNow))}>Remind me when drug cooldown ends</button>
-                  )}
+                  <div className="tc-plan-summary"><div><small>Wallet</small><strong>{finance.wallet===undefined?"Unavailable":"$"+finance.wallet.toLocaleString()}</strong></div><div><small>Travel</small><strong>{typeof travel?.destination==="string"?travel.destination:"Unavailable"}</strong></div><div><small>Bank maturity</small><strong>{finance.cityBankTimeLeft===undefined?"Unavailable":formatDuration(finance.cityBankTimeLeft)}</strong></div><div><small>SYM blocks</small><strong>{symStockProgress?.blocksOwned??"Unavailable"}</strong></div></div>
+                  <small className="tc-muted">{autoLoading?"Loading inventory, merits and holdings…":settings.notifications?"Smart reminders enabled":"Reminders paused"}</small>
                   {snapshot.player.name === undefined && <SectionError label="Basic" section={sections?.basic} />}
                   <SectionError label="Bars" section={sections?.bars} />
                   <SectionError label="Cooldowns" section={sections?.cooldowns} />
-                  <div className="tc-data-heading">Updated {updatedAt ? new Date(updatedAt).toLocaleTimeString() : "—"}</div>
+                  <div className="tc-data-heading">Bars observed {updatedAt ? new Date(updatedAt).toLocaleTimeString() : "—"}</div>
                   <details className="tc-raw-data">
                     <summary>Inspect raw API responses</summary>
                     {sections?.basic?.ok && <details><summary>Basic</summary><pre>{pretty(sections.basic.data)}</pre></details>}
@@ -691,12 +833,13 @@ export function CompanionHud() {
                 </div>
               )}
 
+              {!connected && <button className="tc-primary" onClick={()=>workspace?setShowSettings(true):void send({type:"COMPANION_OPEN_WORKSPACE"})}>Connect account</button>}
               {!snapshot && (
                 <div className="tc-grid">
                   <div className="tc-card"><small>Account data</small><b>{connected ? "Refresh to load" : "Connect API"}</b></div>
                   <div className="tc-card"><small>Jump plan</small><b>{activePreset?.name ?? "Not configured"}</b></div>
                   <div className="tc-card"><small>Checklist</small><b>{checkedCount}/{STEPS.length} completed</b></div>
-                  <div className="tc-card"><small>SYM goal</small><b>Coming next</b></div>
+                  <div className="tc-card"><small>SYM goal</small><b>{symStockProgress?.blocksOwned??"Not synced"}</b></div>
                 </div>
               )}
             </>
@@ -711,6 +854,7 @@ export function CompanionHud() {
               </select>
               {activePreset && (
                 <div className="tc-plan-editor">
+                  <details className="tc-advanced"><summary>Custom preset & manual item list</summary>
                   <label className="tc-label">Preset name
                     <input className="tc-input" value={activePreset.name} onChange={e => updatePreset({ name: e.target.value })} onBlur={() => void savePresetEdits()} />
                   </label>
@@ -751,8 +895,11 @@ export function CompanionHud() {
                   <label className="tc-label">Routine notes
                     <textarea className="tc-input" rows={2} value={activePreset.notes} onChange={e => updatePreset({ notes: e.target.value })} onBlur={() => void savePresetEdits()} />
                   </label>
-                  <p className="tc-muted">Energy estimate remains manual. Gameplay actions are never automated.</p>
+                  <p className="tc-muted">Custom scenario only. The smart plan below uses observed energy and supplies.</p></details>
                   <div className="tc-happy-planner">
+                    <div className="tc-plan-summary"><div><small>Observed energy</small><strong>{snapshot?.bars.energy?.current??"Unknown"}</strong></div><div><small>Observed happiness</small><strong>{snapshot?.bars.happy?.current??"Unknown"}</strong></div></div>
+                    {!planReady&&<p className="tc-section-warning">{autoLoading?"Loading your bars, inventory and catalogue…":"A complete fresh inventory and bars snapshot is needed. No missing quantities assumed."}</p>}
+                    {company.confirmed&&<p className="tc-muted">{company.company} · {company.rating}★ · job points {company.points??"unavailable"} · eligible company modifiers applied.</p>}
                     <div className="tc-items-heading"><strong>Happy jump planner</strong><button className="tc-secondary" onClick={() => { setTab("inventory"); if (!inventoryData) void loadInventory(); }}>Inventory</button></div>
                     <button className="tc-secondary" onClick={() => void loadMarketQuotesFor(happyInventory)} disabled={bulkMarketLoading || happyInventory.length === 0}>
                       {bulkMarketLoading ? "Loading market quotes…" : "Get market quotes for all recognised happy items"}
@@ -773,17 +920,17 @@ export function CompanionHud() {
                         </select>
                       </label>
                     </div>
-                    <div className="tc-plan-summary">
+                    {planReady&&<><div className="tc-plan-summary">
                       <div><small>Energy gap</small><strong>{energyPrep.energyGap.toLocaleString()}</strong></div>
                       <div><small>Xanax doses (estimate)</small><strong>{energyPrep.xanaxNeeded}</strong></div>
                       <div><small>Owned / to buy</small><strong>{energyPrep.xanaxOwnedUsed} / {energyPrep.xanaxToBuy}</strong></div>
                       <div><small>Estimated Xanax cost</small><strong>{energyPrep.priceKnown ? "$" + energyPrep.estimatedCost.toLocaleString() : "Quote needed"}</strong></div>
-                      <div><small>Xanax happy bonus</small><strong>+{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
+                      <div><small>Xanax happy</small><strong>Not counted across cooldowns</strong></div>
                       <div><small>Projected energy</small><strong>{energyPrep.projectedEnergy.toLocaleString()} / 1,000</strong></div>
                       <div><small>Above 1,000 cap</small><strong>{energyPrep.overflowEnergy.toLocaleString()}</strong></div>
                     </div>
-                    <p className="tc-muted">Xanax is a drug (+250 energy, +75 happy, 360–480 minute cooldown). Review cooldown, addiction, overdose risk and your own plan before doing anything in-game. The same planned Xanax doses are counted once for energy and happy; no drug is ever used automatically.</p>
-                    <label className="tc-step"><input type="checkbox" checked={groceryAbsorption} onChange={e => setGroceryAbsorption(e.target.checked)} /><span>7* Grocery Store Absorption (+10% candy happy; confirm you have it)</span></label>
+                    <p className="tc-muted">Xanax is a drug (+250 energy, +75 happy, 360–480 minute cooldown). Review cooldown, addiction, overdose risk and your own plan before doing anything in-game. Stacking takes multiple cooldowns; excess happiness is not carried forward, and future Xanax happiness is not included. Rare Yellow Easter Eggs are excluded from the automatic plan.</p>
+                    {!company.confirmed&&<details className="tc-advanced"><summary>Unverified company modifiers (optional)</summary><label className="tc-step"><input type="checkbox" checked={groceryAbsorption} onChange={e => setGroceryAbsorption(e.target.checked)} /><span>7* Grocery Store Absorption (+10% candy happy; confirm you have it)</span></label>
                     <label className="tc-step"><input type="checkbox" checked={adultNoveltiesTenStar} onChange={e => setAdultNoveltiesTenStar(e.target.checked)} /><span>10* Adult Novelties: Erotic DVD gives 5,000 happy instead of 2,500</span></label>
                     <label className="tc-label">Booster cooldown reduction
                       <select className="tc-input" value={boosterCooldownReduction} onChange={e => setBoosterCooldownReduction(Number(e.target.value))}>
@@ -792,15 +939,15 @@ export function CompanionHud() {
                         <option value="0.25">10* Restaurant Professional Metabolism (−25%)</option>
                       </select>
                     </label>
-                    <div className="tc-plan-input-grid">
-                      <label className="tc-label">Company special
+                    </details>}<div className="tc-plan-input-grid">
+                      {!company.confirmed&&<label className="tc-label">Company special
                         <select className="tc-input" value={companySpecialGain} onChange={e => setCompanySpecialGain(Number(e.target.value))}>
                           <option value="0">None / not applicable</option>
                           <option value="1000">Sweet Shop 5*+ Gluttony (+1,000 happy / 10 job points; matches an 8* Sweet Shop)</option>
                           <option value="4500">Sweet Shop 10* only Voracious (+4,500 happy / 30 job points)</option>
                         </select>
-                      </label>
-                      <label className="tc-label">Special uses
+                      </label>}
+                      <label className="tc-label">Special uses (optional)
                         <input className="tc-input" type="number" min="0" max="100" value={companySpecialUses} onChange={e => setCompanySpecialUses(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} />
                       </label>
                     </div>
@@ -811,10 +958,11 @@ export function CompanionHud() {
                       <div><small>Estimated purchase cost</small><strong>{'$'}{happyPlan.estimatedTotalCost.toLocaleString()}</strong></div>
                       <div><small>Cash budget</small><strong>{happyPlan.budgetConfigured ? '$' + activePreset!.cashBudget.toLocaleString() : "Not set"}</strong></div>
                       <div><small>Budget status</small><strong className={happyPlan.withinBudget ? "tc-budget-ok" : "tc-budget-over"}>{!happyPlan.budgetConfigured ? "Not configured" : happyPlan.withinBudget ? "Within budget" : '$' + happyPlan.budgetShortfall.toLocaleString() + " over"}</strong></div>
-                      <div><small>Xanax happy bonus</small><strong>{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
-                      <div><small>Company special bonus</small><strong>{(companySpecialGain * companySpecialUses).toLocaleString()}</strong></div>
+
+                      <div><small>Company special bonus</small><strong>{(companyGain * uses).toLocaleString()}</strong></div>
                       <div><small>Booster cooldown added</small><strong>{happyPlan.boosterCooldownMinutes.toLocaleString()} min</strong></div>
-                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible && energyPrep.priceKnown ? "Priced plan" : "Needs items / quotes"}</strong></div>
+                      <div><small>Plan status</small><strong className={happyPlan.feasible ? "tc-budget-ok" : "tc-budget-over"}>{happyPlan.feasible && energyPrep.priceKnown ? "Priced estimate" : "Needs items / quotes"}</strong></div>
+                      <div><small>Existing booster cooldown</small><strong>{snapshot?.cooldowns.booster?formatDuration(remainingCooldownSeconds(snapshot.cooldowns.booster.seconds,cooldownAt,clockNow)):"Unknown"}</strong></div>
                     </div>
                     {happyPlan.lines.map(line => (
                       <div className="tc-happy-line" key={line.itemId}>
@@ -825,11 +973,10 @@ export function CompanionHud() {
                     ))}
                     {happyPlan.warnings.map(warning => <p className="tc-muted" key={warning}>{warning}</p>)}
                     {energyPrep.xanaxToBuy > 0 && !energyPrep.priceKnown && <p className="tc-section-warning">Xanax purchase price is unknown. Request a market quote before relying on the total.</p>}
-                    {!snapshot?.bars.happy && <p className="tc-section-warning">Refresh Overview first to load your current happiness. The calculator currently uses zero when unavailable.</p>}
-                    {(!inventoryCoverage.includes("Candy") || !inventoryCoverage.includes("Booster") || !inventoryCoverage.includes("Drug") || !inventoryCoverage.includes("Special") || itemCatalogue.length === 0) && <button className="tc-primary" onClick={() => { setTab("inventory"); void loadHappyJumpData(); }} disabled={!connected || inventoryLoading || itemCatalogueLoading}>Load complete happy-jump data</button>}
-                    {happyPlan.boosterCooldownMinutes > 0 && <button className="tc-secondary" onClick={() => void setCooldownReminder("Booster cooldown", happyPlan.boosterCooldownMinutes * 60)}>Remind me when booster cooldown ends</button>}
-                    <button className="tc-primary" onClick={() => void recordJumpResult()}>Record jump result</button>
-                    <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Candy modifiers and company specials are assumptions; confirm your faction, book, event, company star level and available job points. The 5*+ Sweet Shop option is preselected; no uses are assumed until you enter them. Confirm that your company type and job-point balance qualify. Market prices are fetched only when you request a quote.</p>
+                    {ecstasyEnabled&&<p className="tc-muted">Ecstasy: {ecstasyOwned===undefined?"inventory unknown":ecstasyOwned+" owned"} · {ecstasyKnown?ecstasyCost?"purchase estimate $"+ecstasyCost.toLocaleString():"no purchase needed":"quote needed"}. Confirm drug cooldown, available items and game conditions.</p>}
+                    <button className="tc-secondary" onClick={() => void recordJumpResult()}>Record jump result</button></>}
+                    {!planReady&&<button className="tc-secondary" disabled={!connected||autoLoading} onClick={()=>{void refresh();void syncAccount();}}>Sync jump supplies</button>}
+                    <p className="tc-muted">Sources: <a href="https://wiki.torn.com/wiki/Candy" target="_blank" rel="noreferrer">Candy effects</a> · <a href="https://wiki.torn.com/wiki/Drug" target="_blank" rel="noreferrer">Drug effects</a> · <a href="https://wiki.torn.com/wiki/Sweet_Shop" target="_blank" rel="noreferrer">Sweet Shop specials</a>. Company specials are applied only from confirmed account and catalogue data, or your explicit override. Public market quotes may be cached by Torn for one hour.</p>
                   </div>
                 </div>
               )}
@@ -855,7 +1002,7 @@ export function CompanionHud() {
           ) : tab === "inventory" ? (
             <div className="tc-inventory">
               <strong>Read-only inventory</strong>
-              <p className="tc-muted">Choose an inventory category. Torn applies a server-side cache to each inventory category; requests are never polled.</p>
+              <p className="tc-muted">Choose an inventory category. Sync uses Torn’s 15-minute category cache.</p>
               <label className="tc-label">Torn inventory category
                 <select className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)}>
                   {USER_INVENTORY_CATEGORIES.map(category => <option value={category} key={category}>{category}</option>)}
@@ -870,10 +1017,10 @@ export function CompanionHud() {
               {itemCatalogueRaw !== undefined && itemCatalogue.length === 0 && <details className="tc-raw-data"><summary>Inspect raw public item catalogue</summary><pre>{pretty(itemCatalogueRaw)}</pre></details>}
               {inventoryData !== undefined && (
                 <>
-                  <div className="tc-data-heading">Category: {inventoryCoverage.length > 1 ? inventoryCoverage.join(" + ") : inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
+                  <div className="tc-data-heading">Category: {inventoryCoverage.length > 1 ? inventoryCoverage.join(" + ") : inventoryCategory} · Observed {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
                   {(() => {
                     const meta = inventoryData && typeof inventoryData === "object" ? inventoryData as { pagesFetched?: number; truncated?: boolean; pagination?: { total?: number } } : {};
-                    return <p className="tc-muted">{meta.pagesFetched ?? 0} API pages loaded · {meta.pagination?.total ?? summarizeInventory(inventoryData).length} items reported{meta.truncated ? " · showing first 1,000 items (result capped)" : ""}</p>;
+                    return <p className="tc-muted">{meta.pagesFetched ?? 0} API pages loaded · {meta.pagination?.total ?? summarizeInventory(inventoryData).length} items reported{meta.truncated ? " · result capped; quantities may be incomplete" : ""}</p>;
                   })()}
                   {summarizeInventory(inventoryData).length > 0 ? (
                     <div className="tc-inventory-list">
@@ -889,7 +1036,7 @@ export function CompanionHud() {
                         );
                       })}
                     </div>
-                  ) : <p className="tc-muted">The response was received, but its item rows did not match the current display adapter. Inspect the raw response below; no quantities have been guessed.</p>}
+                  ) : <p className="tc-muted">No items reported for this category. Check the response status and cache age.</p>}
                   {happyInventory.length > 0 && (
                     <div className="tc-inventory-list">
                       <strong>Verified happy-jump catalogue</strong>
@@ -911,7 +1058,7 @@ export function CompanionHud() {
             </div>
           ) : tab === "training" ? (
             <div className="tc-module">
-              <div className="tc-items-heading"><strong>Training dashboard</strong><button className="tc-primary" onClick={() => void loadTraining()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh training data"}</button></div>
+              <div className="tc-items-heading"><strong>Training dashboard</strong><button className="tc-primary" onClick={() => void syncAccount()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh training data"}</button></div>
               <p className="tc-muted">Read-only snapshots. Training actions remain manual. Battle-stat data requires the appropriate API key permission.</p>
               {(() => {
                 const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
@@ -923,12 +1070,12 @@ export function CompanionHud() {
               })()}
               {["battlestats", "gym", "jobpoints"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
               <details className="tc-raw-data"><summary>Inspect training API data</summary>{["battlestats", "gym", "jobpoints"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
-              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved.</p>
+              <p className="tc-muted">{trainingHistoryCount} local training snapshots saved.</p><Trend label="Battle stats" points={trainingTrend}/>
               {Object.keys(trainingDelta).length > 0 && <div className="tc-plan-summary">{Object.entries(trainingDelta).map(([key, delta]) => <div key={key}><small>{key} change since previous snapshot</small><strong className={delta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{delta >= 0 ? "+" : ""}{delta.toLocaleString()}</strong></div>)}</div>}
             </div>
           ) : tab === "finance" ? (
             <div className="tc-module">
-              <div className="tc-items-heading"><strong>Financial dashboard</strong><button className="tc-primary" onClick={() => void loadFinance()} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh finances"}</button></div>
+              <div className="tc-items-heading"><strong>Financial dashboard</strong><button className="tc-primary" onClick={() => {void refresh();void syncAccount();}} disabled={!connected || extraLoading}>{extraLoading ? "Loading…" : "Refresh finances"}</button></div>
               <p className="tc-muted">Wallet, bank, networth and stock data are read-only. Some selections require Limited access.</p>
               {(() => {
                 const summary = summarizeFinance(selectionData.money, selectionData.networth);
@@ -949,14 +1096,14 @@ export function CompanionHud() {
                   {summarizeStockPortfolio(selectionData.stocks, selectionData.stockCatalogue).slice(0,8).map(stock=><div key={stock.id}><small>{stock.name} · {stock.shares.toLocaleString()} shares</small><strong>{stock.marketValue===undefined?"Price unavailable":"$"+stock.marketValue.toLocaleString()}</strong></div>)}
                 </div>;
               })()}
-              {["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
+              <Trend label="Networth" points={financeTrend}/>{["money", "networth", "stocks", "travel", "travelinventory"].map(key => selectionErrors[key] && <div className="tc-section-warning" key={key}>{key}: {selectionErrors[key]}</div>)}
               <details className="tc-raw-data"><summary>Inspect financial API data & public bank rates</summary>{["money", "networth", "stocks", "travel", "travelinventory", "bankRates", "stockCatalogue"].map(key => selectionData[key] !== undefined && <details key={key}><summary>{key}</summary><pre>{pretty(selectionData[key])}</pre></details>)}</details>
             </div>
           ) : tab === "progress" ? (
             <div className="tc-module">
               <strong>Progress & history</strong>
               <div className="tc-plan-editor">
-                <div className="tc-items-heading"><b>SYM benefit-block tracker</b><button className="tc-secondary" onClick={() => void refreshSymStock()} disabled={!connected || symStockLoading}>{symStockLoading ? "Loading…" : "Refresh SYM holdings"}</button></div>
+                <div className="tc-items-heading"><b>SYM benefit-block tracker</b><button className="tc-secondary" onClick={() => void syncAccount()} disabled={!connected || symStockLoading}>{symStockLoading ? "Loading…" : "Refresh SYM holdings"}</button></div>
                 {symStockProgress ? (
                   <div className="tc-plan-summary">
                     <div><small>Completed blocks</small><strong>{symStockProgress.blocksOwned}</strong></div>
@@ -965,17 +1112,17 @@ export function CompanionHud() {
                     <div><small>Shares remaining</small><strong>{symStockProgress.sharesRemaining.toLocaleString()}</strong></div>
                     <div><small>Current share price</small><strong>{symStockProgress.currentSharePrice === undefined ? "Unavailable" : "$" + symStockProgress.currentSharePrice.toLocaleString()}</strong></div>
                     <div><small>Estimated next block cost</small><strong>{symStockProgress.estimatedNextBlockCost === undefined ? "Unavailable" : "$" + symStockProgress.estimatedNextBlockCost.toLocaleString()}</strong></div>
-                    <div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Drug Pack"}</strong></div>
-                    <div><small>Payout frequency</small><strong>{symStockProgress.frequencyDays ?? 7} days</strong></div>
+                    <div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Unavailable"}</strong></div>
+                    <div><small>Payout frequency</small><strong>{symStockProgress.frequencyDays === undefined?"Unavailable":symStockProgress.frequencyDays+" days"}</strong></div>
                   </div>
                 ) : <p className="tc-muted">Connect a Limited-access key and refresh SYM holdings to calculate your real share count, next increment and current estimated cost.</p>}
-                <b>Cash goal for next block</b>
+                <details className="tc-advanced"><summary>Optional manual SYM budget goal</summary>
                 <p className="tc-muted">Track cash earmarked for the next SYM block. Share requirements and estimated cost above are calculated from the read-only stock APIs; this cash goal is your own manual budget.</p>
                 <label className="tc-label">Current amount<input className="tc-input" type="number" min="0" value={symCurrentInput} onChange={e => setSymCurrentInput(e.target.value)} /></label>
                 <label className="tc-label">Target amount<input className="tc-input" type="number" min="0" value={symTargetInput} onChange={e => setSymTargetInput(e.target.value)} /></label>
                 <div className="tc-progress-track"><div style={{ width: calculateGoalProgress(symGoal.current, symGoal.target).percent + "%" }} /></div>
                 <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
-                <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button>
+                <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button></details>
               </div>
               <div className="tc-items-heading"><strong>Jump history</strong><span>{jumpHistory.length} records</span></div>
               {jumpHistory.length === 0 ? <p className="tc-muted">No jump results recorded yet. Use “Record jump result” in the planner after a session.</p> : jumpHistory.slice(0, 20).map(row => (
@@ -990,21 +1137,30 @@ export function CompanionHud() {
           ) : tab === "daily" ? (
             <div className="tc-module"><strong>Daily Command Center</strong><p className="tc-muted">Suggested actions from latest bars and local goals. Gameplay stays manual.</p>
               <div className="tc-plan-summary"><div><small>Energy</small><strong>{snapshot?.bars.energy ? snapshot.bars.energy.current.toLocaleString()+" / "+snapshot.bars.energy.maximum.toLocaleString() : "Unavailable"}</strong></div><div><small>Nerve</small><strong>{snapshot?.bars.nerve ? snapshot.bars.nerve.current.toLocaleString()+" / "+snapshot.bars.nerve.maximum.toLocaleString() : "Unavailable"}</strong></div><div><small>Last refresh</small><strong>{updatedAt ? new Date(updatedAt).toLocaleTimeString() : "Never"}</strong></div></div>
-              {prioritiseDailyActions({energy:snapshot?.bars.energy?.current,energyMax:snapshot?.bars.energy?.maximum,nerve:snapshot?.bars.nerve?.current,nerveMax:snapshot?.bars.nerve?.maximum,cooldowns:[{name:"Drug cooldown",remainingSeconds:snapshot?.cooldowns.drug ? remainingCooldownSeconds(snapshot.cooldowns.drug.seconds,snapshot.updatedAt,clockNow) : -1},{name:"Medical cooldown",remainingSeconds:snapshot?.cooldowns.medical ? remainingCooldownSeconds(snapshot.cooldowns.medical.seconds,snapshot.updatedAt,clockNow) : -1},{name:"Booster cooldown",remainingSeconds:snapshot?.cooldowns.booster ? remainingCooldownSeconds(snapshot.cooldowns.booster.seconds,snapshot.updatedAt,clockNow) : -1}],goals:[{name:"SYM II cash goal",remaining:calculateGoalProgress(symGoal.current,symGoal.target).remaining,priority:70}],now:clockNow}).map(a=><div className="tc-history-row" key={a.id}><strong>{a.title}</strong><small>{a.reason} · {a.confidence} confidence</small></div>)}
-              <div className="tc-plan-editor"><b>Local reminder</b><input className="tc-input" value={dailyReminderName} onChange={e=>setDailyReminderName(e.target.value)}/><input className="tc-input" type="number" min="1" value={dailyReminderMinutes} onChange={e=>setDailyReminderMinutes(e.target.value)}/><button className="tc-primary" onClick={()=>void setCooldownReminder(dailyReminderName,Math.max(60,Number(dailyReminderMinutes)||60)*60)}>Set reminder</button></div>
-              <p className="tc-muted">Freshness: {updatedAt ? Math.max(0,Math.round((clockNow-updatedAt)/60000))+" min old" : "unknown"}. No background Torn polling.</p></div>
+              {actionList(12)}
+              <details className="tc-advanced"><summary>Optional manual reminder</summary><label className="tc-label">Name<input className="tc-input" value={dailyReminderName} onChange={e=>setDailyReminderName(e.target.value)}/></label><label className="tc-label">Minutes<input className="tc-input" type="number" min="1" value={dailyReminderMinutes} onChange={e=>setDailyReminderMinutes(e.target.value)}/></label><button className="tc-primary" onClick={()=>void setCooldownReminder(dailyReminderName,Math.max(60,Number(dailyReminderMinutes)||60)*60)}>Set reminder</button></details>
+              <p className="tc-muted">Freshness: {updatedAt ? Math.max(0,Math.round((clockNow-updatedAt)/60000))+" min old" : "unknown"}. {settings.backgroundSync?"Background sync on":"Background sync off"}.</p></div>
           ) : tab === "merits" ? (
-            <div className="tc-module"><strong>Merit Hunter</strong><p className="tc-muted">Torn's honor catalogue and your achieved honors are compared by ID. Requirement progress appears only where the API returns it for a selected category; honors without progress remain unverified.</p>
-              <div className="tc-plan-editor"><button className="tc-primary" onClick={()=>void loadHonors()} disabled={!connected||honorLoading}>{honorLoading?"Loading honors…":"Sync unlocked honors & catalogue"}</button><select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories (unlocked only)</option>{[...new Set(honorRows.map(h=>h.category?.toLowerCase().replace(/[^a-z]/g,"")).filter((x):x is string=>Boolean(x)))].map(x=><option key={x} value={x}>{x}</option>)}</select><small>{honorUpdatedAt?("Synced "+new Date(honorUpdatedAt).toLocaleString()):"Not synced yet"} · {honorRows.filter(h=>h.unlocked).length} unlocked / {honorRows.length} catalogued</small><details className="tc-raw-data"><summary>Merit points & catalogue data</summary><pre>{pretty({account:meritAccountData,catalogue:meritCatalogueData})}</pre></details></div>
-              {honorRows.filter(h=>!h.unlocked).sort((a,b)=>(a.remaining??Number.POSITIVE_INFINITY)-(b.remaining??Number.POSITIVE_INFINITY)).slice(0,60).map(h=><div className="tc-history-row" key={h.id}><strong>{h.name}</strong><small>{h.category??"Uncategorised"} · {h.progressLabel??h.description??"Requirement progress not supplied by this API response"}</small></div>)}
+            <div className="tc-module"><div className="tc-items-heading"><strong>Merit Hunter</strong><button className="tc-secondary" disabled={autoLoading||!connected} onClick={()=>void syncAccount()}>{autoLoading?"Syncing…":"Sync"}</button></div>
+              <div className="tc-plan-summary"><div><small>Available merits</small><strong>{String(rec(rec(meritAccountData)?.merits)?.available??"Unavailable")}</strong></div><div><small>Tracked remaining</small><strong>{meritRank.length}</strong></div></div>
+              <p className="tc-muted">Sorted by verified completion and remaining count. Verified minimum effort appears where the requirement supports it; time estimates are not guessed across different activities. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced.</p>
+              <label className="tc-label">Filter category<select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories</option>{[...new Set(honorRows.map(h=>h.category).filter((x):x is string=>!!x))].map(c=><option key={c}>{c}</option>)}</select></label>
+              {meritRank.filter(h=>!honorCategory||h.category===honorCategory).slice(0,60).map(h=><div className="tc-history-row" key={h.id}><strong>{h.name} <span className="tc-percent">{h.percent}%</span></strong><div className="tc-progress-track"><div style={{width:h.percent+"%"}}/></div><small>{h.progressLabel} · {h.remaining.toLocaleString()} left · {h.category}</small><small>{h.effort}</small></div>)}
+              {!meritRank.length&&<p className="tc-muted">{autoLoading?"Syncing honor progress…":"No verified progress yet. Untracked honors are not ranked."}</p>}
+              <details className="tc-advanced"><summary>Honors without API progress</summary>{honorRows.filter(h=>!h.unlocked&&h.remaining===undefined&&(!honorCategory||h.category===honorCategory)).slice(0,100).map(h=><div key={h.id} className="tc-history-row"><strong>{h.name}</strong><small>{h.description??"Progress not supplied"}</small></div>)}</details>
+              <details className="tc-advanced"><summary>Optional manual honor notes</summary>
               <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>{const next=[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered" as const,unlocked:false}];void chrome.storage.local.set({meritCandidates:next});return next;});setMeritName("");}}>Add honor</button></div>
-              {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</div>
+              {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</details></div>
           ) : tab === "advisor" ? (
-            <div className="tc-module"><div className="tc-items-heading"><strong>Money-Making Advisor</strong><button className="tc-secondary" onClick={()=>void loadFinance()} disabled={!connected||extraLoading}>{extraLoading?"Loading…":"Sync live account & travel data"}</button></div><p className="tc-muted">Live balances, stock holdings, travel status and item-market listings are read-only. Bank yield, overseas purchase costs and time estimates must be supplied by you where Torn exposes no dependable API value.</p>
+            <div className="tc-module"><div className="tc-items-heading"><strong>Money Advisor</strong><button className="tc-secondary" disabled={!connected||autoLoading} onClick={()=>{void refresh();void syncAccount();}}>{autoLoading?"Syncing…":"Sync"}</button></div>
+              <p className="tc-muted">Account-backed opportunities. Gross values are not guaranteed sale proceeds or net profit.</p>
+              {advice.map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}
+              {!advice.length&&<p className="tc-muted">{autoLoading?"Loading financial data…":"No verified opportunities available with current data."}</p>}
+              <details className="tc-advanced"><summary>Optional scenario calculator</summary>
               <div className="tc-plan-editor"><b>Live item-market spread</b><input className="tc-input" type="number" min="1" value={advisorItemId} onChange={e=>setAdvisorItemId(e.target.value)} placeholder="Torn item ID"/><input className="tc-input" type="number" min="0" value={advisorBuyCost} onChange={e=>setAdvisorBuyCost(e.target.value)} placeholder="Your buy cost per item"/><input className="tc-input" type="number" min="1" value={advisorQuantity} onChange={e=>setAdvisorQuantity(e.target.value)} placeholder="Quantity"/><input className="tc-input" type="number" min="0" value={advisorFees} onChange={e=>setAdvisorFees(e.target.value)} placeholder="Total fees"/><input className="tc-input" type="number" min="0" value={advisorHours} onChange={e=>setAdvisorHours(e.target.value)} placeholder="Hours committed"/><button className="tc-primary" onClick={()=>void quoteAndAddTradingOpportunity()} disabled={!connected||marketLoadingId!==undefined}>{marketLoadingId!==undefined?"Quoting…":"Fetch market quote & compare"}</button></div>
-              <div className="tc-plan-summary"><div><small>Travel status</small><strong>{selectionData.travel===undefined?"Not synced":pretty(selectionData.travel).slice(0,180)}</strong></div><div><small>Travel inventory</small><strong>{selectionData.travelinventory===undefined?"Not synced":"Synced · inspect details"}</strong></div><div><small>Stock holdings</small><strong>{selectionData.stocks===undefined?"Not synced":"Synced · inspect details"}</strong></div></div>
+              <div className="tc-plan-summary"><div><small>Travel status</small><strong>{typeof travel?.destination==="string"?travel.destination:"Unknown"}</strong></div><div><small>Travel inventory</small><strong>{selectionData.travelinventory===undefined?"Not synced":"Synced · inspect details"}</strong></div><div><small>Stock holdings</small><strong>{selectionData.stocks===undefined?"Not synced":"Synced · inspect details"}</strong></div></div>
               <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><select className="tc-input" value={moneyKind} onChange={e=>setMoneyKind(e.target.value as OpportunityKind)}><option value="bank">Bank</option><option value="stock">Stocks</option><option value="travel">Travel</option><option value="trading">Item trading</option></select><select className="tc-input" value={moneyRisk} onChange={e=>setMoneyRisk(e.target.value as "low"|"medium"|"high")}><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option></select><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" min="0" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;setMoneyOpportunities(v=>{const next=[...v,{id:crypto.randomUUID(),name:moneyName.trim(),kind:moneyKind,principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:moneyRisk,updatedAt:Date.now(),source:"manual" as const}];void chrome.storage.local.set({moneyOpportunities:next});return next;});setMoneyName("");}}>Compare</button></div>
-              {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name} · {o.kind}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</div>
+              {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name} · {o.kind}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</details></div>
           ) : null}
           {error && <div className="tc-error" role="alert">{error}</div>}
           {reminderMessage && <p className="tc-muted">{reminderMessage}</p>}

@@ -1,0 +1,34 @@
+export interface CompanionSettings {
+  autoSync: boolean; notifications: boolean; backgroundSync: boolean;
+  budget: number; quietStart: string; quietEnd: string; quietEnabled: boolean;
+  leadMinutes: number; alerts: Record<string, boolean>;
+}
+export const DEFAULT_SETTINGS: CompanionSettings = {
+  autoSync: true, notifications: true, backgroundSync: false, budget: 55,
+  quietEnabled: false, quietStart: "23:00", quietEnd: "07:00", leadMinutes: 5,
+  alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true }
+};
+const validTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+export function normalizeSettings(raw: unknown): CompanionSettings {
+  const o = raw && typeof raw === "object" ? raw as Partial<CompanionSettings> : {};
+  const boolean = (v: unknown, fallback: boolean) => typeof v === "boolean" ? v : fallback;
+  return {
+    autoSync: boolean(o.autoSync, true), notifications: boolean(o.notifications, true),
+    backgroundSync: boolean(o.backgroundSync, false),
+    budget: typeof o.budget === "number" && Number.isFinite(o.budget) ? Math.max(10, Math.min(70, Math.floor(o.budget))) : 55,
+    quietEnabled: boolean(o.quietEnabled, false),
+    quietStart: validTime(o.quietStart) ? o.quietStart : "23:00", quietEnd: validTime(o.quietEnd) ? o.quietEnd : "07:00",
+    leadMinutes: typeof o.leadMinutes === "number" && Number.isFinite(o.leadMinutes) ? Math.max(0, Math.min(30, Math.floor(o.leadMinutes))) : 5,
+    alerts: Object.fromEntries(Object.entries(DEFAULT_SETTINGS.alerts).map(([k,v]) => [k,boolean(o.alerts?.[k],v)]))
+  };
+}
+export function afterQuietHours(now: number, settings: CompanionSettings): number {
+  if (!settings.quietEnabled || settings.quietStart === settings.quietEnd) return now;
+  const toMinutes = (s: string) => Number(s.slice(0,2))*60 + Number(s.slice(3));
+  const d = new Date(now), current = d.getHours()*60+d.getMinutes();
+  const start = toMinutes(settings.quietStart), end = toMinutes(settings.quietEnd);
+  if (!(start < end ? current >= start && current < end : current >= start || current < end)) return now;
+  if (start > end && current >= start) d.setDate(d.getDate()+1);
+  d.setHours(Math.floor(end/60),end%60,0,0);
+  return d.getTime();
+}

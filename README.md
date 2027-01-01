@@ -1,74 +1,49 @@
-# Torn Companion
+# Torn Companion — Intelligent Companion v1.0 RC1
 
-A local-first Chrome extension that adds a persistent companion HUD to Torn, with an expandable workspace for account overview and jump preparation.
+A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
-## Current features
+## Install the release candidate
 
-- Manifest V3 extension built with Vite, React and TypeScript.
-- Persistent HUD mounted on Torn pages.
-- Session-only Torn API key connection.
-- Explicit read-only API refresh for user basic, bars and cooldowns.
-- On-demand, paginated Torn API v2 inventory retrieval for Candy, Booster, Drug and Special categories, with schema validation.
-- Public Torn item catalogue lookup to resolve item IDs for unowned purchase candidates.
-- On-demand public item-market quotes for inventory items, including lowest-listing quantity so the planner does not assume unlimited stock at the cheapest price.
-- Account overview cards for recognized bars and cooldown timers.
-- Independent selection errors, so a missing permission does not hide other successful data.
-- Jump planner with editable energy target, manual item list, quantities, unit prices and cash budget.
-- Happy-jump budget validation includes quoted item costs and separately estimated Xanax costs; limited lowest-listing quantities are never treated as unlimited stock.
-- Energy-gap, planned quantity, total spend and remaining-budget calculations.
-- Saved jump presets and a manually checked preparation workflow.
-- Local IndexedDB jump history, SYM II manual goal tracking, training snapshots and financial snapshots.
-- Read-only training and financial dashboards, observed stat/networth deltas and local cooldown reminder alarms.
-- Page-aware Torn quick links without page scraping.
+Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-## Important limitations
+This is **1.0.0-rc.1**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
 
-- Inventory, market and extra dashboard mappings still require real-account validation with the user's API key and access level.
-- Unknown or unavailable fields are shown as unavailable, not guessed.
-- Market prices are fetched on demand; item effects come from a sourced catalogue. Unknown effects or missing quotes are not treated as free.
-- Happy-jump planning uses a sourced item-effect catalogue, user-confirmed modifiers, inventory quantities and on-demand market quotes. Unknown items or missing quotes are not treated as free.
-- Gameplay actions remain manual. The extension does not consume items, use drugs, refill energy, train, attack or submit Torn forms.
-- Inventory is fetched only when requested, one category at a time; Torn applies its documented cache. Market quotes are fetched only when requested.
-- A connected account is refreshed once when the HUD opens; primary profile/bars/cooldowns selections are cached locally and deduplicated. There is no continuous periodic polling. Local reminders use Chrome alarms and do not make background Torn requests.
+## Automatic intelligence
+
+- On opening Torn or the workspace, sync current resources, cooldowns, wallet and travel; refresh core data on a one-minute cadence and richer data on a five-minute cadence. Endpoint freshness, server cache timestamps, deduplication, pagination, shared rolling budget and backoff govern actual HTTP requests.
+- Default request budget: 55 requests per rolling minute, configurable 10–70, below Torn's documented 100 per minute. Additional clients using the same key can consume its available budget. Optional background sync is off by default.
+- Automatically resolve happy-jump inventory categories, item IDs, company and job-point evidence, market listings and quantities. Show estimates, missing inputs, current booster cooldown and manually confirmed preferences; no automatic purchases or drug use.
+- Honor Hunter loads the official detail categories, ranks verified remaining progress and provides minimum energy effort where supported. Untracked honors are not assigned invented numbers.
+- Money Advisor shows existing bank maturity and profit, illustrative public bank-term estimates where eligible, SYM incremental capital/benefit scenarios, current stock holdings and shop/listing comparisons. Travel estimates explicitly depend on observed capacity and last travel method; stock, sale timing and individualized bonuses remain uncertain.
+- Daily Command Center prioritizes current urgency, near-complete tracked honors and finance actions. Training and net-worth history use actual separate observations; no fabricated trend data.
+- Notifications cover energy/nerve, drug/booster/medical, bank, travel, SYM milestones, stacked-energy/supplies and refill goals. Automatically reconcile reminders, deduplicate, allow local quiet hours, 15-minute snooze, per-category switches and a global kill switch. Opening a notification only navigates; it never performs gameplay.
+
+## Privacy and rules
+
+All API calls are documented public API v2 GETs to `https://api.torn.com/` with an Authorization header. Key info restricts user selections to permitted reads; use the least privilege necessary. Keys are session-only by default; optional remembered key is stored in the extension's own IndexedDB, never Chrome Sync. No backend, analytics, undocumented endpoints, page scraping, or gameplay automation. Disconnect removes the key, API cache and scheduled notifications. Local planning histories are separate records and have their own clear control.
+
+The extension does not buy, sell, invest, train, attack, use items, refill, navigate automatically for gameplay, or submit forms. Every actual game action is manual. Read [privacy and API usage](docs/PRIVACY_AND_API_USAGE.md).
+
+Official [API schema](https://www.torn.com/swagger/openapi.json), [API documentation](https://www.torn.com/api.html), [game rules](https://www.torn.com/rules.php). UX inspiration: [TornTools](https://github.com/Torn-Tools/Torn-Tools), [Torn PDA](https://github.com/Manuito83/torn-pda); no code, branding or assets copied. Existing Torn Companion components and planners remain the basis of this implementation.
 
 ## Development
 
-Requires Node.js 22+.
+Node.js 22.12+ (or recent Node 24).
 
 ```bash
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run build
+npm audit --omit=dev --audit-level=moderate
+npm audit --audit-level=moderate
 ```
 
-Load the generated `dist/` directory through `chrome://extensions` with Developer mode enabled. See [installation guide](docs/INSTALL.md) and [user guide](docs/USER_GUIDE.md).
+Browser fixture smoke checks (actual built UI, no live account):
+```bash
+python -m pip install playwright==1.62.0
+python -m playwright install --with-deps chromium --only-shell
+python scripts/browser-fixture.py
+```
 
-## Storage and security
-
-- `chrome.storage.sync`: small, non-sensitive preferences and jump presets.
-- `chrome.storage.session`: API key for the current browser session.
-- Live API responses are held in UI memory; selected training/finance snapshots, jump history and SYM progress are stored locally in IndexedDB.
-- Never commit API keys, tokens, passwords or personal account data.
-- No backend or third-party analytics are used by this prototype.
-
-See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-use disclosure and [Real-account Test Plan](docs/REAL_ACCOUNT_TEST_PLAN.md) for the final validation steps.
-
-## Compliance
-
-- Use documented Torn API endpoints and read-only requests; user inventory uses the documented API v2 endpoint.
-- Request only the selections needed by a feature.
-- No CAPTCHA bypass or undocumented endpoints.
-- No background scraping of Torn pages.
-- Review current Torn API terms and scripting rules before adding page-specific DOM integrations.
-
-## Roadmap
-
-See [Implementation Specification](docs/IMPLEMENTATION_SPEC.md), [Development Roadmap](docs/ROADMAP.md) and [Development Status](docs/DEVELOPMENT_STATUS.md).
-
-
-## Intelligent Companion preview (v0.6)
-
-This preview adds automatic overview refresh when the HUD mounts, a local endpoint cache for profile/bars/cooldowns (5 min / 30 sec / 30 sec), in-flight request deduplication, and automatically maintained local cooldown notifications. Cache entries contain account responses only in local browser storage; the API key is never cached with them. The UI receives a Torn-native dark visual refresh with responsive compact layouts while retaining the existing feature components.
-
-The preview intentionally does not claim full automatic discovery of every possible account opportunity. Inventory, market, honors, travel and finance integrations still use the existing verified endpoint adapters and their access-level constraints; expanding those requires live response validation. Automatic API sync is limited to documented read-only API endpoints. Gameplay actions remain manual.
+The build uses a separate bundled MV3 service worker, extension workspace, and isolated content IIFE. Load only `dist/`. See [release validation and limitations](docs/DEVELOPMENT_STATUS.md), [user guide](docs/USER_GUIDE.md), and [changelog](CHANGELOG.md). Previous implementation specifications and roadmap describe historical milestones, not guaranteed RC behavior.
