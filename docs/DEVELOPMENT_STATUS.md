@@ -6,19 +6,23 @@
 - Persistent in-game HUD and expandable workspace.
 - Session-only API key entry through the service worker.
 - Explicit, read-only Torn API v2 requests for basic, bars and cooldowns.
-- Per-selection error isolation: one unavailable selection does not suppress successful sections.
+- Sequential key validation: invalid, paused or inactive keys are cleared after the first failing selection rather than issuing more requests.
+- Per-selection permission/error isolation for non-key errors.
 - Defensive dashboard adapter for player identity, bars and cooldown timers.
-- Compact duration formatting.
-- Jump planner checklist and saved preset starter UI.
-- Pure manual-input jump cost and energy-gap calculator.
+- Compact duration formatting, labelled as values at the time of refresh.
+- Jump planner with editable energy target, current energy, manual item rows, unit prices and cash budget.
+- Energy-gap, planned item quantity, total cost and remaining-budget calculations.
+- Saved preset persistence, including migration of older preset records.
+- Manually checked jump preparation workflow.
 - Unit tests for dashboard mapping, jump planner arithmetic and jump workflow.
-- Local checklist persistence and sync preset storage.
 - GitHub Actions CI for typecheck, tests and production build.
 - Installation and API data documentation.
 
 ## Verified
 
-Dashboard mapping and selection-isolation commits passed CI. The manual jump planner calculator is being validated in the next CI run.
+- Dashboard mapping and selection-isolation changes passed CI.
+- Manual jump planner calculator and tests passed CI.
+- The latest planner UI and key-handling changes are being validated by GitHub Actions.
 
 ## Not yet verified in a live Torn account
 
@@ -26,12 +30,13 @@ Dashboard mapping and selection-isolation commits passed CI. The manual jump pla
 - Dashboard appearance on different Torn layouts.
 - Real account values and cooldown countdown behaviour.
 - Item effects, happiness gains, refill and drug mechanics.
-- Preset persistence and cost estimates in a live browser session.
+- Preset persistence in a live browser session.
 - Persistent jump history and SYM tracking.
 
 ## Next engineering tasks
 
 1. Verify dashboard mapping with a real response, without sharing or committing the API key.
-2. Add a saved item list to editable jump presets.
-3. Add happiness and energy mechanics only after verifying exact game rules and API data.
+2. Add a proper editable inventory catalogue to jump presets.
+3. Verify happiness and energy mechanics before calculating effects.
 4. Add IndexedDB jump history and SYM goal tracking.
+5. Add training and financial analytics from verified data sources.
