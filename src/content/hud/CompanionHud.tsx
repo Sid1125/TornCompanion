@@ -622,6 +622,10 @@ export function CompanionHud() {
               {inventoryData !== undefined && (
                 <>
                   <div className="tc-data-heading">Category: {inventoryCategory} · Updated {inventoryUpdatedAt ? new Date(inventoryUpdatedAt).toLocaleTimeString() : "—"}</div>
+                  {(() => {
+                    const meta = inventoryData && typeof inventoryData === "object" ? inventoryData as { pagesFetched?: number; truncated?: boolean; pagination?: { total?: number } } : {};
+                    return <p className="tc-muted">{meta.pagesFetched ?? 0} API pages loaded · {meta.pagination?.total ?? summarizeInventory(inventoryData).length} items reported{meta.truncated ? " · showing first 1,000 items (result capped)" : ""}</p>;
+                  })()}
                   {summarizeInventory(inventoryData).length > 0 ? (
                     <div className="tc-inventory-list">
                       {summarizeInventory(inventoryData).map((item, index) => {
