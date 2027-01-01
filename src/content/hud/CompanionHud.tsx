@@ -83,7 +83,7 @@ export function CompanionHud() {
   const [happyMultiplier, setHappyMultiplier] = useState(1);
   const [ecstasyEnabled, setEcstasyEnabled] = useState(false);
   const [groceryAbsorption, setGroceryAbsorption] = useState(false);
-  const [companySpecialGain, setCompanySpecialGain] = useState(0);
+  const [companySpecialGain, setCompanySpecialGain] = useState(1000);
   const [companySpecialUses, setCompanySpecialUses] = useState(0);
   const [selectionData, setSelectionData] = useState<Record<string, unknown>>({});
   const [selectionErrors, setSelectionErrors] = useState<Record<string, string>>({});
@@ -579,8 +579,8 @@ export function CompanionHud() {
                       <label className="tc-label">Company special
                         <select className="tc-input" value={companySpecialGain} onChange={e => setCompanySpecialGain(Number(e.target.value))}>
                           <option value="0">None / not applicable</option>
-                          <option value="1000">Sweet Shop 5*+ Gluttony (+1,000 happy / 10 job points)</option>
-                          <option value="4500">Sweet Shop 10* Voracious (+4,500 happy / 30 job points)</option>
+                          <option value="1000">Sweet Shop 5*+ Gluttony (+1,000 happy / 10 job points; matches an 8* Sweet Shop)</option>
+                          <option value="4500">Sweet Shop 10* only Voracious (+4,500 happy / 30 job points)</option>
                         </select>
                       </label>
                       <label className="tc-label">Special uses
