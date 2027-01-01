@@ -188,7 +188,8 @@ export function CompanionHud() {
   }
 
   const activePreset = useMemo(() => presets.find(p => p.id === selectedPreset) ?? presets[0], [presets, selectedPreset]);
-  const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;\n  const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
+  const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
+  const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
@@ -313,7 +314,25 @@ export function CompanionHud() {
                   </div>
                   <div className="tc-plan-summary">
                     <div><small>Energy gap</small><strong>{planSummary?.energyGap.toLocaleString()}</strong></div>
-                    <div><small>Planned item cost</small><strong>{'
+                    <div><small>Planned item cost</small><strong>{'$'}{planSummary?.totalCost.toLocaleString()}</strong></div>
+                    <div><small>Items planned</small><strong>{planSummary?.itemCount.toLocaleString()}</strong></div>
+                    <div><small>Budget remaining</small><strong className={planSummary?.withinBudget ? "tc-budget-ok" : "tc-budget-over"}>{'$'}{planSummary?.remainingBudget.toLocaleString()}</strong></div>
+                  </div>
+                  <div className="tc-items-heading"><strong>Planned items</strong><button className="tc-secondary" onClick={() => void addPlannedItem()}>+ Add item</button></div>
+                  {activePreset.items.map(item => (
+                    <div className="tc-item-row" key={item.id}>
+                      <input className="tc-input" aria-label="Item name" placeholder="Item name" value={item.name} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, name: e.target.value } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <input className="tc-input tc-item-number" aria-label="Quantity" type="number" min="0" value={item.quantity} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, quantity: Math.max(0, Number(e.target.value) || 0) } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <input className="tc-input tc-item-number" aria-label="Unit price" type="number" min="0" value={item.unitPrice} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, unitPrice: Math.max(0, Number(e.target.value) || 0) } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <button className="tc-remove-item" aria-label="Remove item" onClick={() => void removePlannedItem(item.id)}>×</button>
+                    </div>
+                  ))}
+                  <label className="tc-label">Routine notes
+                    <textarea className="tc-input" rows={2} value={activePreset.notes} onChange={e => updatePreset({ notes: e.target.value })} onBlur={() => void savePresetEdits()} />
+                  </label>
+                  <p className="tc-muted">Manual estimate only. Prices and energy values are entered by you; this does not model item effects or happiness gains.</p>
+                </div>
+              )}
               <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
               <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
               {STEPS.map(([id, label]) => {
