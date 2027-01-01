@@ -33,8 +33,8 @@ export function calculateEnergyPrep(currentEnergy: number, targetEnergy = 1000, 
     estimatedCost,
     priceKnown,
     xanaxHappyBonus: count * 75,
-    projectedEnergy: Math.min(1000, rawProjected),
+    projectedEnergy: rawProjected,
     overflowEnergy: Math.max(0, rawProjected - 1000),
-    feasible: current <= 1000 && target <= 1000
+    feasible: target <= 1000
   };
 }
