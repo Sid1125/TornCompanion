@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemMarketUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
+import { buildItemMarketUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
 
 describe("Torn v2 endpoint builders", () => {
   it("uses v2 user inventory with a required supported category", () => {
@@ -22,6 +22,10 @@ describe("Torn v2 endpoint builders", () => {
     expect(url.pathname).toBe("/v2/market/123/itemmarket");
     expect(url.searchParams.has("key")).toBe(false);
     expect(() => buildItemMarketUrl(0, "")).toThrow();
+  });
+  it("allows the public Torn stock catalogue only", () => {
+    expect(new URL(buildTornSelectionUrl("stocks", "abcdefghijklmnop")).pathname).toBe("/v2/torn/stocks");
+    expect(() => buildTornSelectionUrl("bank", "abcdefghijklmnop")).toThrow();
   });
   it("allows only explicit supported user data selections", () => {
     expect(new URL(buildUserSelectionUrl("gym", "abcdefghijklmnop")).pathname).toBe("/v2/user/gym");
