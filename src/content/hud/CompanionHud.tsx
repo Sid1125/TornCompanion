@@ -10,7 +10,7 @@ import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market"
 import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
 import { calculateGoalProgress } from "../../api/progress";
-import { getSymGoal, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
+import { getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
 type ApiReply = {
@@ -89,6 +89,7 @@ export function CompanionHud() {
   const [symTargetInput, setSymTargetInput] = useState("300000000");
   const [trainingHistoryCount, setTrainingHistoryCount] = useState(0);
   const [trainingDelta, setTrainingDelta] = useState<Record<string, number>>({});
+  const [financeNetworthDelta, setFinanceNetworthDelta] = useState<number>();
   const [presets, setPresets] = useState<Preset[]>(DEFAULT_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState("standard");
   const [progress, setProgress] = useState<JumpProgress>({ presetId: "standard", checked: [], updatedAt: Date.now() });
@@ -99,6 +100,7 @@ export function CompanionHud() {
     void listJumpHistory().then(setJumpHistory).catch(() => undefined);
     void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
     void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);
+    void listFinanceSnapshots().then(rows => { if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); } }).catch(() => undefined);
     chrome.storage.sync.get("jumpPresets").then(result => {
       if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
         const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
@@ -276,6 +278,8 @@ export function CompanionHud() {
       const networth = await loadSelection("networth");
       const stocks = await loadSelection("stocks");
       await saveFinanceSnapshot({ id: crypto.randomUUID(), capturedAt: Date.now(), source: "torn-api", money, networth, stocks });
+      const rows = await listFinanceSnapshots();
+      if (rows.length >= 2) { const newer = summarizeFinance(rows[0].money, rows[0].networth); const older = summarizeFinance(rows[1].money, rows[1].networth); if (newer.networthTotal !== undefined && older.networthTotal !== undefined) setFinanceNetworthDelta(newer.networthTotal - older.networthTotal); }
     } finally { setExtraLoading(false); }
   }
 
@@ -634,6 +638,7 @@ export function CompanionHud() {
                   <div><small>Bank</small><strong>{summary.bank === undefined ? "Unavailable" : "$" + summary.bank.toLocaleString()}</strong></div>
                   <div><small>Points</small><strong>{summary.points === undefined ? "Unavailable" : summary.points.toLocaleString()}</strong></div>
                   <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
+                  {financeNetworthDelta !== undefined && <div><small>Networth change vs previous snapshot</small><strong className={financeNetworthDelta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{financeNetworthDelta >= 0 ? "+" : ""}${financeNetworthDelta.toLocaleString()}</strong></div>}
                   <div><small>Stock market value</small><strong>{summary.stockMarketValue === undefined ? "Unavailable" : "$" + summary.stockMarketValue.toLocaleString()}</strong></div>
                 </div>;
               })()}
