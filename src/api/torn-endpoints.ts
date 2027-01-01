@@ -34,10 +34,11 @@ const USER_SELECTIONS = new Set([
   "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory"
 ]);
 
-export function buildUserSelectionUrl(selection: string, apiKey: string): string {
+export function buildUserSelectionUrl(selection: string, apiKey: string, category?: string): string {
   if (!USER_SELECTIONS.has(selection)) throw new Error("Unsupported user selection.");
   const url = new URL(`${TORN_API_V2}/user/${selection}`);
   url.searchParams.set("key", apiKey);
+  if (selection === "honors" && category?.trim()) url.searchParams.set("cat", category.trim());
   return url.toString();
 }
 
