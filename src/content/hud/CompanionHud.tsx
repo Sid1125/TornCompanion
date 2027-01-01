@@ -297,7 +297,7 @@ export function CompanionHud() {
       energyBefore: activePreset.currentEnergy, energyAfter: snapshot?.bars.energy?.current,
       happyBefore: snapshot?.bars.happy?.current ?? 0, targetHappy: happyTarget,
       projectedHappy: happyPlan.projectedHappyAfterEcstasy,
-      estimatedSpend: happyPlan.totalCost + (planSummary?.totalCost ?? 0), notes: activePreset.notes
+      estimatedSpend: happyPlan.totalCost + energyPrep.estimatedCost + (planSummary?.totalCost ?? 0), notes: activePreset.notes
     };
     await saveJumpHistory(record);
     setJumpHistory(await listJumpHistory());
@@ -375,12 +375,13 @@ export function CompanionHud() {
       category: known.category
     }];
   });
-  const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000);
+  const xanaxItem = happyInventory.find(item => item.name.toLowerCase() === "xanax");
+  const energyPrep = calculateEnergyPrep(snapshot?.bars.energy?.current ?? activePreset?.currentEnergy ?? 0, activePreset?.targetEnergy ?? 1000, 250, xanaxItem?.ownedQuantity ?? 0, xanaxItem?.unitPrice ?? 0);
   const happyPlan = calculateHappyJump({
     currentHappy: snapshot?.bars.happy?.current ?? 0,
     targetHappy: happyTarget, ecstasyEnabled, happyMultiplier,
     candyExtraMultiplier: groceryAbsorption ? 1.1 : 1,
-    otherHappyBonus: companySpecialGain * companySpecialUses, items: happyInventory
+    otherHappyBonus: companySpecialGain * companySpecialUses + energyPrep.xanaxHappyBonus, items: happyInventory.filter(item => item.category !== "drug")
   });
   const currentPath = window.location.pathname.toLowerCase();
   const pageContext = currentPath.includes("gym.php") ? "Gym" :
@@ -565,11 +566,14 @@ export function CompanionHud() {
                     </div>
                     <div className="tc-plan-summary">
                       <div><small>Energy gap</small><strong>{energyPrep.energyGap.toLocaleString()}</strong></div>
-                      <div><small>250-energy doses (estimate)</small><strong>{energyPrep.xanaxNeeded}</strong></div>
+                      <div><small>Xanax doses (estimate)</small><strong>{energyPrep.xanaxNeeded}</strong></div>
+                      <div><small>Owned / to buy</small><strong>{energyPrep.xanaxOwnedUsed} / {energyPrep.xanaxToBuy}</strong></div>
+                      <div><small>Estimated Xanax cost</small><strong>{energyPrep.priceKnown ? "$" + energyPrep.estimatedCost.toLocaleString() : "Quote needed"}</strong></div>
+                      <div><small>Xanax happy bonus</small><strong>+{energyPrep.xanaxHappyBonus.toLocaleString()}</strong></div>
                       <div><small>Projected energy</small><strong>{energyPrep.projectedEnergy.toLocaleString()} / 1,000</strong></div>
                       <div><small>Overflow wasted</small><strong>{energyPrep.overflowEnergy.toLocaleString()}</strong></div>
                     </div>
-                    <p className="tc-muted">Xanax is a drug, not an automated action. Review cooldown, addiction, overdose risk and your own plan before doing anything in-game.</p>
+                    <p className="tc-muted">Xanax is a drug (+250 energy, +75 happy, 360–480 minute cooldown). Review cooldown, addiction, overdose risk and your own plan before doing anything in-game. The same planned Xanax doses are counted once for energy and happy; no drug is ever used automatically.</p>
                     <label className="tc-step"><input type="checkbox" checked={groceryAbsorption} onChange={e => setGroceryAbsorption(e.target.checked)} /><span>7* Grocery Store Absorption (+10% candy happy; confirm you have it)</span></label>
                     <div className="tc-plan-input-grid">
                       <label className="tc-label">Company special
@@ -650,7 +654,7 @@ export function CompanionHud() {
                         const quote = item.id ? marketQuotes[item.id] : undefined;
                         return (
                           <div className="tc-inventory-row" key={item.id ?? item.name + index}>
-                            <div><strong>{item.name}</strong><small>{known ? known.baseHappy + " base happy" : "No verified happy effect"}</small></div>
+                            <div><strong>{item.name}</strong><small>{known ? known.baseHappy + " base happy" + (known.energyGain ? " · +" + known.energyGain + " energy" : "") : "No verified happy effect"}</small></div>
                             <span>{item.quantity === undefined ? "Qty unavailable" : "×" + item.quantity.toLocaleString()}</span>
                             {known && item.id && <button className="tc-secondary" onClick={() => void loadMarketQuote(item.id!)} disabled={marketLoadingId === item.id}>{marketLoadingId === item.id ? "…" : quote?.lowestListingPrice ? "$" + quote.lowestListingPrice.toLocaleString() : "Quote"}</button>}
                           </div>
