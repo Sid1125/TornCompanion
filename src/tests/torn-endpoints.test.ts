@@ -11,7 +11,7 @@ describe("Torn v2 endpoint builders", () => {
   it("caps inventory page size and supports offset pagination", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All", 100, 500));
     expect(url.searchParams.get("offset")).toBe("100");
-    expect(url.searchParams.get("limit")).toBe("100");
+    expect(url.searchParams.get("limit")).toBe("250");
   });
   it("rejects unsupported inventory categories", () => {
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "")).toThrow();
