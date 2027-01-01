@@ -12,10 +12,10 @@ export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
   ...[
     "Bag of Bon Bons", "Bag of Chocolate Kisses", "Box of Bon Bons",
     "Box of Extra Strong Mints", "Box of Sweet Hearts", "Lollipop", "Box of Chocolate Bars"
-  ].map(name => ({ name, baseHappy: 25, sourceUrl: WIKI_HAPPY, category: "candy" as const, cooldownMinutes: 30 })),
-  { name: "Big Box of Chocolate Bars", baseHappy: 35, sourceUrl: WIKI_HAPPY, category: "candy", cooldownMinutes: 30 },
+  ].map(name => ({ name, baseHappy: 25, sourceUrl: WIKI_CANDY, category: "candy" as const, cooldownMinutes: 30 })),
+  { name: "Big Box of Chocolate Bars", baseHappy: 35, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
   { name: "Bag of Candy Kisses", baseHappy: 50, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
-  { name: "Chocolate Egg", baseHappy: 50, sourceUrl: WIKI_CANDY, category: "candy" },
+  { name: "Chocolate Egg", baseHappy: 50, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
   { name: "Bag of Bloody Eyeballs", baseHappy: 75, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Bag of Tootsie Rolls", baseHappy: 75, sourceUrl: WIKI_CANDY, category: "candy" },
   { name: "Bag of Chocolate Truffles", baseHappy: 100, sourceUrl: WIKI_CANDY, category: "candy" },
