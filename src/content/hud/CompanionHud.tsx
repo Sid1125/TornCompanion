@@ -144,7 +144,11 @@ export function CompanionHud() {
   const [moneyHours,setMoneyHours]=useState("1");
 
   useEffect(() => {
-    send({ type: "COMPANION_GET_STATUS" }).then(r => setConnected(Boolean(r.connected))).catch(() => setConnected(false));
+    send({ type: "COMPANION_GET_STATUS" }).then(r => {
+      const ready = Boolean(r.connected);
+      setConnected(ready);
+      if (ready) void refresh();
+    }).catch(() => setConnected(false));
     void listJumpHistory().then(setJumpHistory).catch(() => undefined);
     void getSymGoal().then(goal => { if (goal) { setSymGoalState(goal); setSymCurrentInput(String(goal.current)); setSymTargetInput(String(goal.target)); } }).catch(() => undefined);
     void listTrainingSnapshots().then(rows => { setTrainingHistoryCount(rows.length); if (rows.length >= 2) setTrainingDelta(calculateStatDelta(rows[1].stats, rows[0].stats)); }).catch(() => undefined);

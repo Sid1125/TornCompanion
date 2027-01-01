@@ -23,3 +23,10 @@ Use the lowest access level that covers the selections you choose. Minimal acces
 - **Disconnect:** clears the API key from Chrome session storage.
 - **Clear local history and snapshots:** deletes IndexedDB jump history, SYM II manual progress, training snapshots and finance snapshots. This is irreversible.
 - Chrome Sync preferences and jump presets are separate and are not deleted by that control.
+
+
+## Intelligent Companion preview additions
+
+The preview stores a short-lived local cache for user/basic, user/bars and user/cooldowns responses in Chrome local storage. Cache entries are keyed by selection and never contain the API key or a request URL. The cache remains on the user's device and can be cleared through Chrome extension storage controls. The connected API key remains in Chrome session storage.
+
+When the user opens Torn with a connected key, the extension automatically refreshes these read-only selections. Cooldown notifications are synchronized from the returned cooldown snapshot using Chrome alarms; notifications prompt the user to open Torn and verify readiness. No gameplay action is performed.

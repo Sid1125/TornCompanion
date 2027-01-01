@@ -65,3 +65,10 @@ See [Privacy & API Usage](docs/PRIVACY_AND_API_USAGE.md) for the complete data-u
 ## Roadmap
 
 See [Implementation Specification](docs/IMPLEMENTATION_SPEC.md), [Development Roadmap](docs/ROADMAP.md) and [Development Status](docs/DEVELOPMENT_STATUS.md).
+
+
+## Intelligent Companion preview (v0.6)
+
+This preview adds automatic overview refresh when the HUD mounts, a local endpoint cache for profile/bars/cooldowns (5 min / 30 sec / 30 sec), in-flight request deduplication, and automatically maintained local cooldown notifications. Cache entries contain account responses only in local browser storage; the API key is never cached with them. The UI receives a Torn-native dark visual refresh with responsive compact layouts while retaining the existing feature components.
+
+The preview intentionally does not claim full automatic discovery of every possible account opportunity. Inventory, market, honors, travel and finance integrations still use the existing verified endpoint adapters and their access-level constraints; expanding those requires live response validation. Automatic API sync is limited to documented read-only API endpoints. Gameplay actions remain manual.

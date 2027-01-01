@@ -16,19 +16,65 @@ async function getKey(): Promise<string | undefined> {
   return result[KEY_NAME];
 }
 
-async function requestSelection(selection: ApiSelection, key: string): Promise<unknown> {
-  const url = new URL(`${API_BASE}/${selection}`);
-  url.searchParams.set("key", key);
-  const response = await fetch(url.toString(), { method: "GET", cache: "no-store" });
-  const payload = await response.json() as { error?: { error?: string; code?: number } };
+const selectionCacheTtl: Record<ApiSelection, number> = {
+  "user/basic": 5 * 60_000,
+  "user/bars": 30_000,
+  "user/cooldowns": 30_000
+};
+const selectionInFlight = new Map<ApiSelection, Promise<unknown>>();
 
-  if (!response.ok || payload?.error) {
-    const message = payload?.error?.error ?? `Torn API returned HTTP ${response.status}`;
-    const error = new Error(message) as Error & { code?: number };
-    error.code = payload?.error?.code;
-    throw error;
+async function requestSelection(selection: ApiSelection, key: string): Promise<unknown> {
+  const cacheKey = "tc:api-cache:" + selection.replace("/", ":");
+  const cached = await chrome.storage.local.get(cacheKey);
+  const entry = cached[cacheKey] as { data?: unknown; updatedAt?: number } | undefined;
+  if (entry && typeof entry.updatedAt === "number" && Date.now() - entry.updatedAt < selectionCacheTtl[selection] && entry.data !== undefined) {
+    return entry.data;
   }
-  return payload;
+  const pending = selectionInFlight.get(selection);
+  if (pending) return pending;
+
+  const task = (async () => {
+    const url = new URL(`${API_BASE}/${selection}`);
+    url.searchParams.set("key", key);
+    const response = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    const payload = await response.json() as { error?: { error?: string; code?: number } };
+    if (!response.ok || payload?.error) {
+      const message = payload?.error?.error ?? `Torn API returned HTTP ${response.status}`;
+      const error = new Error(message) as Error & { code?: number };
+      error.code = payload?.error?.code;
+      throw error;
+    }
+    // Cache account data locally, never the API key or a URL containing it.
+    await chrome.storage.local.set({ [cacheKey]: { data: payload, updatedAt: Date.now() } });
+    return payload;
+  })();
+  selectionInFlight.set(selection, task);
+  try { return await task; }
+  finally { selectionInFlight.delete(selection); }
+}
+
+function cooldownSeconds(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, value);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const item = value as Record<string, unknown>;
+  const seconds = typeof item.time === "number" ? item.time : typeof item.remaining === "number" ? item.remaining : undefined;
+  return seconds !== undefined && Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+}
+
+async function syncCooldownReminders(payload: unknown): Promise<void> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+  const root = payload as Record<string, unknown>;
+  const cooldowns = root.cooldowns && typeof root.cooldowns === "object" ? root.cooldowns as Record<string, unknown> : root;
+  for (const [key, label] of [["drug", "Drug cooldown"], ["booster", "Booster cooldown"], ["medical", "Medical cooldown"]] as const) {
+    const seconds = cooldownSeconds(cooldowns[key]);
+    const alarmName = "tc-auto:" + key;
+    if (seconds === undefined || seconds <= 0) {
+      await chrome.alarms.clear(alarmName);
+      continue;
+    }
+    await chrome.alarms.clear(alarmName);
+    await chrome.alarms.create(alarmName, { when: Date.now() + Math.ceil(seconds * 1000) });
+  }
 }
 
 async function requestInventory(category: string, key: string): Promise<unknown> {
@@ -83,8 +129,8 @@ async function safeSelection(selection: ApiSelection, key: string): Promise<ApiS
 }
 
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name.startsWith("tc-reminder:")) {
-    const label = alarm.name.slice("tc-reminder:".length) || "Torn reminder";
+  if (alarm.name.startsWith("tc-reminder:") || alarm.name.startsWith("tc-auto:")) {
+    const label = alarm.name.startsWith("tc-auto:") ? alarm.name.slice("tc-auto:".length) + " cooldown" : alarm.name.slice("tc-reminder:".length) || "Torn reminder";
     try {
       chrome.notifications.create({
         type: "basic",
@@ -265,6 +311,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse({ ok: false, connected: false, error: cooldowns.error });
           return;
         }
+        if (cooldowns.ok) await syncCooldownReminders(cooldowns.data);
 
         sendResponse({
           ok: true,

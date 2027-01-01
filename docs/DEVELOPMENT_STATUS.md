@@ -76,3 +76,15 @@
 - Added live itemmarket spread estimates. Buy cost, quantity, fees and time remain user inputs; quote freshness uses Torn's cache timestamp when available and a lowest listing is not treated as a guaranteed sale.
 - Added/updated unit tests for honors, stock portfolio, finance and endpoint routing. The latest source CI run passed at https://github.com/Sid1125/TornCompanion/actions/runs/53130761565 (20 test files, 73 tests, typecheck, production build and ZIP packaging).
 - Remaining: verify actual response fixtures against the user's key, refine any response-shape mismatches from real Torn data, and run the Chrome/Torn in-game smoke test. No API key or account data was requested or accessed during this implementation pass.
+
+
+## Intelligent Companion preview (2027-01-01)
+
+- Created a dedicated `intelligent-companion-preview` branch from the latest main commit (`c0696bb`); no existing history or working feature modules were replaced.
+- Reworked the HUD visual system with a cohesive slate/navy palette, clearer contrast, compact cards, consistent controls, responsive sizing, keyboard focus states and reduced-motion support. Existing React component structure is retained.
+- The HUD now automatically refreshes the read-only overview after detecting a connected session key on mount.
+- Added local response caching and in-flight deduplication for the three primary API selections. Freshness TTLs: profile/basic 5 minutes; bars and cooldowns 30 seconds. Cache keys contain selection names only; keys are never persisted with cache records.
+- Cooldown reminders for drug, booster and medical cooldowns are now synchronized automatically from successful cooldown API snapshots. Existing user-created reminders remain supported.
+- API request policy checked against the official Torn API docs: rolling limit 100 requests/minute/player across keys; official API is read-only. This preview caches to avoid unnecessary repeat calls and does not scrape Torn pages or call undocumented endpoints.
+- Validation not yet measured in this connector-only pass: local typecheck, test suite, dependency audit, build, ZIP size and real viewport screenshots. GitHub Actions CI is the next verification source. No real account key or account response was accessed.
+- Remaining limitations: auto-refresh currently covers basic, bars and cooldowns only. Inventory, honors, finance, travel and market modules remain available through their existing feature actions; automated refresh expansion is deferred until per-selection payload schemas and access needs are confirmed against real account fixtures. Energy/nerve full-time notifications are not inferred without validated regeneration fields. Quiet hours/snooze/global notification controls are not yet implemented.
