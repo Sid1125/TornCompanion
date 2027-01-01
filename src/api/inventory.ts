@@ -46,3 +46,7 @@ export function summarizeInventory(payload: unknown): InventoryItem[] {
     return [{ id, name, quantity, category }];
   });
 }
+
+export function hasInventoryRowsSchema(payload: unknown): boolean {
+  return findRows(payload) !== undefined;
+}
