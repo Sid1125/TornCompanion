@@ -50,3 +50,14 @@ export function buildTornSelectionUrl(selection: string, apiKey: string): string
   if (apiKey.trim()) url.searchParams.set("key", apiKey);
   return url.toString();
 }
+
+/** Validate Torn's server-provided inventory pagination link before following it. */
+export function buildNextInventoryUrl(next: string, apiKey: string): string | undefined {
+  if (!next.trim()) return undefined;
+  const url = new URL(next, TORN_API_V2);
+  if (url.origin !== TORN_API_V2 || url.pathname !== "/v2/user/inventory") {
+    throw new Error("Torn returned an unexpected inventory pagination URL.");
+  }
+  if (!url.searchParams.has("key")) url.searchParams.set("key", apiKey);
+  return url.toString();
+}
