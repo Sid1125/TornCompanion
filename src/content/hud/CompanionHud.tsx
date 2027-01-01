@@ -74,7 +74,7 @@ export function CompanionHud() {
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
   const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress">("home");
-  const [inventoryCategory, setInventoryCategory] = useState("All");
+  const [inventoryCategory, setInventoryCategory] = useState("Candy");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
   const [inventoryCoverage, setInventoryCoverage] = useState<string[]>([]);
@@ -683,7 +683,7 @@ export function CompanionHud() {
           ) : tab === "inventory" ? (
             <div className="tc-inventory">
               <strong>Read-only inventory</strong>
-              <p className="tc-muted">Choose All or a category. Torn applies a server-side cache to each inventory category; requests are never polled.</p>
+              <p className="tc-muted">Choose an inventory category. Torn applies a server-side cache to each inventory category; requests are never polled.</p>
               <label className="tc-label">Torn inventory category
                 <select className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)}>
                   {USER_INVENTORY_CATEGORIES.map(category => <option value={category} key={category}>{category}</option>)}
