@@ -10,6 +10,7 @@ import { calculateStatDelta } from "../../api/progress";
 import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market";
 import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
+import { summarizeSymStock, type SymStockProgress } from "../../api/stocks";
 import { calculateGoalProgress } from "../../api/progress";
 import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
@@ -91,6 +92,8 @@ export function CompanionHud() {
   const [symGoal, setSymGoalState] = useState<SymGoalRecord>({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
   const [symCurrentInput, setSymCurrentInput] = useState("0");
   const [symTargetInput, setSymTargetInput] = useState("300000000");
+  const [symStockProgress, setSymStockProgress] = useState<SymStockProgress>();
+  const [symStockLoading, setSymStockLoading] = useState(false);
   const [trainingHistoryCount, setTrainingHistoryCount] = useState(0);
   const [trainingDelta, setTrainingDelta] = useState<Record<string, number>>({});
   const [financeNetworthDelta, setFinanceNetworthDelta] = useState<number>();
@@ -311,6 +314,20 @@ export function CompanionHud() {
     setTrainingHistoryCount(0);
     setTrainingDelta({});
     setFinanceNetworthDelta(undefined);
+  }
+
+  async function refreshSymStock() {
+    setSymStockLoading(true);
+    try {
+      const userStocks = selectionData.stocks ?? await loadSelection("stocks");
+      const marketResult = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_TORN_SELECTION", selection: "stocks" });
+      if (!marketResult.ok) throw new Error(marketResult.error ?? "Torn stock catalogue unavailable.");
+      const progress = summarizeSymStock(userStocks, marketResult.data);
+      if (!progress) throw new Error("SYM stock data was not present in the returned stock catalogue.");
+      setSymStockProgress(progress);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not refresh SYM holdings.");
+    } finally { setSymStockLoading(false); }
   }
 
   async function persistSymGoal() {
@@ -687,8 +704,21 @@ export function CompanionHud() {
             <div className="tc-module">
               <strong>Progress & history</strong>
               <div className="tc-plan-editor">
-                <b>SYM II benefit goal</b>
-                <p className="tc-muted">Manual tracker: enter the amount you have and the verified in-game target. The extension does not infer faction or stock upgrade requirements.</p>
+                <div className="tc-items-heading"><b>SYM benefit-block tracker</b><button className="tc-secondary" onClick={() => void refreshSymStock()} disabled={!connected || symStockLoading}>{symStockLoading ? "Loading…" : "Refresh SYM holdings"}</button></div>
+                {symStockProgress ? (
+                  <div className="tc-plan-summary">
+                    <div><small>Completed blocks</small><strong>{symStockProgress.blocksOwned}</strong></div>
+                    <div><small>Shares owned</small><strong>{symStockProgress.sharesOwned.toLocaleString()}</strong></div>
+                    <div><small>Next block increment</small><strong>{symStockProgress.nextBlockShares.toLocaleString()}</strong></div>
+                    <div><small>Shares remaining</small><strong>{symStockProgress.sharesRemaining.toLocaleString()}</strong></div>
+                    <div><small>Current share price</small><strong>{symStockProgress.currentSharePrice === undefined ? "Unavailable" : "$" + symStockProgress.currentSharePrice.toLocaleString()}</strong></div>
+                    <div><small>Estimated next block cost</small><strong>{symStockProgress.estimatedNextBlockCost === undefined ? "Unavailable" : "$" + symStockProgress.estimatedNextBlockCost.toLocaleString()}</strong></div>
+                    <div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Drug Pack"}</strong></div>
+                    <div><small>Payout frequency</small><strong>{symStockProgress.frequencyDays ?? 7} days</strong></div>
+                  </div>
+                ) : <p className="tc-muted">Connect a Limited-access key and refresh SYM holdings to calculate your real share count, next increment and current estimated cost.</p>}
+                <b>Cash goal for next block</b>
+                <p className="tc-muted">Track cash earmarked for the next SYM block. Share requirements and estimated cost above are calculated from the read-only stock APIs; this cash goal is your own manual budget.</p>
                 <label className="tc-label">Current amount<input className="tc-input" type="number" min="0" value={symCurrentInput} onChange={e => setSymCurrentInput(e.target.value)} /></label>
                 <label className="tc-label">Target amount<input className="tc-input" type="number" min="0" value={symTargetInput} onChange={e => setSymTargetInput(e.target.value)} /></label>
                 <div className="tc-progress-track"><div style={{ width: calculateGoalProgress(symGoal.current, symGoal.target).percent + "%" }} /></div>
