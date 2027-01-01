@@ -1,30 +1,36 @@
 # Development Status
 
-## Implemented in the repository
+## Current working baseline
 
 - Manifest V3 + Vite + React + TypeScript scaffold.
-- Persistent in-game HUD shell.
+- Persistent in-game HUD shell on Torn pages.
 - Expandable Overview and Jump Planner tabs.
-- Session-only API key entry through the extension service worker.
-- Explicit user-triggered read-only requests to Torn API v2 user basic, bars and cooldowns resources.
-- Raw response viewer for schema validation.
-- Sync storage for small jump presets.
+- API key entry handled by the extension service worker.
+- API key stored in Chrome session storage only.
+- Explicit user-triggered read-only requests to Torn API v2: `user/basic`, `user/bars`, `user/cooldowns`.
+- Raw API response viewer pending field mapping.
+- Sync storage for compact jump presets.
 - Local storage for active checklist progress.
 - Jump checklist helpers and state-transition model.
-- GitHub Actions CI workflow for typecheck, tests and build.
+- GitHub Actions CI: typecheck, unit tests and production build.
 
-## Not yet verified
+## Verified in CI
 
-- Dependency installation and production build have not yet been run in a real checkout.
-- API response schemas and required key access levels must be verified using the user's own key.
-- Actual HUD rendering and CSS injection need a Chrome test on Torn.
-- Numeric field mapping, cooldown countdowns, item matching and training calculations are not implemented yet.
+The GitHub Actions run for the current implementation completed dependency installation, TypeScript typechecking, unit tests and Vite/CRXJS production build successfully.
+
+## Not yet verified in a live Torn session
+
+- Actual account response schemas and required API key access.
+- Visual fit across Torn layouts and viewport sizes.
+- API selection availability for the user's chosen key.
+- Field-level energy, happiness and cooldown mapping.
+- Item quantity planner and jump cost calculations.
+- IndexedDB history and SYM goal tracker.
 
 ## Next engineering tasks
 
-1. Run CI and fix any compile/test/build failures.
-2. Validate API response structures against a real API response without committing secrets.
-3. Add typed schemas for verified response fields.
-4. Replace raw JSON blocks with actual energy, happiness and cooldown widgets.
-5. Add preset editing and item quantity planning.
-6. Add IndexedDB jump history and SYM goal tracking.
+1. Validate real API response shapes without sharing or committing the key.
+2. Replace raw JSON with mapped account bars and cooldown cards.
+3. Add editable jump preset fields and item requirements.
+4. Add IndexedDB jump history and training snapshots.
+5. Add SYM II goal tracking and local financial planning.
