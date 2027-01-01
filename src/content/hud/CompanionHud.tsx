@@ -695,7 +695,10 @@ export function CompanionHud() {
                 const summary = summarizeFinance(selectionData.money, selectionData.networth);
                 return <div className="tc-plan-summary">
                   <div><small>Wallet</small><strong>{summary.wallet === undefined ? "Unavailable" : "$" + summary.wallet.toLocaleString()}</strong></div>
-                  <div><small>Bank</small><strong>{summary.bank === undefined ? "Unavailable" : "$" + summary.bank.toLocaleString()}</strong></div>
+                  <div><small>City bank</small><strong>{summary.cityBank === undefined && summary.bank === undefined ? "Unavailable" : "$" + (summary.cityBank ?? summary.bank)!.toLocaleString()}</strong></div>
+                  <div><small>Vault</small><strong>{summary.vault === undefined ? "Unavailable" : "$" + summary.vault.toLocaleString()}</strong></div>
+                  <div><small>Cayman bank</small><strong>{summary.caymanBank === undefined ? "Unavailable" : "$" + summary.caymanBank.toLocaleString()}</strong></div>
+                  <div><small>Company balance</small><strong>{summary.company === undefined ? "Unavailable" : "$" + summary.company.toLocaleString()}</strong></div>
                   <div><small>Points</small><strong>{summary.points === undefined ? "Unavailable" : summary.points.toLocaleString()}</strong></div>
                   <div><small>Networth</small><strong>{summary.networthTotal === undefined ? "Unavailable" : "$" + summary.networthTotal.toLocaleString()}</strong></div>
                   {financeNetworthDelta !== undefined && <div><small>Networth change vs previous snapshot</small><strong className={financeNetworthDelta >= 0 ? "tc-budget-ok" : "tc-budget-over"}>{financeNetworthDelta >= 0 ? "+" : ""}${financeNetworthDelta.toLocaleString()}</strong></div>}
