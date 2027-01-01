@@ -15,7 +15,7 @@ describe("dashboard response mapping", () => {
       123
     );
     expect(snapshot.player).toEqual({ name: "Example", level: 75, status: "Okay" });
-    expect(snapshot.bars.energy).toEqual({ current: 125, maximum: 150, percent: 83 });
+    expect(snapshot.bars.energy).toEqual({ current: 125, maximum: 150, percent: 83, increment: 5, interval: 600 });
     expect(snapshot.bars.nerve?.percent).toBe(50);
     expect(snapshot.bars.happy?.percent).toBe(100);
     expect(snapshot.bars.life?.current).toBe(900);
