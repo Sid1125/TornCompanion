@@ -64,3 +64,21 @@ export function summarizeSymStock(userStocks: unknown, marketStocks: unknown): S
     frequencyDays: num(bonus?.frequency)
   };
 }
+
+export interface StockHoldingSummary { id:number; name:string; shares:number; price?:number; marketValue?:number; }
+export function summarizeStockPortfolio(userStocks:unknown,marketStocks:unknown):StockHoldingSummary[] {
+  const definitions=new Map<number,Rec>();
+  for(const row of rows(marketStocks).map(rec).filter((v):v is Rec=>!!v)){
+    const id=num(row.id); if(id!==undefined) definitions.set(id,row);
+  }
+  return rows(userStocks).map(rec).filter((v):v is Rec=>!!v).flatMap(row=>{
+    const id=num(row.id); if(id===undefined) return [];
+    const shares=num(row.shares)??num(row.amount)??0;
+    const definition=definitions.get(id);
+    const market=rec(definition?.market);
+    const price=num(market?.price)??num(market?.current_price)??num(definition?.current_price);
+    const value=num(row.total_value)??(price===undefined?undefined:price*shares);
+    const name=typeof definition?.name==="string"?definition.name:(typeof row.name==="string"?row.name:"Stock #"+id);
+    return [{id,name,shares,price,marketValue:value}];
+  }).filter(x=>x.shares>0).sort((a,b)=>(b.marketValue??0)-(a.marketValue??0));
+}
