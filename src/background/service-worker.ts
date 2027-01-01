@@ -1,4 +1,4 @@
-import { buildUserInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl, buildTornSelectionUrl } from "../api/torn-endpoints";
+import { buildUserInventoryUrl, buildNextInventoryUrl, buildItemMarketUrl, buildUserSelectionUrl, buildTornSelectionUrl } from "../api/torn-endpoints";
 import { hasInventoryRowsSchema, summarizeInventory } from "../api/inventory";
 import { summarizeItemCatalogue } from "../api/item-catalogue";
 import { summarizeMarketPrice } from "../api/market";
@@ -36,16 +36,15 @@ async function requestInventory(category: string, key: string): Promise<unknown>
   const maxPages = 10;
   const items: unknown[] = [];
   let firstRaw: unknown;
-  let total = Number.POSITIVE_INFINITY;
   let pagesFetched = 0;
   let schemaRecognised = true;
+  let nextUrl: string | undefined = buildUserInventoryUrl(key, category, 0, pageSize);
 
-  for (let offset = 0; pagesFetched < maxPages && offset < total; offset += pageSize) {
-    const url = buildUserInventoryUrl(key, category, offset, pageSize);
-    const response = await fetch(url, { method: "GET", cache: "no-store" });
+  while (nextUrl && pagesFetched < maxPages) {
+    const response = await fetch(nextUrl, { method: "GET", cache: "no-store" });
     const payload = await response.json() as {
       error?: { error?: string; code?: number };
-      pagination?: { total?: number; limit?: number };
+      _metadata?: { links?: { next?: string | null } };
     };
     if (!response.ok || payload?.error) {
       const error = new Error(payload?.error?.error ?? `Torn API returned HTTP ${response.status}`) as Error & { code?: number };
@@ -55,19 +54,18 @@ async function requestInventory(category: string, key: string): Promise<unknown>
     if (pagesFetched === 0) firstRaw = payload;
     if (!hasInventoryRowsSchema(payload)) { schemaRecognised = false; break; }
     const rows = summarizeInventory(payload);
-    if (!rows.length) break;
     items.push(...rows);
     pagesFetched += 1;
-    if (typeof payload.pagination?.total === "number") total = payload.pagination.total;
-    else if (rows.length < pageSize) break;
+    const rawNext = payload._metadata?.links?.next;
+    nextUrl = rawNext ? buildNextInventoryUrl(rawNext, key) : undefined;
   }
 
   return {
     inventory: items,
-    pagination: { offset: 0, limit: pageSize, total: Number.isFinite(total) ? total : items.length },
     pagesFetched,
+    pagination: { total: items.length },
     schemaRecognised,
-    truncated: (Number.isFinite(total) && items.length < total) || (pagesFetched === maxPages && items.length === pageSize * maxPages),
+    truncated: Boolean(nextUrl),
     rawFirstPage: firstRaw
   };
 }
