@@ -69,7 +69,7 @@ export function CompanionHud() {
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [clockNow, setClockNow] = useState(Date.now());
   const [tab, setTab] = useState<"home" | "jump" | "inventory" | "training" | "finance" | "progress">("home");
-  const [inventoryCategory, setInventoryCategory] = useState("Candy");
+  const [inventoryCategory, setInventoryCategory] = useState("");
   const [inventoryData, setInventoryData] = useState<unknown>();
   const [inventoryUpdatedAt, setInventoryUpdatedAt] = useState<number>();
   const [inventoryLoading, setInventoryLoading] = useState(false);
@@ -537,11 +537,11 @@ export function CompanionHud() {
           ) : tab === "inventory" ? (
             <div className="tc-inventory">
               <strong>Read-only inventory</strong>
-              <p className="tc-muted">Load one category on demand. Torn caches user inventory; requests are never polled.</p>
-              <label className="tc-label">Torn inventory category
-                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Enter a category supported by Torn" />
+              <p className="tc-muted">Load all inventory or filter by category. Torn caches user inventory; requests are never polled.</p>
+              <label className="tc-label">Torn inventory category (optional)
+                <input className="tc-input" value={inventoryCategory} onChange={e => setInventoryCategory(e.target.value)} placeholder="Blank = all inventory" />
               </label>
-              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading || !inventoryCategory.trim()}>
+              <button className="tc-primary" onClick={() => void loadInventory()} disabled={!connected || inventoryLoading}>
                 {inventoryLoading ? "Loading inventory…" : "Load inventory"}
               </button>
               {inventoryData !== undefined && (
