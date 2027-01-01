@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { buildDashboardSnapshot, formatDuration, type DashboardSnapshot } from "../../api/dashboard";
+import { calculateJumpPlan } from "../../api/jump-planner";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
 type ApiReply = {
@@ -9,11 +10,11 @@ type ApiReply = {
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection };
 };
-type Preset = { id: string; name: string; targetEnergy: number; happinessMethod: string; notes: string };
+type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
 type JumpProgress = { presetId: string; checked: string[]; updatedAt: number };
 
 const DEFAULT_PRESETS: Preset[] = [
-  { id: "standard", name: "My first jump plan", targetEnergy: 1000, happinessMethod: "Configure your method", notes: "Edit this preset to match your own verified routine." }
+  { id: "standard", name: "My first jump plan", currentEnergy: 0, targetEnergy: 1000, cashBudget: 0, happinessMethod: "Configure your method", notes: "Enter your own item quantities and current prices. No item effects are assumed.", items: [] }
 ];
 const STEPS = [
   ["prep", "Check energy, cooldowns and available items"],
@@ -84,6 +85,30 @@ export function CompanionHud() {
     await chrome.storage.local.set({ activeJump: next });
   }
 
+  function updatePreset(patch: Partial<Preset>) {
+    if (!activePreset) return;
+    setPresets(current => current.map(p => p.id === activePreset.id ? { ...p, ...patch } : p));
+  }
+
+  async function savePresetEdits(next = presets) {
+    try { await chrome.storage.sync.set({ jumpPresets: next }); }
+    catch { setError("Could not save preset. Chrome Sync storage may be full."); }
+  }
+
+  async function addPlannedItem() {
+    if (!activePreset) return;
+    const next = presets.map(p => p.id === activePreset.id ? { ...p, items: [...p.items, { id: crypto.randomUUID(), name: "", quantity: 1, unitPrice: 0 }] } : p);
+    setPresets(next);
+    await savePresetEdits(next);
+  }
+
+  async function removePlannedItem(itemId: string) {
+    if (!activePreset) return;
+    const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.filter(item => item.id !== itemId) } : p);
+    setPresets(next);
+    await savePresetEdits(next);
+  }
+
   async function connect() {
     setError("");
     const result = await send({ type: "COMPANION_SET_KEY", key: apiKey });
@@ -146,7 +171,7 @@ export function CompanionHud() {
   }
 
   const activePreset = useMemo(() => presets.find(p => p.id === selectedPreset) ?? presets[0], [presets, selectedPreset]);
-  const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;
+  const checkedCount = progress.presetId === selectedPreset ? progress.checked.length : 0;\n  const planSummary = activePreset ? calculateJumpPlan(activePreset) : undefined;
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
@@ -245,11 +270,107 @@ export function CompanionHud() {
               }}>
                 {presets.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-              {activePreset && <div className="tc-preset-info">
-                <div><small>Target energy</small><b>{activePreset.targetEnergy.toLocaleString()}</b></div>
-                <div><small>Happiness method</small><b>{activePreset.happinessMethod}</b></div>
-                <p>{activePreset.notes}</p>
-              </div>}
+              {activePreset && (
+                <div className="tc-plan-editor">
+                  <label className="tc-label">Preset name
+                    <input className="tc-input" value={activePreset.name} onChange={e => updatePreset({ name: e.target.value })} onBlur={() => void savePresetEdits()} />
+                  </label>
+                  <div className="tc-plan-input-grid">
+                    <label className="tc-label">Current energy
+                      <input className="tc-input" type="number" min="0" value={activePreset.currentEnergy} onChange={e => updatePreset({ currentEnergy: Math.max(0, Number(e.target.value) || 0) })} onBlur={() => void savePresetEdits()} />
+                    </label>
+                    <label className="tc-label">Target energy
+                      <input className="tc-input" type="number" min="0" value={activePreset.targetEnergy} onChange={e => updatePreset({ targetEnergy: Math.max(0, Number(e.target.value) || 0) })} onBlur={() => void savePresetEdits()} />
+                    </label>
+                    <label className="tc-label">Cash budget
+                      <input className="tc-input" type="number" min="0" value={activePreset.cashBudget} onChange={e => updatePreset({ cashBudget: Math.max(0, Number(e.target.value) || 0) })} onBlur={() => void savePresetEdits()} />
+                    </label>
+                    <label className="tc-label">Happiness method
+                      <select className="tc-input" value={activePreset.happinessMethod} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, happinessMethod: e.target.value } : p); setPresets(next); void savePresetEdits(next); }}>
+                        <option value="chocolate">Chocolate / candy</option>
+                        <option value="dvd">Erotic DVDs</option>
+                        <option value="mixed">Mixed items</option>
+                        <option value="custom">Custom / other</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="tc-plan-summary">
+                    <div><small>Energy gap</small><strong>{planSummary?.energyGap.toLocaleString()}</strong></div>
+                    <div><small>Planned item cost</small><strong>{'
+              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
+              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
+              {STEPS.map(([id, label]) => {
+                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
+                return <label className="tc-step" key={id}>
+                  <input type="checkbox" checked={checked} onChange={e => {
+                    const base = progress.presetId === selectedPreset ? progress.checked : [];
+                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
+                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
+                  }} />
+                  <span>{label}</span>
+                </label>;
+              })}
+              <div className="tc-create-preset">
+                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
+                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
+              </div>
+              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+            </div>
+          )}
+          {error && <div className="tc-error" role="alert">{error}</div>}
+          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
+}
+}{planSummary?.totalCost.toLocaleString()}</strong></div>
+                    <div><small>Items planned</small><strong>{planSummary?.itemCount.toLocaleString()}</strong></div>
+                    <div><small>Budget remaining</small><strong className={planSummary?.withinBudget ? "tc-budget-ok" : "tc-budget-over"}>{'
+              <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
+              <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
+              {STEPS.map(([id, label]) => {
+                const checked = progress.presetId === selectedPreset && progress.checked.includes(id);
+                return <label className="tc-step" key={id}>
+                  <input type="checkbox" checked={checked} onChange={e => {
+                    const base = progress.presetId === selectedPreset ? progress.checked : [];
+                    const next = e.target.checked ? [...base, id] : base.filter(x => x !== id);
+                    void persistProgress({ presetId: selectedPreset, checked: next, updatedAt: Date.now() });
+                  }} />
+                  <span>{label}</span>
+                </label>;
+              })}
+              <div className="tc-create-preset">
+                <input className="tc-input" placeholder="New preset name" value={newName} onChange={e => setNewName(e.target.value)} />
+                <button className="tc-secondary" onClick={savePreset}>Save preset</button>
+              </div>
+              <p className="tc-muted">Planning checklist only. Confirm each gameplay action yourself.</p>
+            </div>
+          )}
+          {error && <div className="tc-error" role="alert">{error}</div>}
+          <p className="tc-muted">Read-only API integration. Gameplay actions remain manual.</p>
+        </section>
+      )}
+    </aside>
+  );
+}
+}{planSummary?.remainingBudget.toLocaleString()}</strong></div>
+                  </div>
+                  <div className="tc-items-heading"><strong>Planned items</strong><button className="tc-secondary" onClick={() => void addPlannedItem()}>+ Add item</button></div>
+                  {activePreset.items.map(item => (
+                    <div className="tc-item-row" key={item.id}>
+                      <input className="tc-input" aria-label="Item name" placeholder="Item name" value={item.name} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, name: e.target.value } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <input className="tc-input tc-item-number" aria-label="Quantity" type="number" min="0" value={item.quantity} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, quantity: Math.max(0, Number(e.target.value) || 0) } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <input className="tc-input tc-item-number" aria-label="Unit price" type="number" min="0" value={item.unitPrice} onChange={e => { const next = presets.map(p => p.id === activePreset.id ? { ...p, items: p.items.map(i => i.id === item.id ? { ...i, unitPrice: Math.max(0, Number(e.target.value) || 0) } : i) } : p); setPresets(next); }} onBlur={() => void savePresetEdits()} />
+                      <button className="tc-remove-item" aria-label="Remove item" onClick={() => void removePlannedItem(item.id)}>×</button>
+                    </div>
+                  ))}
+                  <label className="tc-label">Routine notes
+                    <textarea className="tc-input" rows={2} value={activePreset.notes} onChange={e => updatePreset({ notes: e.target.value })} onBlur={() => void savePresetEdits()} />
+                  </label>
+                  <p className="tc-muted">Manual estimate only. Prices and energy values are entered by you; this does not model item effects or happiness gains.</p>
+                </div>
+              )}
               <div className="tc-progress-label"><strong>Jump checklist</strong><span>{checkedCount}/{STEPS.length}</span></div>
               <div className="tc-progress-track"><div style={{ width: `${checkedCount / STEPS.length * 100}%` }} /></div>
               {STEPS.map(([id, label]) => {
