@@ -10,7 +10,7 @@ import { summarizeMarketPrice, type MarketPriceSummary } from "../../api/market"
 import { summarizeTraining, trainingStatsRecord } from "../../api/training";
 import { summarizeFinance } from "../../api/finance";
 import { calculateGoalProgress } from "../../api/progress";
-import { getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveFinanceSnapshot, saveJumpHistory, saveSymGoal, saveTrainingSnapshot, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/database";
 
 type ApiSection = { ok: true; data: unknown } | { ok: false; error: string };
 type ApiReply = {
@@ -294,6 +294,19 @@ export function CompanionHud() {
     };
     await saveJumpHistory(record);
     setJumpHistory(await listJumpHistory());
+  }
+
+  async function clearLocalProgress() {
+    if (!window.confirm("Delete all local jump history, SYM progress, training snapshots and finance snapshots? This cannot be undone.")) return;
+    await clearLocalRecords();
+    await chrome.storage.local.remove("activeJump");
+    setJumpHistory([]);
+    setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
+    setSymCurrentInput("0");
+    setSymTargetInput("300000000");
+    setTrainingHistoryCount(0);
+    setTrainingDelta({});
+    setFinanceNetworthDelta(undefined);
   }
 
   async function persistSymGoal() {
@@ -665,6 +678,7 @@ export function CompanionHud() {
                   <small>{'Energy ' + row.energyBefore.toLocaleString() + ' → ' + (row.energyAfter === undefined ? '—' : row.energyAfter.toLocaleString()) + ' · Happy target ' + row.targetHappy.toLocaleString() + ' · Est. spend $' + row.estimatedSpend.toLocaleString()}</small>
                 </div>
               ))}
+              <button className="tc-secondary" onClick={() => void clearLocalProgress()}>Clear local history and snapshots</button>
             </div>
           )}
           {error && <div className="tc-error" role="alert">{error}</div>}
