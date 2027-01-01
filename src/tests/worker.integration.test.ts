@@ -84,7 +84,10 @@ it("integrates worker messages, private key transport, deduped notifications and
   await vi.waitFor(async()=>expect((await send({type:"COMPANION_GET_STATUS"})).reminders.jump.ready).toBe(false));
   expect(chromeMock.notifications.clear).toHaveBeenCalledWith("tc-auto:jump");
   const status=await send({type:"COMPANION_GET_STATUS"});
-  await send({type:"COMPANION_SETTINGS",settings:{...status.settings,notifications:false}});
+  await send({type:"COMPANION_SETTINGS",settings:{...status.settings,notifications:false,autoSync:false}});
+  const pausedCount=fetcher.mock.calls.length;
+  expect(await send({type:"COMPANION_MARKET_PRICE",itemId:206,automatic:true},"https://www.torn.com/page.php?sid=ItemMarket")).toMatchObject({ok:false,error:"Automatic sync is paused."});
+  expect(fetcher.mock.calls.length).toBe(pausedCount);
   expect([...alarms.keys()].filter(a=>a.startsWith("tc-auto:"))).toEqual([]);
   expect(alarms.has("tc-jump-watch")).toBe(false);
   expect(await send({type:"COMPANION_CLEAR_KEY"})).toMatchObject({ok:true});

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.7 — Companion inside Torn
+
+- Added fifteen URL-scoped, in-flow contextual enhancements with closed shadow-root isolation, responsive layout, collapse and a global off switch. No new permissions or endpoints.
+- Gym stat balance and unlocked-gym modifier comparison; guided jump preparation and manual market links on Inventory; current-item quote recognition on Item Market and protected inventory lookup.
+- Tailored bank and SYM shortfalls, exact merit search, education/crime/mission/faction deadlines, travel slots, museum collections, refill and employment context. Freshness and unknown states reuse the account cache.
+- A selected market item is resolved against the verified catalogue and quoted automatically only when auto-sync is on, subject to existing cache, backoff and a five-call reserve; manual quotes remain available. No programmatic navigation or gameplay.
+- Added route, schema and browser interaction regressions, including SPA title replacement and unsupported layouts.
+
 ## 1.0.0-rc.6 — Action-first UX and correctness
 
 - Replaced the 11-section HUD with compact Home, guided jump, alert inbox and Settings. Grouped the full workspace, added single-scroll navigation and configurable HUD docking.

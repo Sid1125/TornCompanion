@@ -26,3 +26,9 @@ Local fixtures are synthetic and do not establish that all permissions/response 
 - [ ] Review errors without secret data. Share only selection, status code, redacted shape, symptom and expected behavior. No full private API response required.
 
 Release only after installed browser and live account checks, fixing any blocking misinterpretation, unsafe suggestion, key leak or unwanted request/notification behavior.
+
+
+### RC7 contextual page acceptance (manual)
+- Upgrade without deleting extension-origin data. Open Gym, Items, Item Market, Bank, Stocks, Awards, Education, Crimes, Missions, own Faction, Travel, Museum, Points, Job and Home. On layouts with the supported heading, verify exactly one panel in normal page flow. If no panel appears, report page URL/viewport and a redacted screenshot; no API key or raw private responses.
+- Switch market items and browser back/forward; confirm API-backed selection and quote age, no auto-buy, and no duplicates. Disable automatic sync and confirm opening another item does not cause auto-quotes. Check the global inline-panel switch and independent HUD.
+- With TornTools/CAT installed, verify native controls remain reachable on the actual account. Collapse the panel if it blocks your preferred layout. Test manual review links only; no resources need be consumed.

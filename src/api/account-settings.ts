@@ -1,10 +1,10 @@
 export interface CompanionSettings {
-  autoSync: boolean; notifications: boolean; backgroundSync: boolean; jumpMonitoring: boolean; activityLogs: boolean; progressSync: boolean;
+  inlinePages?: boolean; autoSync: boolean; notifications: boolean; backgroundSync: boolean; jumpMonitoring: boolean; activityLogs: boolean; progressSync: boolean;
   budget: number; quietStart: string; quietEnd: string; quietEnabled: boolean;
   leadMinutes: number; alerts: Record<string, boolean>;
 }
 export const DEFAULT_SETTINGS: CompanionSettings = {
-  autoSync: true, notifications: true, backgroundSync: false, jumpMonitoring: true, activityLogs: true, progressSync: true, budget: 55,
+  inlinePages: true, autoSync: true, notifications: true, backgroundSync: false, jumpMonitoring: true, activityLogs: true, progressSync: true, budget: 55,
   quietEnabled: false, quietStart: "23:00", quietEnd: "07:00", leadMinutes: 5,
   alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true, education:true, mission:true, organized:true, virus:true, stock:true, status:true, calendar:false, museum:false, refill:false }
 };
@@ -13,7 +13,7 @@ export function normalizeSettings(raw: unknown): CompanionSettings {
   const o = raw && typeof raw === "object" ? raw as Partial<CompanionSettings> : {};
   const boolean = (v: unknown, fallback: boolean) => typeof v === "boolean" ? v : fallback;
   return {
-    autoSync: boolean(o.autoSync, true), notifications: boolean(o.notifications, true),
+    inlinePages: boolean(o.inlinePages, true), autoSync: boolean(o.autoSync, true), notifications: boolean(o.notifications, true),
     backgroundSync: boolean(o.backgroundSync, false), jumpMonitoring: boolean(o.jumpMonitoring,true), activityLogs: boolean(o.activityLogs, true), progressSync: boolean(o.progressSync, true),
     budget: typeof o.budget === "number" && Number.isFinite(o.budget) ? Math.max(10, Math.min(70, Math.floor(o.budget))) : 55,
     quietEnabled: boolean(o.quietEnabled, false),

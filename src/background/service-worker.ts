@@ -354,7 +354,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if(type==="COMPANION_SELECTION")return checkResult(await a.user(String(message.selection??""),typeof message.category==="string"?message.category:undefined),requestEpoch);
     if(type==="COMPANION_TORN_SELECTION")return checkResult(await a.public(String(message.selection??"")),requestEpoch);
     if(type==="COMPANION_INVENTORY"){const category=String(message.category??"");const result=await a.inventory(category);if(requestEpoch===generation&&result.ok)extras["inventory:"+category]=result;return checkResult(result,requestEpoch);}
-    if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id);if(requestEpoch===generation&&result.ok)extras["quote:"+id]=result;return checkResult(result,requestEpoch);}
+    if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id,message.automatic===true?5:0);if(requestEpoch===generation&&result.ok)extras["quote:"+id]=result;return checkResult(result,requestEpoch);}
     return {ok:false,error:"Unknown companion message."};
   })().then(respond,()=>respond({ok:false,error:"Companion could not complete the request safely."}));
   return true;

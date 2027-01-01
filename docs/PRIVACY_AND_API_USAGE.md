@@ -1,4 +1,4 @@
-# Privacy and API use — RC4
+# Privacy and API use — RC7
 
 - There is no Companion backend, telemetry or third-party API provider. Requests go only to the official Torn API v2 via GET and the key is in the Authorization header, never the URL.
 - Session-only is the default. Optional “remember key” persists only in extension-origin IndexedDB, not in Chrome Sync, page storage, or exported diagnostics. This is local storage, not an encrypted vault. Protect the browser profile and revoke a compromised key in Torn.
@@ -12,3 +12,9 @@
 
 ### Guided Happy Jump background checks (RC5)
 The dedicated jump watcher is on by default only while a key is connected, automatic sync, jump notifications, guided mode and the separate jump monitoring setting are enabled. It is independent of general background sync and uses the already documented read-only core, Candy/Booster/Drug inventory, job, public catalogue and bounded item-market GET selections through the same governor. It can re-check a pending transition sooner than five minutes. Selected gym-log reads use the existing optional journal scope; there are no new log types. The current cycle stores only target, timestamps, observed energy/happiness and correlated gym energy in trusted extension session storage, cleared on disconnect. It does not store the key or full raw logs. No gameplay request is issued. Browser closure and suspension may delay reminders; quiet hours and snooze do not authorize stale ready alerts.
+
+
+### In-page context (RC7)
+The content script reads the current public URL solely for route and Item Market item-ID selection. A structural title selector is used only to insert an isolated block; no page text, account values, seller rows, hidden fields, game internals, network responses or websocket data are extracted. No page-origin storage, telemetry, new host permission or API selection is added. Native game controls are neither modified nor invoked. Item IDs in market fragments are validated against the recent official API catalogue, ignoring URL-supplied names/categories. A visible market selection may trigger one existing governed read when automatic sync is enabled, with five calls of reserve and the existing quote TTL. No automatically issued non-API requests or navigation. Turn off inline panels or automatic sync to stop this behavior.
+
+Current scripting guidance: [official Torn rule thread](https://www.torn.com/forums.php?p=threads&t=16037108) and [staff clarification](https://www.torn.com/forums.php?p=threads&t=16534470). Public Market route syntax was cross-checked with [Torn forum support](https://www.torn.com/forums.php?p=threads&t=16449600) and [admin-confirmed route example](https://www.torn.com/forums.php?p=threads&t=16553918). Public userscripts inspired the placement convention only; no source code or assets copied.

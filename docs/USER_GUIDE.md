@@ -1,4 +1,17 @@
-# Intelligent Companion — RC6
+# Intelligent Companion — RC7
+
+## Inside Torn's menus
+
+RC7 augments the native page itself rather than requiring you to open the floating panel for every task. Below the normal page title:
+
+- **Gym:** next Happy Jump or training action, observed energy/happiness and four-stat proportions. Open the gym comparison to compare unlocked modifiers for a selected stat; no predicted gains.
+- **Items:** feasible jump supplies and manual links to their market pages. Expand the inventory lookup to filter needed, protected or reviewable owned items, inspect price availability or open a manual market link.
+- **Item Market:** opening a specific item in Torn automatically selects the same verified item in the Companion panel and, when enabled and needed, requests a governed API price. Quantity at the lowest listing and the source age are shown; a stale/unavailable listing isn't a buyable quote. Optional lookup stays available for other items.
+- **Bank and Stocks:** cash versus locked capital, maturity, claim availability and SYM remaining shares/shortfall.
+- **Awards:** exact near-term progress and optional search of verified incomplete awards.
+- **Other supported menus:** education prerequisites and timing, crime skills, mission and faction deadlines, travel slots, museum sets, points and employment perks.
+
+The panel scrolls with Torn's page rather than creating another scrolling overlay. Use Collapse or the global Settings switch. Details opens the existing workspace; the jump shortcut opens the guided HUD. Unsupported layouts are left intact. TornTools and CAT remain independent.
 
 ## In-game Home
 

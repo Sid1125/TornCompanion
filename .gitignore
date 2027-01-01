@@ -10,3 +10,5 @@ Thumbs.db
 *.tsbuildinfo
 test-results/
 *.zip
+
+__pycache__/

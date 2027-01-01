@@ -1,4 +1,4 @@
-# Torn Companion — Intelligent Companion v1.0 RC6
+# Torn Companion — Intelligent Companion v1.0 RC7
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -6,9 +6,15 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.6**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.7**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
 
-## What changed in RC6
+## What changed in RC7
+
+**In-page Companion:** visit supported Torn menus and the extension inserts a compact, collapsible API-backed panel beside the native page heading. The existing HUD and workspace remain available. Gym shows stacked-energy guidance, observed stat balance and a comparison of unlocked gym modifiers. Inventory shows needed/protected/reviewable items, and Item Market automatically recognizes a valid selected-item URL and checks its API quote if necessary (subject to automatic sync and the shared request governor). Bank, stocks, awards, education, crimes, missions, own faction, travel, museum, points, job and Home have tailored read-only guidance.
+
+No gameplay page text, forms, item rows, account data, requests or websockets are extracted. The only DOM inspection selects a structural insertion point; the public URL selects the context. No native game controls are replaced or activated. The panel is isolated in a closed shadow root and follows page navigation/replacement without hooking Torn internals. Turn it off at **Settings → Show companion inside supported Torn pages** or collapse an individual panel. Automatic selected-item quotes are one attempt per selection, preserve five calls of budget headroom, use the existing 15-minute cache, and stop when global auto-sync is off. Links open manually.
+
+## Prior action-first improvements (RC6)
 
 - Action-first compact Home: a single recommended next action, guided Happy Jump and a small near-term alert preview. The HUD has Home, jump, inbox and Settings. The workspace groups Training, Money, Merits & progress, Activities and Settings, with sticky navigation and a single scrolling content area.
 - Separate Now, Next, Upcoming, Blocked and Completed queues. Full or stacked energy never produces an energy-refill suggestion; an active stacked jump is prioritized over unrelated tasks. Only verified completed actions are shown as completed.
@@ -59,6 +65,7 @@ python -m pip install playwright==1.62.0
 python -m playwright install --with-deps chromium --only-shell
 python scripts/browser-worker-fixture.py
 python scripts/browser-fixture.py
+python scripts/browser-context-fixture.py
 ```
 
 The build uses a separate bundled MV3 service worker, extension workspace, and isolated content IIFE. Load only `dist/`. See [release validation and limitations](docs/DEVELOPMENT_STATUS.md), [user guide](docs/USER_GUIDE.md), and [changelog](CHANGELOG.md). Previous implementation specifications and roadmap describe historical milestones, not guaranteed RC behavior.

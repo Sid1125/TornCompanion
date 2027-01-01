@@ -1,3 +1,5 @@
+import { ContextualCompanion } from "../ContextualCompanion";
+import type { ContextView } from "../../api/page-context";
 import { ActionCard, ActionQueue, nearAlerts } from "./ActionHome";
 import { deriveActionQueue, primaryAction, syncMode } from "../../api/action-queue";
 import { ownedInventoryValues } from "../../api/portfolio-intelligence";
@@ -113,6 +115,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [prefsReady,setPrefsReady]=useState(false);
   const refreshLock=useRef(false);
   const extraLock=useRef(false);
+  const quoteLock=useRef(false);
   const connectedRef=useRef(false);
   const epoch=useRef(0);
   const [apiKey, setApiKey] = useState("");
@@ -525,21 +528,26 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     finally { setMarketLoadingId(undefined); }
   }
 
-  async function loadMarketQuote(itemId: number) {
+  async function loadMarketQuote(itemId: number,automatic=false):Promise<boolean> {
+    if(quoteLock.current||!connectedRef.current||automatic&&!settings.autoSync)return false;
+    quoteLock.current=true;const e=epoch.current;
     setMarketLoadingId(itemId);
     setError("");
     try {
-      const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId });
+      const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId, automatic });
+      if(epoch.current!==e)return false;
       if (!result.ok) {
-        if (result.connected === false) setConnected(false);
+        if (result.connected === false) resetAccountView();
         throw new Error(result.error ?? "Market quote unavailable.");
       }
       setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
       if(result.updatedAt!==undefined)setExtraSections(old=>({...old,["quote:"+itemId]:{ok:true,data:result.data,updatedAt:result.updatedAt!,stale:!!result.stale}}));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load market quote.");
+      return !result.stale;
+    } catch (err) {
+      if(epoch.current===e&&!automatic)setError(err instanceof Error ? err.message : "Could not load market quote.");
+      return false;
     } finally {
-      setMarketLoadingId(undefined);
+      quoteLock.current=false;setMarketLoadingId(undefined);
     }
   }
 
@@ -770,17 +778,16 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const staleCount=records.filter(x=>!x.ok||x.stale).length;
   const syncLabel=!connected?"Not connected":loading||autoLoading?"Syncing account":!barsFresh?"Bars stale or unavailable":staleCount?"Partial account data":"Account data observed";
   const syncAll=async()=>{await refresh();await syncAccount();};
-  const currentPath = (window.location.pathname + window.location.search).toLowerCase();
-  const pageContext = currentPath.includes("gym.php") ? "Gym" :
-    currentPath.includes("item.php") ? "Items" :
-    currentPath.includes("bank.php") ? "Bank" :
-    currentPath.includes("page.php?sid=stocks") ? "Stocks" :
-    currentPath.includes("company") ? "Company" : currentPath.includes("education.php")?"Education":currentPath.includes("mission.php")?"Missions":currentPath.includes("factions.php")?"Faction":currentPath.includes("sid=crimes")?"Crimes":currentPath.includes("museum.php")?"Museum":"Torn";
   const playerLabel = snapshot?.player.name
     ? `${snapshot.player.name}${snapshot.player.level !== undefined ? ` · Level ${snapshot.player.level}` : ""}`
     : "Player details unavailable";
 
-  return (
+  const openContext=(view:ContextView)=>{
+    if(view==="jump"||view==="home"){setTab(view);setExpanded(true);}
+    else void send({type:"COMPANION_OPEN_WORKSPACE",view});
+  };
+  return (<>
+    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
     <aside className={"tc-hud"+(workspace?" tc-workspace":" tc-dock-"+dock)} aria-label="Torn Companion" onWheel={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!workspace){if(tab!=="home")setTab("home");else setExpanded(false);}}}>
       {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
         <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
@@ -805,6 +812,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {!connected&&!workspace&&<button className="tc-primary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})}>Connect securely in workspace</button>}
               {connected&&<button className="tc-secondary" onClick={disconnect}>Disconnect & clear account cache</button>}
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
+              <label className="tc-step"><input type="checkbox" checked={settings.inlinePages!==false} onChange={e=>void changeSettings({...settings,inlinePages:e.target.checked})}/>Show companion inside supported Torn pages</label>
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
               <label className="tc-step"><input type="checkbox" checked={settings.jumpMonitoring} disabled={!settings.autoSync||!settings.notifications} onChange={e=>void changeSettings({...settings,jumpMonitoring:e.target.checked})}/>Check Happy Jump even when Torn is closed</label>
@@ -1139,6 +1147,6 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
         </section>
       )}
     </aside>
-  );
+  </>);
 }
 

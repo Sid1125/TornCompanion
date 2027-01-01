@@ -1,0 +1,148 @@
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {createPortal} from "react-dom";
+import {pageKind,marketItemId,marketItemUrl,contextModel,contextualQuote,contextualAwards,contextualGyms,marketCatalogue,type PageKind,type ContextView,type ContextRow} from "../api/page-context";
+import type {Sections} from "../api/account-sync";
+import {ownedInventoryValues} from "../api/portfolio-intelligence";
+import type {JumpGuide} from "../api/jump-guide";
+import type {CompanionAction} from "../api/action-queue";
+import css from "./contextual.css?inline";
+
+const HOST_ID="torn-companion-inline";
+type Mount={kind:PageKind;root:HTMLElement;host:HTMLElement;anchor:Element;itemId?:number};
+/** We locate a structural insertion point only. Never read page text, IDs,
+ * balances, game element attributes, internal state, requests or websockets.
+ * No fallback into arbitrary containers or native action controls. */
+export function useContextMount(enabled:boolean){
+ const [mount,setMount]=useState<Mount>();
+ useEffect(()=>{
+  if(!enabled){setMount(undefined);return;}
+  let current:Mount|undefined, timer:number|undefined, stopped=false;
+  function remove(){if(current){current.host.remove();current=undefined;setMount(undefined);}}
+  function update(){
+   timer=undefined;if(stopped||document.visibilityState!=="visible")return;
+   const kind=pageKind(location.href),itemId=marketItemId(location.href);
+   if(!kind){remove();return;}
+   // Existing DOM is only used for placement. The host is an ordinary block
+   // sibling of the page title, not a descendant of Torn's form or controls.
+   const candidates=document.querySelectorAll("#mainContainer .content-title, .content-wrapper .content-title, main .content-title, [role=main] .content-title");
+   const anchor=Array.from(candidates).find(el=>el.getClientRects().length>0&&!el.closest("form,button,a,[role=dialog]"));
+   if(!anchor||!anchor.parentElement){remove();return;}
+   if(current?.anchor===anchor&&current.kind===kind&&current.host.isConnected&&current.host.parentElement===anchor.parentElement){
+    if(current.itemId!==itemId){current={...current,itemId};setMount(current);}
+    return;
+   }
+   remove();
+   // Fail closed if a previous host exists (e.g. a duplicate content script).
+   if(document.getElementById(HOST_ID))return;
+   const host=document.createElement("div");host.id=HOST_ID;
+   host.style.cssText="display:block;min-width:0;max-width:100%;box-sizing:border-box;margin:8px 0 12px;position:relative;";
+   const shadow=host.attachShadow({mode:"closed"}),style=document.createElement("style"),root=document.createElement("div");
+   style.textContent=css;shadow.append(style,root);anchor.insertAdjacentElement("afterend",host);
+   current={kind,host,root,anchor,itemId};setMount(current);
+  }
+  function schedule(){if(timer===undefined&&!stopped&&document.visibilityState==="visible")timer=window.setTimeout(update,150);}
+  // Handle React page replacement and AJAX navigation without hooking Torn's
+  // history functions or intercepting events. Poll only the local URL/anchor.
+  const observer=new MutationObserver(schedule);
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+  const tick=window.setInterval(schedule,1000);
+  window.addEventListener("popstate",schedule);window.addEventListener("hashchange",schedule);window.addEventListener("focus",schedule);
+  document.addEventListener("visibilitychange",schedule);schedule();
+  return ()=>{stopped=true;if(timer!==undefined)clearTimeout(timer);clearInterval(tick);observer.disconnect();window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);window.removeEventListener("focus",schedule);document.removeEventListener("visibilitychange",schedule);remove();};
+ },[enabled]);
+ return mount;
+}
+interface Props{
+ enabled:boolean;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
+}
+function Row({row,open}:{row:ContextRow;open:Props["open"]}){
+ return <div className="tcx-row"><div><strong>{row.label}</strong>{row.detail&&<small>{row.detail}</small>}</div><div className="tcx-row-end">{row.value&&<b>{row.value}</b>}{row.url&&<a href={row.url} target="_blank" rel="noopener noreferrer">{row.linkLabel??"Review ↗"}</a>}{!row.url&&row.view&&<button type="button" onClick={()=>open(row.view!)}>Review</button>}</div>{row.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(row.percent*10)/10}><i style={{width:Math.max(0,Math.min(100,row.percent))+"%"}}/></div>}</div>;
+}
+const dollars=(x:number|undefined)=>x===undefined?"Unavailable":"$"+Math.round(x).toLocaleString("en-US");
+function ItemLookup({kind,extra,now,jump,quote,quoteLoading,routeItemId,autoSync}:{kind:"items"|"market";extra:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean}){
+ const [search,setSearch]=useState(""),[chosen,setChosen]=useState<number|undefined>(routeItemId),[message,setMessage]=useState("");
+ const attempted=useRef<number|undefined>(undefined);
+ useEffect(()=>{setChosen(routeItemId);setSearch("");setMessage("");attempted.current=undefined;},[routeItemId]);
+ const minute=Math.floor(now/60_000);
+ const inv=useMemo(()=>ownedInventoryValues(extra,now),[extra,minute]);
+ const catalogue=useMemo(()=>marketCatalogue(extra,now),[extra,minute]);
+ const needed=useMemo(()=>new Set(jump.supplies.filter(s=>s.needed>0&&s.id!==undefined).map(s=>s.id!)),[jump.supplies]);
+ const [filter,setFilter]=useState<"all"|"needed"|"review"|"protected">("all");
+ const ownedMatches=inv.filter(i=>(filter==="all"||filter==="needed"&&needed.has(i.id)||filter==="review"&&!i.protected||filter==="protected"&&i.protected)&&i.name.toLowerCase().includes(search.toLowerCase().trim()));
+ const matches=kind==="items"?ownedMatches:catalogue.filter(i=>search.trim().length>0&&i.name.toLowerCase().includes(search.toLowerCase().trim()));
+ const item=chosen===undefined?undefined:catalogue.find(i=>i.id===chosen)??inv.find(i=>i.id===chosen);
+ const owned=inv.find(i=>i.id===chosen),q=contextualQuote(chosen===undefined?undefined:extra["quote:"+chosen],now);
+ // One governed automatic quote attempt for the item the user opened.
+ // Catalogue validation prevents arbitrary IDs. No background navigation.
+ const routeItem=catalogue.find(i=>i.id===routeItemId);
+ useEffect(()=>{
+  if(!autoSync||kind!=="market"||!routeItem||chosen!==routeItemId||q||quoteLoading!==undefined||attempted.current===routeItem.id||document.visibilityState!=="visible")return;
+  attempted.current=routeItem.id;
+  void quote(routeItem.id,true);
+ },[autoSync,kind,routeItem?.id,chosen,routeItemId,q?.at,quoteLoading,minute]);
+ const featured=jump.supplies.filter(s=>s.id!==undefined).slice(0,4).map(s=>({id:s.id!,name:s.name}));
+ const defaults=[...featured,...inv.filter(i=>!i.protected).slice(0,4)].filter((item,index,all)=>all.findIndex(i=>i.id===item.id)===index).slice(0,5);
+ const options=kind==="market"&&!search.trim()?defaults:matches.slice(0,8);
+ async function fetchQuote(id:number){setMessage("");const ok=await quote(id);if(!ok)setMessage("Quote unavailable. Check the sync status or try again later.");}
+ const result=item&&<div className="tcx-item-result">
+    <div className="tcx-lookup-head"><strong>{item.name}</strong>{kind==="items"&&<a href={marketItemUrl(item.id)} target="_blank" rel="noopener noreferrer">Open market ↗</a>}<button type="button" disabled={quoteLoading!==undefined} onClick={()=>void fetchQuote(item.id)}>{quoteLoading===item.id?"Checking…":"Check API price"}</button></div>
+    <small>{owned?owned.quantity.toLocaleString()+" owned · "+(owned.protected?"Protected: "+owned.reason:"Reviewable · "+owned.reason):"Owned quantity not verified"}</small>
+    {q?<><div className="tcx-price"><b>{dollars(q.price)} each</b><span>{q.quantity.toLocaleString()} at lowest price · {Math.max(0,Math.floor((now-q.at)/60_000))}m old</span></div><small>Listing snapshot, not guaranteed execution or resale. {owned?.shopNet!==undefined?"Shop estimate "+dollars(owned.shopNet)+". ":""}{owned?.quotedNet!==undefined?"Net listing proxy "+dollars(owned.quotedNet)+" for owned quantity (5% fee assumption).":""}</small></>:<small>No recent, quantity-verified listing. Catalogue values are not buy prices.</small>}
+    {message&&<small role="status">{message}</small>}
+   </div>;
+ const controls=<>
+   <label className="tcx-search"><span>Search {kind==="items"?"owned inventory":"item catalogue"}</span><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setChosen(undefined);setMessage("");}} placeholder={kind==="items"?"Item name…":"e.g. Xanax"} /></label>
+   {kind==="items"&&<div className="tcx-filters" aria-label="Inventory filter">{(["all","needed","review","protected"] as const).map(f=><button type="button" key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setChosen(undefined);}}>{f==="all"?"All":f==="needed"?"Jump supplies":f==="review"?"Reviewable":"Protected"}</button>)}</div>}
+   <div className="tcx-options">{options.map(i=><button type="button" key={i.id} aria-pressed={i.id===chosen} onClick={()=>{setChosen(i.id);setMessage("");}}>{i.name}{"quantity" in i?" × "+i.quantity:""}</button>)}</div>
+   {!options.length&&<small>{kind==="market"&&!search.trim()?"Search a name to look up a verified catalogue item.":kind==="items"?"No matching items in synced categories.":"No matching catalogue items."}</small>}
+   {matches.length>8&&<small>First 8 matches. Refine the search to narrow results.</small>}
+ </>;
+ return <div className="tcx-lookup"><div className="tcx-lookup-head"><strong>{kind==="items"?"Owned item lookup":routeItem?"Current market item":"Find an item quote"}</strong><small>{kind==="items"?"Synced personal stock only":"API catalogue"}</small></div>
+   {kind==="market"&&routeItemId!==undefined&&!routeItem&&<small>Opened item ID is not in the recent API catalogue; no automatic quote requested.</small>}
+   {routeItem&&kind==="market"?<><small>Opened in Torn: {routeItem.name} · {autoSync?"automatic API quote":"automatic quote paused"}</small>{result}<details className="tcx-details"><summary>Look up another item</summary>{controls}</details></>:<>{controls}{result}</>}
+
+ </div>;
+}
+function GymComparison({extra,now}:{extra:Sections;now:number}){
+ const [stat,setStat]=useState<"strength"|"defense"|"speed"|"dexterity">("strength");
+ const gyms=contextualGyms(extra,now).filter(g=>g.stats[stat]!==undefined).sort((a,b)=>b.stats[stat]-a.stats[stat]||a.name.localeCompare(b.name));
+ return <details className="tcx-details"><summary>Compare unlocked gym modifiers</summary>
+ <label className="tcx-search"><span>Stat to compare</span><select value={stat} onChange={e=>setStat(e.target.value as typeof stat)}>{(["strength","defense","speed","dexterity"] as const).map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></label>
+ {gyms.length?gyms.slice(0,5).map(g=><div key={g.id} className="tcx-row"><strong>{g.name}{g.current?" · Current":""}</strong><div className="tcx-row-end"><b>{g.stats[stat]} modifier</b><small>{g.energyCost===undefined?"Energy cost unknown":g.energyCost+" E per train"}</small></div></div>):<small>Recent gym unlocks and catalogue modifiers are required.</small>}
+ <small>Modifier comparison only; actual gains depend on happiness and other factors. Switch gyms manually if desired.</small></details>;
+}
+function AwardSearch({extra,now,open}:{extra:Sections;now:number;open:Props["open"]}){
+ const [query,setQuery]=useState("");
+ const found=contextualAwards(extra,now).filter(a=>a.name.toLowerCase().includes(query.trim().toLowerCase())||a.description?.toLowerCase().includes(query.trim().toLowerCase()));
+ return <details className="tcx-details"><summary>Search verified remaining awards</summary><label className="tcx-search"><span>Award name or requirement</span><input type="search" placeholder="e.g. Soldier" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+ {found.slice(0,6).map(a=><Row key={(a.kind??"honor")+a.id} row={{id:String(a.id),label:a.name,value:a.remaining.toLocaleString()+" remaining",detail:a.progressLabel+" · "+a.percent+"% · "+a.effort,percent:a.percent}} open={open}/>)}
+ {!found.length&&<small>No matching verified incomplete progress. Unknown and earned awards are in the workspace.</small>}
+ {found.length>6&&<small>Showing 6 of {found.length}. Refine your search.</small>}</details>;
+}
+function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
+ const [collapsed,setCollapsed]=useState(false);
+ const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now),[kind,props.core,props.extra,props.jump,props.queue,Math.floor(props.now/5000)]);
+ const selectedMarket=kind==="market"&&routeItemId!==undefined;
+ const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
+ const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
+ const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync}/>;
+ return <section className="tcx-panel" data-kind={kind} aria-label={model.title}>
+   <header className="tcx-header"><div><span className="tcx-emblem" aria-hidden="true">TC</span><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
+   {!collapsed&&<div id="tcx-body" className="tcx-body">
+    {!props.connected?<div className="tcx-notice"><div><strong>Connect your Torn account</strong><small>Read-only account guidance. Key entry stays in the extension workspace.</small></div><button type="button" className="tcx-primary" onClick={()=>props.open("settings")}>Connect securely</button></div>:<>
+    {!selectedMarket&&<div className={"tcx-notice tcx-"+(model.tone??"neutral")}><div><strong>{model.notice??(props.loading?"Checking account…":"No verified observation yet")}</strong>{model.detail&&<small>{model.detail}</small>}</div>{model.action&&<button type="button" className="tcx-primary" onClick={()=>props.open(model.action!.view??model.view)}>{model.action.label} →</button>}</div>}
+    {model.metrics.length>0&&<div className="tcx-metrics">{model.metrics.filter(m=>!selectedMarket||m.label==="Wallet").map(m=><div key={m.label} className="tcx-metric"><small>{m.label}</small><strong>{m.value}</strong>{m.detail&&<small>{m.detail}</small>}{m.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={m.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.percent)}><i style={{width:Math.max(0,Math.min(100,m.percent))+"%"}}/></div>}</div>)}</div>}
+    {visibleRows.length>0&&<div className="tcx-rows">{visibleRows.map(row=><Row row={row} key={row.id} open={props.open}/>)}</div>}
+    {remaining.length>0&&<details className="tcx-details"><summary>{remaining.length} more {kind==="items"||kind==="market"?"items":"observations"}</summary>{remaining.map(row=><Row row={row} key={row.id} open={props.open}/>)}</details>}
+    {kind==="gym"&&<GymComparison extra={props.extra} now={props.now}/>}
+    {kind==="awards"&&<AwardSearch extra={props.extra} now={props.now} open={props.open}/>}
+    {kind==="market"&&lookup}{kind==="items"&&<details className="tcx-details"><summary>Search owned items &amp; prices</summary>{lookup}</details>}
+    <footer>{props.loading?"Syncing account · ":model.observedAt?"Observed "+new Date(model.observedAt).toLocaleTimeString()+" · ":""}Read-only guidance; Torn controls remain manual.</footer></>}
+   </div>}
+ </section>;
+}
+export function ContextualCompanion(props:Props){
+ const mount=useContextMount(props.enabled);
+ return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={props} routeItemId={mount.itemId}/>,mount.root):null;
+}
