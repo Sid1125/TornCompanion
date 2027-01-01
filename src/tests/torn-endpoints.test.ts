@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemMarketUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
+import { buildItemMarketUrl, buildNextInventoryUrl, buildTornSelectionUrl, buildUserInventoryUrl, buildUserSelectionUrl } from "../api/torn-endpoints";
 
 describe("Torn API endpoint builders", () => {
   it("uses the v2 user inventory endpoint with a required supported category", () => {
@@ -12,6 +12,13 @@ describe("Torn API endpoint builders", () => {
     const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All", 100, 500));
     expect(url.searchParams.get("offset")).toBe("100");
     expect(url.searchParams.get("limit")).toBe("250");
+  });
+  it("follows only Torn inventory pagination links and attaches the key when absent", () => {
+    const next = buildNextInventoryUrl("/v2/user/inventory?cat=Candy&offset=100", "abcdefghijklmnop");
+    expect(new URL(next!).origin).toBe("https://api.torn.com");
+    expect(new URL(next!).searchParams.get("offset")).toBe("100");
+    expect(new URL(next!).searchParams.get("key")).toBe("abcdefghijklmnop");
+    expect(() => buildNextInventoryUrl("https://example.com/steal-key", "abcdefghijklmnop")).toThrow();
   });
   it("rejects unsupported inventory categories", () => {
     expect(() => buildUserInventoryUrl("abcdefghijklmnop", "")).toThrow();
