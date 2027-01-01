@@ -230,7 +230,7 @@ export function CompanionHud() {
     try {
       const result = await send<ApiReply & { data?: unknown }>({ type: "COMPANION_MARKET_PRICE", itemId });
       if (!result.ok) throw new Error(result.error ?? "Market quote unavailable.");
-      setMarketQuotes(current => ({ ...current, [itemId]: summarizeMarketPrice(result.data) }));
+      setMarketQuotes(current => ({ ...current, [itemId]: result.data as MarketPriceSummary }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load market quote.");
     } finally {
