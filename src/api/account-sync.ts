@@ -4,7 +4,9 @@ import { summarizeMarketPrice } from "./market";
 import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES, GUIDED_JUMP_QUOTE_NAMES } from "./happy-items";
 import { ApiFailure, RequestGovernor, failureFrom, type ReadResult } from "./request-governor";
-import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
+import { activityPage, normalizeStats, PROGRESS_NAMES, DETAIL_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
+import {projectTravelInventory} from "./travel-planning";
+import {projectOwnChain} from "./personal-evidence";
 import {projectRaces,projectRacingRecords} from "./racing-evidence";
 import {crimeCatalogue,parseCrimeStats,subcrimeCatalogue} from "./crime-stats";
 import { crimeScope,crimePage,summarizeCrime } from "./crime-evidence";
@@ -50,17 +52,17 @@ export class AccountSync {
     this.groupCursors=new Map(Object.entries(rec(r?.cursors)??{}).filter(([k,v])=>["base","quotes","insights","awards","crimeStats"].includes(k)&&typeof v==="string"&&v.length<=100) as Array<[string,string]>);
   }
   scheduleState(){return {groupStart:this.groupStart,cursors:Object.fromEntries(this.groupCursors)};}
-  async historicalProgress(days:0|7|30,reserve=5):Promise<ReadResult>{
+  async historicalProgress(days:0|7|30,reserve=5,detail=false):Promise<ReadResult>{
     const permission=await this.permissions();if(!permission.ok)return permission;
     const user=rec(rec(rec(permission.data)?.info)?.selections)?.user;
     if(Array.isArray(user)&&!user.includes("personalstats"))return {ok:false,error:"Personal statistics not included in this API key.",errorCode:16};
     const date=utcStart(this.now())-days*86400_000;
-    const u=new URL("https://api.torn.com/v2/user/personalstats");u.searchParams.set("stat",PROGRESS_NAMES.join(","));
+    const u=new URL("https://api.torn.com/v2/user/personalstats");const names=detail?DETAIL_NAMES:PROGRESS_NAMES;u.searchParams.set("stat",names.join(","));
     if(days)u.searchParams.set("timestamp",String(Math.floor(date/1000)));
-    return this.governor.read(days?"progress:historic:"+days+":"+utcDay(date):"progress:current",days?12*hours:30*min,async get=>{
+    return this.governor.read((detail?"progress:detail:":"progress:")+(days?"historic:"+days+":"+utcDay(date):"current"),days?12*hours:30*min,async get=>{
       const payload=await get(u.href);
       if(!Array.isArray(rec(payload)?.personalstats))throw new ApiFailure("Historic statistics schema unavailable.");
-      return {personalstats:normalizeStats(payload,[...PROGRESS_NAMES])};
+      return {personalstats:normalizeStats(payload,[...names])};
     },reserve);
   }
   async journal(dayOffset:0|1,reserve=5,enabled=()=>true):Promise<ReadResult>{
@@ -132,9 +134,26 @@ export class AccountSync {
       const raw=await get("https://api.torn.com/v2/"+(isSubcrime?"torn/"+crimeId+"/subcrimes":"user/"+crimeId+"/crimes"));
       if(!enabled())throw new ApiFailure("Crime progress reads are paused.");
       if(isSubcrime){if(!subcrimeCatalogue(raw))throw new ApiFailure("Unrecognized subcrime catalogue schema.");return raw;}
-      const p=parseCrimeStats(raw);if(!p)throw new ApiFailure("Unrecognized personal crime statistics schema.");
+      const p=parseCrimeStats(raw,defs.find(d=>d.id===crimeId));if(!p)throw new ApiFailure("Unrecognized personal crime statistics schema.");
       // Keep aggregate counters, never raw unique IDs/rewards or miscellaneous fields.
       return {summary:p};
+    },5);
+  }
+  async factionContribution(enabled=()=>true):Promise<ReadResult>{
+    if(!enabled())return {ok:false,error:"Faction contribution paused.",failure:{kind:"paused"}};
+    const permission=await this.permissions();if(!permission.ok)return permission;
+    const info=rec(rec(permission.data)?.info),owner=rec(info?.user),scopes=rec(info?.selections)?.faction;
+    if(permission.stale||!Array.isArray(scopes)||!scopes.includes("chainreport")||!Number.isSafeInteger(owner?.id))return {ok:false,error:"Own chain report permission unavailable.",errorCode:16};
+    if(owner?.faction_id===null)return {ok:true,data:{contribution:null},updatedAt:this.now(),stale:false};
+    const faction=num(owner?.faction_id),id=num(owner?.id);
+    if(!faction||!id||!Number.isSafeInteger(faction)||!Number.isSafeInteger(id))return {ok:false,error:"Verified own faction unavailable.",failure:{kind:"schema"}};
+    return this.governor.read("faction:own-chain:"+faction,30*min,async get=>{
+      if(!enabled())throw new ApiFailure("Faction contribution paused.",undefined,{kind:"paused"});
+      const raw=await get("https://api.torn.com/v2/faction/chainreport");
+      if(!enabled())throw new ApiFailure("Faction contribution paused.",undefined,{kind:"paused"});
+      const contribution=projectOwnChain(raw,id,faction,this.now());
+      if(!contribution)throw new ApiFailure("Own chain report could not be reconciled.");
+      return {contribution};
     },5);
   }
   async permissions() { return this.governor.read("key:info", 30*min, get => get("https://api.torn.com/v2/key/info")); }
@@ -163,6 +182,9 @@ export class AccountSync {
       }
       if(selection==="racingrecords"){
         const tracks=projectRacingRecords(payload);if(!tracks)throw new ApiFailure("Unrecognized personal racing records.");return {tracks};
+      }
+      if(selection==="travelinventory"){
+        const result=projectTravelInventory(payload);if(!result)throw new ApiFailure("Unrecognized travel inventory slot schema.");return result;
       }
       if(selection==="organizedcrime"){
         const root=rec(payload),crime=rec(root?.organizedCrime);
@@ -253,7 +275,7 @@ export class AccountSync {
       ...HAPPY_CATEGORIES.map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const),
       ...["education","missions","organizedcrime","virus","skills","criminalrecord","property","workstats"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
       ...[["educationCatalogue","education"],["museumCatalogue","museum"],["gymCatalogue","gyms"],["calendarCatalogue","calendar"]].map(([k,s])=>[k,()=>this.public(s,5)] as const),
-      ...["Flower","Plushie","Artifact","Medical","Alcohol","Energy Drink","Supply Pack","Collectible","Other"].map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const)
+      ...["Collectible","Flower","Plushie","Artifact","Medical","Alcohol","Energy Drink","Supply Pack","Other","Enhancer","Tool"].map(c=>["inventory:"+c,()=>this.inventory(c,5)] as const)
     ];
     // Fair rotation avoids permanently starving low-priority reads at small budgets.
     // All sections are returned every pass; cache hits are free, and unfinished
@@ -322,6 +344,7 @@ export class AccountSync {
     if(options.activityLogs!==false)insights.push(["activityToday",()=>this.journal(0,5,options.activityEnabled)],["activityYesterday",()=>this.journal(1,5,options.activityEnabled)]);
     if(options.activityLogs!==false&&options.crimeEvidence===true)insights.push(["crimeToday",()=>this.crimeJournal(0,5,options.crimeEnabled)],["crimeYesterday",()=>this.crimeJournal(1,5,options.crimeEnabled)]);
     if(options.progressSync!==false)insights.push(["racing",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Personal racing insight paused."}):this.user("races",undefined,5)],["racingrecords",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Personal racing insight paused."}):this.user("racingrecords",undefined,5)]);
+    if(options.progressSync!==false){for(const days of [0,7,30] as const)insights.push([days?"progressDetail"+days:"progressDetailCurrent",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Historical progress paused.",failure:{kind:"paused"}}):this.historicalProgress(days,5,true)]);insights.push(["ownChain",()=>this.factionContribution(options.progressEnabled)]);}
     const crimeJobs=async()=>{
       if(options.progressSync===false||options.progressEnabled?.()===false)return;
       const info=await this.permissions(),scope=rec(rec(rec(body(info))?.info)?.selections)?.user;

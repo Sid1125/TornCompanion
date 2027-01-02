@@ -14,6 +14,8 @@ import type {CompanionAction} from "../api/action-queue";
 import {nativeBadgeModel} from "../api/native-badges";
 import {mountNativeBadges} from "./native-badges";
 import css from "./contextual.css?inline";
+import {Mark} from "./hud/Design";
+import type {CompanionTheme} from "../api/account-settings";
 
 const HOST_ID="torn-companion-inline";
 type Mount={kind:PageKind;root:HTMLElement;host:HTMLElement;anchor:Element;itemId?:number};
@@ -61,7 +63,7 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
  return mount;
 }
 interface Props{
- enabled:boolean;nativeBadges?:boolean;compact?:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ enabled:boolean;theme?:CompanionTheme;nativeBadges?:boolean;compact?:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
  profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:(p:GoalProfile)=>Promise<boolean>;
  open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
 }
@@ -153,7 +155,7 @@ function TravelComparison({props}:{props:Props}){
  const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now,props.profile.cashFloor,capitalPlan(props.core,props.extra,props.jump,props.profile,props.now).discretionary),[props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/60000)]);
  return <details className="tcx-details"><summary>Compare conditional travel trades</summary>
  <small>{plan.reason} {plan.capacity!==undefined?"· "+plan.capacity+" observed free slots.":""}</small>
- {plan.rows.map(r=><div key={r.destination+":"+r.itemId} className="tcx-row"><div><strong>{r.destination} · {r.name} × {r.quantity}</strong><small>{formatDuration(r.roundTripMinutes*60)} standard flight time (round trip) · {dollars(r.cost)} total cost incl. {dollars(r.flightAllowance)} conservative flight allowance · {dollars(r.buyPrice)} catalogue buy / {dollars(r.listingPrice)} listing proxy each</small><small>Quote observed {new Date(r.quoteAt).toLocaleTimeString()} · assumed 5% selling fee · {r.quoteQuantity.toLocaleString()} quantity at lowest listing (supply, not demand) · foreign stock unverified</small>{r.warnings.map(w=><small key={w}>⚠ {w}</small>)}</div><div className="tcx-row-end"><b>{dollars(r.net)} proxy net</b><small>{dollars(r.perHour)}/flight hour</small><small>Break-even {dollars(r.breakEven)}/item · if resale price falls 10%: {dollars(r.stressNet)} net ({dollars(r.stressPerHour)}/flight hour)</small></div></div>)}
+ {plan.rows.map(r=><div key={r.destination+":"+r.itemId} className="tcx-row"><div><strong>{r.destination} · {r.name} × {r.quantity}</strong><small>{formatDuration(r.roundTripMinutes*60)} {r.method} flight time (round trip) · {dollars(r.cost)} total cost incl. {dollars(r.flightAllowance)} published flight allowance · {dollars(r.buyPrice)} catalogue buy / {dollars(r.listingPrice)} listing proxy each</small><small>{r.methodEvidence}</small><small>Quote observed {new Date(r.quoteAt).toLocaleTimeString()} · assumed 5% selling fee · {r.quoteQuantity.toLocaleString()} quantity at lowest listing (supply, not demand) · foreign stock unverified</small>{r.warnings.map(w=><small key={w}>⚠ {w}</small>)}</div><div className="tcx-row-end"><b>{dollars(r.net)} proxy net</b><small>{dollars(r.perHour)}/flight hour</small><small>Break-even {dollars(r.breakEven)}/item · if resale price falls 10%: {dollars(r.stressNet)} net ({dollars(r.stressPerHour)}/flight hour)</small></div></div>)}
  <small>Do not assume items will be available or sell. Personal travel method, perks, waiting time and current charges may differ. <a href={TRAVEL_REFERENCE} target="_blank" rel="noopener noreferrer">Published travel reference ↗</a></small></details>;
 }
 function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
@@ -164,8 +166,8 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
  const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
  const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync} profile={props.profile} profileReady={props.profileReady} profileBusy={props.profileBusy} saveProfile={props.saveProfile}/>;
- return <section className="tcx-panel" data-kind={kind} aria-label={model.title}>
-   <header className="tcx-header"><div><span className="tcx-emblem" aria-hidden="true">TC</span><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
+ return <section className="tcx-panel" data-kind={kind} data-theme={props.theme??"dark"} aria-label={model.title}>
+   <header className="tcx-header"><div><Mark/><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
    {!collapsed&&<div id="tcx-body" className="tcx-body">
     {!props.connected?<div className="tcx-notice"><div><strong>Connect your Torn account</strong><small>Read-only account guidance. Key entry stays in the extension workspace.</small></div><button type="button" className="tcx-primary" onClick={()=>props.open("settings")}>Connect securely</button></div>:<>
     {!selectedMarket&&<div className={"tcx-notice tcx-"+(model.tone??"neutral")}><div><strong>{model.notice??(props.loading?"Checking account…":"No verified observation yet")}</strong>{model.detail&&<small>{model.detail}</small>}</div>{model.action&&<button type="button" className="tcx-primary" onClick={()=>props.open(model.action!.view??model.view)}>{model.action.label} →</button>}</div>}
@@ -188,7 +190,7 @@ export function ContextualCompanion(props:Props){
  const kind=mount?.kind;
  useEffect(()=>{
    if(!kind||!props.connected||props.nativeBadges===false)return;
-   return mountNativeBadges(kind,()=>{const p=current.current;if(!p.connected)return [];const input=[kind,p.core,p.extra,p.profile,p.jump.title,p.jump.stage,p.jump.energy,p.jump.supplies.map(s=>s.id+":"+s.needed).join(","),Math.floor(p.now/60000),p.queue.map(a=>a.id+":"+a.phase+":"+a.title).join("|")];if(!projection.current||input.some((v,i)=>v!==projection.current!.input[i]))projection.current={input,rows:nativeBadgeModel(kind,p.core,p.extra,p.jump,p.queue,p.now,p.profile)};return projection.current.rows;},v=>current.current.open(v));
+   return mountNativeBadges(kind,()=>{const p=current.current;if(!p.connected)return [];const input=[kind,p.core,p.extra,p.profile,p.jump.title,p.jump.stage,p.jump.energy,p.jump.supplies.map(s=>s.id+":"+s.needed).join(","),Math.floor(p.now/60000),p.queue.map(a=>a.id+":"+a.phase+":"+a.title).join("|")];if(!projection.current||input.some((v,i)=>v!==projection.current!.input[i]))projection.current={input,rows:nativeBadgeModel(kind,p.core,p.extra,p.jump,p.queue,p.now,p.profile)};return projection.current.rows;},v=>current.current.open(v),()=>current.current.theme??"dark");
  },[kind,props.connected,props.nativeBadges]);
  return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={props} routeItemId={mount.itemId}/>,mount.root):null;
 }

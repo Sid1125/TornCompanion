@@ -1,6 +1,7 @@
 import {accountLease,setAccountLease} from "../../shared/account-lease";
 import {DEFAULT_PRESETS,normalizeManualPlans,type ManualPlans,type Preset,type JumpProgress} from "../../api/manual-plans";
 import {CrimeProgressPanel,TrainingPathPanel} from "./ProgressPath";
+import {MarketHistory} from "./MarketHistory";
 import {TradeReviewPanel} from "./TradeReview";
 import {RecapPanel} from "./RecapPanel";
 import type {TrainingSnapshot,FinanceSnapshot} from "../../shared/history-client";
@@ -11,6 +12,9 @@ import {MeritAllocation} from "./MeritAllocation";
 import {RacingFactionPanel} from "./RacingPanel";
 import {CrimeStatistics} from "./CrimeStatistics";
 import {CrimeEvidencePanel} from "./CrimeEvidence";
+import {useCompanionTheme} from "../native-theme";
+import {redactedDiagnostics} from "../../api/diagnostics";
+import {Mark,NavIcon,CommandSearch} from "./Design";
 import {QuickNavigation} from "./QuickNavigation";
 import { ContextualCompanion } from "../ContextualCompanion";
 import type { ContextView } from "../../api/page-context";
@@ -41,7 +45,7 @@ import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind 
 import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory,listCrimeEvidence,listCrimeStats, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
 import { body, HAPPY_CATEGORIES, rec, num, staleObservations, type Sections } from "../../api/account-sync";
-import { DEFAULT_SETTINGS, INLINE_MODULES, INLINE_LABELS, inlinePreset, type CompanionSettings } from "../../api/account-settings";
+import { DEFAULT_SETTINGS, INLINE_MODULES, INLINE_LABELS, inlinePreset, type CompanionSettings, type CompanionTheme } from "../../api/account-settings";
 import { companyModifiers, detailedHonors, detailedMedals, rankTrackedHonors, moneyAdvice } from "../../api/recommendations";
 import { PlannerPanel, HealthPanel, AlertPanel, MarketWatch, type Health } from "./PlannerPanel";
 import { InsightsPanel, PortfolioIntelligencePanel, personalGymBaseline } from "./InsightsPanel";
@@ -106,7 +110,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [expanded, setExpanded] = useState(workspace);
   const panelRef=useRef<HTMLElement>(null);
 
-  const [diagnosticSection,setDiagnosticSection]=useState("bars");
+  const [diagnosticReport,setDiagnosticReport]=useState("");
   const [health,setHealth]=useState<Health>();
   const healthRef=useRef<Health|undefined>(undefined);
   const continuationAt=useRef(0);
@@ -120,6 +124,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [trainingRecords,setTrainingRecords]=useState<TrainingSnapshot[]>([]),[financeRecords,setFinanceRecords]=useState<FinanceSnapshot[]>([]);
   const [migrationMessage,setMigrationMessage]=useState("");
   const [settings,setSettings]=useState<CompanionSettings>(DEFAULT_SETTINGS);
+  const displayTheme=useCompanionTheme(settings.theme??"dark",workspace);
   const [profile,setProfile]=useState<GoalProfile>(DEFAULT_PROFILE);
   const [profileReady,setProfileReady]=useState(false),[profileBusy,setProfileBusy]=useState(false);
   const [profileMessage,setProfileMessage]=useState("");
@@ -360,7 +365,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     }catch{if(e===epoch.current)setProfileMessage("Preference update unavailable. Retry when connected.");return false;}
     finally{profileLock.current=false;setProfileBusy(false);}
   }
-  function resetAccountView(){
+  function resetAccountView(){setDiagnosticReport("");
     epoch.current++; setAccountLease(undefined); connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
     setProfile(DEFAULT_PROFILE);setPresets(DEFAULT_PRESETS);setSelectedPreset("standard");setProgress({presetId:"standard",checked:[],updatedAt:Date.now()});setMoneyOpportunities([]);setMeritCandidates([]);setNewName("");setMoneyName("");setMeritName("");setMeritRequirement("");setProfileReady(false);setPrefsReady(false);setGuidePrefs(jumpPreferences(undefined));setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
     setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setCrimeStatsHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
@@ -828,26 +833,29 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     else void send({type:"COMPANION_OPEN_WORKSPACE",view});
   };
   return (<>
-    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} nativeBadges={settings.nativeBadges!==false} compact={settings.compactMode===true} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} profile={profile} profileReady={profileReady} profileBusy={profileBusy} saveProfile={saveProfile} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
-    <aside className={"tc-hud"+(workspace?" tc-workspace":" tc-dock-"+dock)} aria-label="Torn Companion" onWheel={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!workspace){if(tab!=="home")setTab("home");else setExpanded(false);}}}>
+    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} nativeBadges={settings.nativeBadges!==false} compact={settings.compactMode===true} theme={displayTheme} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} profile={profile} profileReady={profileReady} profileBusy={profileBusy} saveProfile={saveProfile} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
+    <aside className={"tc-hud"+(workspace?" tc-workspace":" tc-dock-"+dock)} data-theme={displayTheme} data-minimal={settings.minimalHud===true} aria-label="Torn Companion" onWheel={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!workspace){if(tab!=="home")setTab("home");else setExpanded(false);}}}>
       {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
-        <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
+        <Mark/><span>Companion</span><span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} aria-label={connected?"Connected":"Not connected"}/>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
       </button>}
       {expanded && (
         <section className="tc-panel" style={{ pointerEvents: "auto" }}>
           <header className="tc-shell-header">
-            <div><strong>Torn Companion</strong><div className="tc-muted">{connected?playerLabel:"Connect to get started"}</div></div>
-            <div className="tc-head-actions">{!workspace&&<><button className="tc-secondary" onClick={()=>setTab("daily")} aria-label={"Notification inbox, "+alerts.length+" near-term alerts"}>Inbox {alerts.length||""}</button><button className="tc-secondary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})} aria-label="Open full workspace">Workspace ↗</button><button className="tc-icon-button" onClick={()=>setTab("settings")} aria-label="Settings">⚙</button></>}</div>
+            <div className="tc-brand"><Mark/><div><strong>Torn Companion</strong><div className="tc-muted">{connected?playerLabel:"Connect to get started"}</div></div></div>
+            <div className="tc-head-actions">{workspace&&<CommandSearch views={groups.flatMap(g=>g.views.map(v=>({...v,group:g.label})))} go={go}/>} {!workspace&&<><button className="tc-secondary" onClick={()=>setTab("daily")} aria-label={"Notification inbox, "+alerts.length+" near-term alerts"}>Inbox {alerts.length||""}</button><button className="tc-secondary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})} aria-label="Open full workspace">Workspace ↗</button><button className="tc-icon-button" onClick={()=>setTab("settings")} aria-label="Settings">⚙</button></>}</div>
           </header>
           <div className="tc-syncbar"><div><strong>{syncLabel}</strong><small>{syncMode(settings)}{updatedAt?" · "+new Date(updatedAt).toLocaleTimeString():""}</small></div><button className="tc-secondary" disabled={!connected||loading||autoLoading} onClick={()=>void syncAll()}>Sync / retry</button></div>
           <div className="tc-shell-layout">
-          {workspace?<nav className="tc-work-nav" aria-label="Workspace sections">{groups.map(g=><button key={g.label} aria-current={g===group?"page":undefined} className={g===group?"tc-tab-active":""} onClick={()=>setTab(g.views[0].id)}>{g.label}{g.label==="Inbox"&&alerts.length?" · "+alerts.length:""}</button>)}</nav>:tab!=="home"&&<button className="tc-back tc-secondary" onClick={()=>setTab("home")}>← Home</button>}
+          {workspace?<nav className="tc-work-nav" aria-label="Workspace sections"><span className="tc-nav-caption">Workspace</span>{groups.map(g=><button key={g.label} aria-current={g===group?"page":undefined} className={g===group?"tc-tab-active":""} onClick={()=>setTab(g.views[0].id)}><NavIcon name={g.label}/>{g.label}{g.label==="Inbox"&&alerts.length?" · "+alerts.length:""}</button>)}</nav>:tab!=="home"&&<button className="tc-back tc-secondary" onClick={()=>setTab("home")}>← Home</button>}
           <div className="tc-main-view">
           {workspace&&group.views.length>1&&<nav className="tc-subnav" aria-label={group.label+" views"}>{group.views.map(v=><button key={v.id} aria-current={tab===v.id?"page":undefined} className={tab===v.id?"tc-tab-active":""} onClick={()=>setTab(v.id)}>{v.label}</button>)}</nav>}
           <div ref={panelRef as React.Ref<HTMLDivElement>} className="tc-view-scroll" tabIndex={0} aria-label="Companion view">
+          {workspace&&tab!=="home"&&<div className="tc-view-header"><h1>{group.views.find(v=>v.id===tab)?.label??group.label}</h1></div>}
           {tab==="settings" && (
             <div className="tc-settings">
               <h2>Connection & automation</h2><p className="tc-muted">{syncMode(settings)}</p>{(syncFault||syncReasons)&&<p role="status" className="tc-section-warning">{syncFault||syncReasons}</p>}<label className="tc-label">HUD position<select className="tc-input" value={dock} onChange={e=>{const v=e.target.value as "left"|"right";setDock(v);void chrome.storage.local.set({hudDock:v});}}><option value="right">Right edge</option><option value="left">Left edge</option></select></label>
+              <label className="tc-label">Appearance<select className="tc-input" value={settings.theme??"dark"} onChange={e=>void changeSettings({...settings,theme:e.target.value as CompanionTheme})}><option value="dark">Graphite dark</option><option value="light">Warm light</option><option value="native">Match Torn on active pages / system in workspace</option></select></label>
+              <label className="tc-step"><input type="checkbox" checked={settings.minimalHud===true} onChange={e=>void changeSettings({...settings,minimalHud:e.target.checked})}/>Minimal HUD (hide secondary links and preferences)</label>
               <p className="tc-muted">API reads only; no gameplay actions. Start with a restricted key; Companion checks its actual permitted selections. Full or custom log access is optional for the activity journal.</p>
               {!connected&&workspace&&<><label className="tc-label">Torn API key<input className="tc-input" type="password" autoComplete="off" placeholder="16-character API key" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label><label className="tc-step"><input type="checkbox" checked={rememberKey} onChange={e=>setRememberKey(e.target.checked)}/>Remember on this device (extension-owned storage)</label><button className="tc-primary" onClick={connect} disabled={apiKey.trim().length!==16||loading}>Connect</button></>}
               {!connected&&!workspace&&<button className="tc-primary" onClick={()=>void send({type:"COMPANION_OPEN_WORKSPACE"})}>Connect securely in workspace</button>}
@@ -875,7 +883,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <label className="tc-label">Companion requests / minute<input className="tc-input" type="number" min="10" max="70" value={settings.budget} onChange={e=>void changeSettings({...settings,budget:Number(e.target.value)})}/></label>
               </details>
               <details className="tc-advanced"><summary>Private history & sync health</summary>
-                <HealthPanel health={health} now={clockNow}/><details className="tc-advanced"><summary>Redacted response shapes</summary>{Object.entries({...sections,...extraSections}).map(([k,r])=><div key={k} className="tc-health-row"><span>{k}</span><small>{r.ok?"Fields: "+Object.keys(rec(r.data)??{}).filter(k=>!/key|token|auth|secret/i.test(k)).join(", "):"Unavailable"}</small></div>)}</details>{workspace&&<details className="tc-advanced"><summary>Inspect redacted local response (advanced)</summary><label className="tc-label">Selection<select className="tc-input" value={diagnosticSection} onChange={e=>setDiagnosticSection(e.target.value)}>{Object.keys({...sections,...extraSections}).filter(k=>!k.startsWith("activity")&&!k.startsWith("crime")).map(k=><option key={k}>{k}</option>)}</select></label><div className="tc-raw-data"><pre>{pretty(body({...sections,...extraSections}[diagnosticSection]))}</pre></div></details>}<button className="tc-secondary" onClick={()=>void clearLocalProgress()}>Clear local history and snapshots</button>
+                <HealthPanel health={health} now={clockNow}/><details className="tc-advanced"><summary>Redacted response shapes</summary>{Object.entries({...sections,...extraSections}).map(([k,r])=><div key={k} className="tc-health-row"><span>{k}</span><small>{r.ok?"Fields: "+Object.keys(rec(r.data)??{}).filter(k=>!/key|token|auth|secret/i.test(k)).join(", "):"Unavailable"}</small></div>)}</details>{workspace&&<details className="tc-advanced"><summary>Redacted sync support report</summary><p className="tc-muted">Share only this allowlisted report when sync fails. It contains section status, failure categories, age, API/HTTP codes and request budget — no key, account ID, values, identifiers or raw responses.</p><button className="tc-secondary" onClick={()=>setDiagnosticReport(redactedDiagnostics(health,settings,connected,clockNow,chrome.runtime.getManifest?.().version_name??"1.0.0-rc.13",{coreReplyFailed:!!coreFault,extraReplyFailed:!!extraFault}))}>Prepare redacted report</button>{diagnosticReport&&<label className="tc-label">Redacted diagnostics JSON<textarea className="tc-input" readOnly rows={7} value={diagnosticReport} onFocus={e=>e.currentTarget.select()}/></label>}</details>}<button className="tc-secondary" onClick={()=>void clearLocalProgress()}>Clear local history and snapshots</button>
                 <button className="tc-secondary" disabled={!connected} onClick={()=>void migrateHistory()}>Import older history from this surface</button>
                 {migrationMessage&&<p className="tc-muted">{migrationMessage}</p>}
                 <p className="tc-muted">New observations are stored by verified Torn account in the extension only. Import is optional; open both HUD and workspace to recover old origin-specific records.</p>
@@ -887,7 +895,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           {tab === "home" ? (
             <div className={"tc-home"+(best&&best.id!=="jump"?" tc-home-has-primary":"")}>
               {!connected?<div className="tc-next-card"><h2>Connect your Torn account</h2><p>Read-only account guidance. Your API key stays in extension storage.</p><button className="tc-primary" onClick={()=>workspace?setTab("settings"):void send({type:"COMPANION_OPEN_WORKSPACE",view:"settings"})}>Connect securely</button></div>:<>
-              <div className="tc-resource-strip"><span>Energy <strong>{snapshot?.bars.energy?.current??"—"}/{snapshot?.bars.energy?.maximum??"—"}</strong></span><span>Nerve <strong>{snapshot?.bars.nerve?.current??"—"}/{snapshot?.bars.nerve?.maximum??"—"}</strong></span><span>Drug <strong>{drugSeconds===undefined?"—":formatDuration(drugSeconds)}</strong></span></div>
+              <div className="tc-resource-strip"><span>Energy <strong>{snapshot?.bars.energy?.current??"—"}/{snapshot?.bars.energy?.maximum??"—"}</strong></span><span>Nerve <strong>{snapshot?.bars.nerve?.current??"—"}/{snapshot?.bars.nerve?.maximum??"—"}</strong></span><span>Drug <strong>{drugSeconds===undefined?"—":formatDuration(drugSeconds)}</strong></span>{workspace&&<><span>Happy <strong>{snapshot?.bars.happy?.current?.toLocaleString()??"—"}</strong></span><span>Booster <strong>{snapshot?.cooldowns.booster?formatDuration(remainingCooldownSeconds(snapshot.cooldowns.booster.seconds,cooldownAt,clockNow)):"—"}</strong></span><span>Wallet <strong>{finance.wallet===undefined?"—":"$"+finance.wallet.toLocaleString()}</strong></span></>}</div>
               {!barsFresh&&<p className="tc-section-warning">Account readings are not fresh; actions require verification.</p>}
               <h2 className="tc-view-title">Your next action</h2>
               {best&&best.id!=="jump"?<ActionCard action={best} open={()=>go(best.view)}/>:!best?<p className="tc-muted">{snapshot?"No immediate verified action.":"Waiting for account readings."}</p>:null}
@@ -899,7 +907,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               </>}
             </div>
           ) : tab === "planner" ? (
-            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeEvidencePanel history={crimeEvidenceHistory} extra={extraSections} enabled={settings.activityLogs&&settings.crimeEvidence===true} now={clockNow}/><RacingFactionPanel core={sections??{}} extra={extraSections} now={clockNow} enabled={settings.progressSync}/><CrimeStatistics extra={extraSections} history={crimeStatsHistory} now={clockNow} nerve={barAt&&clockNow-barAt<=95_000?snapshot?.bars.nerve?.current:undefined} enabled={settings.progressSync}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel available={capital.discretionary.available} core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
+            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeEvidencePanel history={crimeEvidenceHistory} extra={extraSections} enabled={settings.activityLogs&&settings.crimeEvidence===true} now={clockNow}/><RacingFactionPanel core={sections??{}} extra={extraSections} now={clockNow} enabled={settings.progressSync}/><CrimeStatistics extra={extraSections} history={crimeStatsHistory} now={clockNow} nerve={barAt&&clockNow-barAt<=95_000?snapshot?.bars.nerve?.current:undefined} enabled={settings.progressSync} focus={profile.focus} blocked={jumpGuide.ready||(snapshot?.bars.energy?.current??0)>(snapshot?.bars.energy?.maximum??Infinity)||rec(rec(body(sections?.basic))?.profile)?.status===undefined||rec(rec(rec(body(sections?.basic))?.profile)?.status)?.state!=="Okay"}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel available={capital.discretionary.available} core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
           ) : tab === "insights" ? (
             <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
           ) : tab === "jump" ? (
@@ -1077,7 +1085,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "training" ? (
             <div className="tc-module">
               <h2>Training & verified progress</h2><div className="tc-cash-card"><small>Observed total battle stats</small><strong>{summarizeTraining(selectionData.battlestats,selectionData.gym).total?.toLocaleString()??"Unavailable"}</strong><small>{fresh(extraSections.battlestats,clockNow,60*60_000)?"Observed · ":"Cached / unavailable · "}{trainingDelta.total!==undefined?(trainingDelta.total>=0?"+":"")+trainingDelta.total.toLocaleString()+" since previous snapshot":"No comparable total snapshot"}</small></div><ActionCard action={queue.find(a=>a.id==="jump"&&a.phase!=="completed")??queue.find(a=>a.id==="energy")??{id:"training",title:"Review gym when ready",reason:"No immediate verified training recommendation.",phase:"next",score:0,view:"training",url:"https://www.torn.com/gym.php"}} open={()=>setTab("jump")}/>
-              <TrainingDirectionCard profile={profile} extra={extraSections} now={clockNow}/><TrainingPathPanel extra={extraSections} profile={profile} history={trainingRecords} now={clockNow} enabled={settings.progressSync}/><GoalProgressCards {...goalProps}/><InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
+              <TrainingDirectionCard profile={profile} extra={extraSections} now={clockNow}/><TrainingPathPanel extra={extraSections} profile={profile} history={trainingRecords} activity={settings.activityLogs?activityHistory:[]} now={clockNow} enabled={settings.progressSync}/><GoalProgressCards {...goalProps}/><InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Battle stat details & history</summary>
               {(() => {
                 const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
@@ -1127,7 +1135,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
                 <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button></details>
               </div>
-              <GoalProgressCards {...goalProps}/><PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow} profile={profile} jump={jumpGuide}/><PersonalWatchlist {...goalProps} history={quoteHistory}/>
+              <GoalProgressCards {...goalProps}/><PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow} profile={profile} jump={jumpGuide}/><MarketHistory extra={extraSections} enabled={settings.progressSync} now={clockNow}/><PersonalWatchlist {...goalProps} history={quoteHistory}/>
               <details className="tc-advanced"><summary>Stock holdings, payouts and cost basis</summary>{stockBenefits(body(extraSections.stocks),body(extraSections.stockCatalogue)).map(x=><div key={x.id} className="tc-task"><div className="tc-task-main"><strong>{x.name} · {x.shares.toLocaleString()} shares</strong><small>{x.description??"Benefit unknown"} · {fresh(extraSections.stocks,clockNow,15*60_000)?x.passive?"Passive":x.available?"Claim reported available":"Not claimable":"Cached holding"}</small></div><div className="tc-task-side"><strong>{x.net===undefined?"—":"$"+Math.round(x.net).toLocaleString()}</strong><small>Est. sale net (0.1% fee); {x.unrealized===undefined?"basis unknown":"gain/loss $"+Math.round(x.unrealized).toLocaleString()}</small></div></div>)}</details><MarketWatch extra={extraSections} history={quoteHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Balances, holdings and networth history</summary>
               {(() => {

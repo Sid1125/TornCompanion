@@ -1,6 +1,6 @@
 import React,{useState} from "react";
 import {INLINE_LABELS,INLINE_MODULES,type InlineModule} from "../../api/account-settings";
-const PATHS:Record<InlineModule,string>={home:"index.php",gym:"gym.php",items:"item.php",market:"page.php?sid=ItemMarket",bank:"bank.php",stocks:"page.php?sid=stocks",awards:"awards.php",education:"education.php",crimes:"page.php?sid=crimes",missions:"mission.php",faction:"factions.php?step=your&type=1",travel:"travelagency.php",museum:"museum.php",points:"points.php",company:"job.php",racing:"page.php?sid=racing",hospital:"hospitalview.php",jail:"jailview.php"};
+export const PATHS:Record<InlineModule,string>={home:"index.php",gym:"gym.php",items:"item.php",market:"page.php?sid=ItemMarket",bank:"bank.php",stocks:"page.php?sid=stocks",awards:"awards.php",education:"education.php",crimes:"page.php?sid=crimes",missions:"mission.php",faction:"factions.php?step=your&type=1",travel:"travelagency.php",museum:"museum.php",points:"points.php",company:"job.php",racing:"page.php?sid=racing",hospital:"hospitalview.php",jail:"jailview.php"};
 export function QuickNavigation({pinned=[],onPins}:{pinned?:InlineModule[];onPins?:(pins:InlineModule[])=>void}){
  const [query,setQuery]=useState("");
  const links=INLINE_MODULES.filter(k=>INLINE_LABELS[k].toLowerCase().includes(query.trim().toLowerCase())||k.includes(query.trim().toLowerCase()));

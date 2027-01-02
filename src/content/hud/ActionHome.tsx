@@ -4,7 +4,7 @@ import type {ReminderRecord} from "../../api/reminders";
 import {formatDuration} from "../../api/dashboard";
 const phases:Phase[]=["now","next","upcoming","blocked","completed"];
 export function ActionCard({action,open}:{action:CompanionAction;open:()=>void}){
- return <article className={"tc-next-card tc-phase-"+action.phase}><div className="tc-action-caption">{action.phase==="now"?"Act now":action.phase==="blocked"?"Resolve blocker":action.phase==="next"?"Next":action.phase}</div><strong>{action.title}</strong><p>{action.reason}</p><div className="tc-action-buttons"><button className="tc-secondary" onClick={open}>View details</button>{action.url&&action.id!=="jump"&&<a href={action.url} target="_blank" rel="noreferrer">Open Torn ↗</a>}</div></article>;
+ return <article className={"tc-next-card tc-phase-"+action.phase}><div className="tc-action-caption">{action.phase==="now"?"Act now":action.phase==="blocked"?"Resolve blocker":action.phase==="next"?"Next":action.phase}</div><strong>{action.title}</strong><p>{action.reason}</p><div className="tc-action-buttons">{action.url&&action.id!=="jump"&&<a className="tc-jg-action" href={action.url} target="_blank" rel="noreferrer">Open Torn ↗</a>}<button className="tc-secondary" onClick={open}>View details</button></div></article>;
 }
 export function ActionQueue({queue,open,now}:{queue:CompanionAction[];open:(a:CompanionAction)=>void;now:number}){
  const [phase,setPhase]=useState<Phase>("now");

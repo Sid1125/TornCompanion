@@ -2,7 +2,7 @@
 import {raceSummary,raceRecords} from "./racing-evidence";
 import {chainStatus} from "./chain-status";
 import {crimeStatRows} from "./crime-stats";
-import {observedFlight} from "./travel-planning";
+import {observedFlight,lastFlight,travelEntitlement,travelCapacity} from "./travel-planning";
 import {capitalPlan,stockBudget} from "./capital-plan";
 import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
 import type {InlineModule} from "./account-settings";
@@ -164,12 +164,13 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
   case "travel":{
    const t=rec(rec(coreData("travel",2*MIN))?.travel),carry=rec(rec(data("travelinventory",15*MIN))?.travelinventory),arrival=num(t?.arrival_at);
    m.metrics=[metric("Destination",typeof t?.destination==="string"?t.destination:"Unavailable"),metric("Arrival",t?.time_left===0?"At destination":arrival&&arrival>0?time(arrival*1000,now):"Unavailable"),metric("Wallet",cash(wallet))];
-   const slots=carry?.inventory,capacity=rec(carry?.capacity);
-   if(Array.isArray(slots)&&slots.every(s=>rec(s)&&Object.hasOwn(rec(s)!,"item"))){
-    const free=slots.filter(s=>rec(s)?.item===null).length;
-    m.metrics.push(metric("Free carry slots",n(free),n(slots.length)+" observed slots"));
-   }else if(num(capacity?.base)!>=0&&num(capacity?.special)!>=0)m.metrics.push(metric("Reported capacity",n(num(capacity?.base)!+num(capacity?.special)!),"Free slots unknown"));
-   const flight=observedFlight(core,now);if(flight)m.metrics.push(metric("Observed flight",flight.method,formatDuration(flight.minutes*60)+" scheduled one-way · API timestamps"));
+   const capacity=travelCapacity(extra,now);
+   if(capacity.free!==undefined)m.metrics.push(metric("Free carry slots",n(capacity.free),n(capacity.total)+" observed slots"));
+   else if(capacity.total!==undefined)m.metrics.push(metric("Reported capacity",n(capacity.total),"Free slots unknown"));
+   const flight=observedFlight(core,now),last=lastFlight(core,now),entitlement=travelEntitlement(extra,now);
+   if(flight)m.metrics.push(metric("Observed flight",flight.method,formatDuration(flight.minutes*60)+" scheduled one-way · API timestamps"));
+   else if(last)m.metrics.push(metric("Last reported method",last.method,formatDuration(last.minutes*60)+" scheduled one-way; fee not reported"));
+   m.metrics.push(metric("Next flight comparison",entitlement.method,entitlement.reason));
    m.notice="Travel status";m.detail="No foreign shop availability or flight profitability is assumed."+(carry?" Travel inventory is synced.":" Travel inventory unavailable.");track(core.travel);break;
   }
   case "museum":{

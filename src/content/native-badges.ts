@@ -3,6 +3,8 @@
  * Fail closed for ambiguous names, interactive ancestors and hidden layouts. */
 import {pageKind,marketItemId,type PageKind,type ContextView} from "../api/page-context";
 import type {NativeBadge} from "../api/native-badges";
+import themeCss from "./theme.css?inline";
+import type {CompanionTheme} from "../api/account-settings";
 const marker="data-tc-native-badge";
 const normalized=(s:string)=>s.trim().replace(/\s+/g," ");
 const ROW="li,tr,[role=row],article,[role=listitem],section";
@@ -22,7 +24,7 @@ function labelOf(el:HTMLElement){
  const label=Array.from(el.childNodes).filter(x=>x.nodeType===Node.TEXT_NODE).map(x=>x.textContent??"").join("");
  if(!label||label.length>160)return;return normalized(label);
 }
-export function mountNativeBadges(kind:PageKind,read:()=>NativeBadge[],open:(view:ContextView)=>void){
+export function mountNativeBadges(kind:PageKind,read:()=>NativeBadge[],open:(view:ContextView)=>void,theme:()=>CompanionTheme=()=>"dark"){
  let stopped=false,timer:number|undefined;const items=new Map<HTMLElement,{host:HTMLSpanElement;row:NativeBadge;text:HTMLElement;button:HTMLButtonElement}>();
  function clear(){for(const x of items.values())x.host.remove();items.clear();}
  function active(){return !stopped&&document.visibilityState==="visible"&&document.hasFocus()&&pageKind(location.href)===kind;}
@@ -55,11 +57,11 @@ export function mountNativeBadges(kind:PageKind,read:()=>NativeBadge[],open:(vie
   for(const [el,item] of items)if(!desired.has(el)||!item.host.isConnected||item.row.id!==desired.get(el)?.id){item.host.remove();items.delete(el);}
   for(const [el,m] of desired){
    const existing=items.get(el);
-   if(existing){if(existing.row.text!==m.text||existing.row.detail!==m.detail){existing.text.textContent=m.text;existing.button.title=m.detail;existing.button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);existing.row=m;}continue;}
+   if(existing){existing.text.parentElement?.setAttribute("data-theme",theme());existing.text.parentElement?.classList.toggle("warn",!!m.warn);if(existing.row.text!==m.text||existing.row.detail!==m.detail){existing.text.textContent=m.text;existing.button.title=m.detail;existing.button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);existing.row=m;}continue;}
    const host=document.createElement("span");host.setAttribute(marker,"");host.style.cssText="display:block;max-width:100%;min-width:0;box-sizing:border-box;margin:3px 0 4px;position:static;";
    const shadow=host.attachShadow({mode:"closed"}),style=document.createElement("style"),wrap=document.createElement("span"),text=document.createElement("span"),button=document.createElement("button");
-   style.textContent=":host{all:initial;display:block;max-width:100%;font:11px/1.4 system-ui,sans-serif;color:#e4eaf3}.b{display:inline-flex;max-width:100%;box-sizing:border-box;gap:5px;align-items:center;flex-wrap:wrap;padding:3px 7px;border:1px solid #4b5b6b;background:#202b35;border-radius:5px;overflow-wrap:anywhere}.b.warn{border-color:#80613b;background:#342c23;color:#ffe3b2}button{font:inherit;font-weight:650;color:#c6edff;background:none;border:0;padding:2px 4px;cursor:pointer;border-radius:3px}button:focus-visible{outline:2px solid #83daff;outline-offset:1px}";
-   wrap.className="b"+(m.warn?" warn":"");text.textContent=m.text;button.type="button";button.textContent="Review";button.title=m.detail;button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);
+   style.textContent=themeCss+":host{all:initial;display:block;max-width:100%}.tc-native{display:inline-flex;max-width:100%;box-sizing:border-box;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 8px;border:1px solid var(--tc-line);border-left:2px solid var(--tc-accent);background:var(--tc-surface);color:var(--tc-text);font:12px/1.4 var(--tc-font);border-radius:4px;overflow-wrap:anywhere}.tc-native.warn{border-left-color:var(--tc-warn);background:var(--tc-warn-bg);color:var(--tc-warn)}button{font:inherit;font-weight:650;color:var(--tc-link);background:none;border:0;padding:2px 4px;cursor:pointer;border-radius:3px}button:focus-visible{outline:2px solid var(--tc-focus);outline-offset:1px}";
+   wrap.className="tc-native"+(m.warn?" warn":"");wrap.setAttribute("data-theme",theme());text.textContent=m.text;button.type="button";button.textContent="Companion ↗";button.title=m.detail;button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);
    // Stop bubbling into native rows, which may have delegated click handlers.
    for(const type of ["click","pointerdown","pointerup","keydown","keyup"])host.addEventListener(type,e=>e.stopPropagation());button.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();if(active())open(m.view);});
    wrap.append(text,button);shadow.append(style,wrap);

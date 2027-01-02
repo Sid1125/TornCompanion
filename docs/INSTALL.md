@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.12
+# Install v1.0.0-rc.13
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -40,3 +40,6 @@ Start with Basic reads or only the key permissions listed by key info, then opti
 ## RC12 upgrade
 
 Preserve the existing unpacked directory and extension ID to retain private history. Older manual plans may appear as **Adopt older shared manual plans into this account** in Settings. Confirm only while connected to the account that owns them. Adoption is one-time and account-private; old shared copies are removed after success. Portable preference export excludes private manual notes/scenarios. Progress sync controls personal crime and racing reads; Basic reads disables them. Faction chain alert is off by default.
+
+
+After reloading, choose graphite dark, warm light or native-match in Settings. The workspace command search is Ctrl/Cmd+K; the HUD's minimal mode is optional. If prior sync failure recurs, prepare the redacted sync support report from advanced Settings rather than sharing API keys or browser logs.

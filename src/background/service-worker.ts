@@ -63,7 +63,7 @@ async function connection():Promise<AccountSync|undefined> {
   const epoch=generation;
   governor=new RequestGovernor(key,{
     read:async id=>(await session.get(PREFIX+id))[PREFIX+id] as CacheEntry|undefined,
-    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("user:crime-stat:")&&id!=="user:races"&&id!=="user:racingrecords"||settings.progressSync)&&(!id.startsWith("activity:day:")||settings.activityLogs)&&(!id.startsWith("crime:day:")||settings.activityLogs&&settings.crimeEvidence)) await session.set({[PREFIX+id]:entry});},
+    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("user:crime-stat:")&&id!=="user:races"&&id!=="user:racingrecords"&&!id.startsWith("progress:")&&!id.startsWith("faction:own-chain")||settings.progressSync)&&(!id.startsWith("activity:day:")||settings.activityLogs)&&(!id.startsWith("crime:day:")||settings.activityLogs&&settings.crimeEvidence)) await session.set({[PREFIX+id]:entry});},
     readBudget:async()=>(await session.get(BUDGET))[BUDGET] as GovernorState|undefined,
     writeBudget:async state=>{await session.set({[BUDGET]:state});}
   },()=>settings.budget);
@@ -224,14 +224,14 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     if(!settings.activityLogs){delete data.activityToday;delete data.activityYesterday;}
     if(!settings.activityLogs||!settings.crimeEvidence){delete data.crimeToday;delete data.crimeYesterday;}
     if(!settings.progressSync)for(const k of Object.keys(data))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete data[k];
-    if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;delete data.racing;delete data.racingrecords;}
+    if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;delete data.racing;delete data.racingrecords;delete data.ownChain;delete data.progressDetailCurrent;delete data.progressDetail7;delete data.progressDetail30;}
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
     extras=mergeObserved(extras,data);
     if(!settings.activityLogs){delete extras.activityToday;delete extras.activityYesterday;}
     if(!settings.activityLogs||!settings.crimeEvidence){delete extras.crimeToday;delete extras.crimeYesterday;}
-    if(!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords");if(stale.length)await session.remove(stale);}
+    if(!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;delete extras.ownChain;delete extras.progressDetailCurrent;delete extras.progressDetail7;delete extras.progressDetail30;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");governor?.evict("progress:");governor?.evict("faction:own-chain");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords"||k.startsWith(PREFIX+"progress:")||k.startsWith(PREFIX+"faction:own-chain"));if(stale.length)await session.remove(stale);}
     await auxiliary("Optional schedule storage unavailable",()=>session.set({[SCHEDULE]:a.scheduleState()}));
     await auxiliary("Sync health storage unavailable",()=>saveHealth("extras",extras,epoch));
     await auxiliary("Cache cleanup unavailable",async()=>{
@@ -446,7 +446,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         delete extras.crimeToday;delete extras.crimeYesterday;governor?.evict("crime:day:");
         const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"crime:day:"));if(keys.length)await session.remove(keys);
       }
-      if(prior.progressSync&&!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords");if(stale.length)await session.remove(stale);}
+      if(prior.progressSync&&!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;delete extras.ownChain;delete extras.progressDetailCurrent;delete extras.progressDetail7;delete extras.progressDetail30;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");governor?.evict("progress:");governor?.evict("faction:own-chain");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords"||k.startsWith(PREFIX+"progress:")||k.startsWith(PREFIX+"faction:own-chain"));if(stale.length)await session.remove(stale);}
       if(!settings.notifications)await cancelAlerts(true);else await syncReminders();
       await configureBackground();return {ok:true,settings};
     }

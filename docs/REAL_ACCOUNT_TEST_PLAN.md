@@ -83,3 +83,11 @@ Release only after installed browser and live account checks, fixing any blockin
 - [ ] For prior RC6 failure, report only redacted endpoint status, freshness, scope, error category/HTTP or API code from Advanced Settings; report precise Happy Jump blocker, never key/raw private data.
 
 Do not publish, tag final, merge main or submit to store until live acceptance and owner approval.
+
+
+## RC13 incremental live acceptance (retain every prior check)
+- [ ] Upgrade without removing the old unpacked extension ID. Check remembered/session key, account-local preferences and history still present. Use only your key entered in toolbar workspace, never send it to support.
+- [ ] At normal desktop/laptop and narrow widths, real Chrome/Brave/Edge with TornTools/CAT independently and together: verify contextual badges, no native control overlap, keyboard-only navigation, actual browser zoom 125–200%, light/dark/native appearance, minimal mode, focus trapping/return, safe page scroll and no unintended navigation. Repeat with real accessibility settings.
+- [ ] Read first action before opening other views; open blocker detail, follow manual page link, return to HUD. Do not spend resources to test. Verify evidence-reported progress changes only after actual authorized API observations.
+- [ ] Confirm paired training stats and exact observation dates; no implied causal gains/efficiency/cost where missing. Check crime exact unique match, enhancer count, nerve review, expense sample coverage and unknown prerequisites against actual game. Compare travel entitlement/method, flight reference, current slots and quote age; no foreign availability/realized profit assumption. Verify own chain report only when scope supports it.
+- [ ] On intermittent API failure, leave key private, record redacted support JSON (Settings → Private history & sync health → Redacted sync support report); check stale vs unavailable and recover. Verify reduced-scope key, no faction/job, cold cache, offline/429, multiple tabs, switch accounts and optional progress off clears new observations. Record real profile-specific acceptance and approval before publication.

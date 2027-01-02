@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.13 — Decision quality and original visual system
+
+- Shared graphite/brass design, accessible command search, warm light/native matching, compact HUD, original mark and guided progress. All 18 contexts and existing views preserved.
+- Add a second bounded personalstats selection, exact day-aligned stat/energy co-observation, owner-only chain contribution, race/war and market revenue/fee counters. Do not claim causal efficiency or full profit.
+- Match public unique IDs, separate observed cash gains/loss coverage, optional enhancer ownership and goal-aware nerve-funded historical review.
+- Verified current free-flight entitlement estimates, previous scheduled flight and explicit capacity; no foreign stock or guaranteed returns.
+- Redacted support report; no raw export, additional manifest permission, gameplay automation or publication.
+
 ## 1.0.0-rc.12 — Personal account evidence, chain/racing and private plans
 
 - Add documented Minimal-access personal crime statistics, public crime/subcrime catalogue and bounded daily snapshot comparisons; retain normalized counters only. Extend two exact log-action groups and the explicit unique marker.

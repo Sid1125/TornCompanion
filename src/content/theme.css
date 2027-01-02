@@ -1,0 +1,38 @@
+/* Companion design tokens — shared by the workspace, HUD and native roots.
+   The native theme follows the browser/system scheme; no game state is read. */
+:where(.tc-hud,.tcx-panel,.tc-native){
+  color-scheme:dark;
+  --tc-bg:#171819;--tc-surface:#1e2022;--tc-raised:#26282b;--tc-hover:#303235;
+  --tc-inset:#111315;--tc-line:#393b3e;--tc-border:#505257;
+  --tc-text:#f0ede8;--tc-muted:#b6b4af;--tc-faint:#989994;
+  --tc-accent:#e6b76d;--tc-on-accent:#2b2010;--tc-accent-soft:#3a3022;
+  --tc-link:#efc788;--tc-positive:#8bd0ae;--tc-good-bg:#22372e;
+  --tc-negative:#ffaaa0;--tc-bad-bg:#3e2727;--tc-warn:#f1c581;--tc-warn-bg:#3b3021;
+  --tc-blue:#9cb9d6;--tc-purple:#b9a6d6;
+  --tc-focus:#f8ce8c;--tc-shadow:0 12px 38px #0007;
+  --tc-radius:8px;--tc-radius-sm:5px;
+  --tc-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --tc-space-1:4px;--tc-space-2:8px;--tc-space-3:12px;--tc-space-4:16px;--tc-space-6:24px;
+}
+:where(.tc-hud,.tcx-panel,.tc-native)[data-theme="light"]{
+  color-scheme:light;
+  --tc-bg:#f5f3ee;--tc-surface:#fffdf8;--tc-raised:#edeae3;--tc-hover:#e5dfd4;
+  --tc-inset:#e9e7e1;--tc-line:#d6d0c5;--tc-border:#ada498;
+  --tc-text:#282622;--tc-muted:#666159;--tc-faint:#6a665e;
+  --tc-accent:#96601c;--tc-on-accent:#fffaf0;--tc-accent-soft:#f3e6d0;
+  --tc-link:#75480d;--tc-positive:#236c4d;--tc-good-bg:#dfeee4;
+  --tc-negative:#a82e25;--tc-bad-bg:#f7e4e0;--tc-warn:#825017;--tc-warn-bg:#f5e9d5;
+  --tc-blue:#376992;--tc-purple:#7656a0;--tc-focus:#895717;--tc-shadow:0 12px 38px #30271833;
+}
+@media(prefers-color-scheme:light){
+ :where(.tc-hud,.tcx-panel,.tc-native)[data-theme="native"]{
+  color-scheme:light;
+  --tc-bg:#f5f3ee;--tc-surface:#fffdf8;--tc-raised:#edeae3;--tc-hover:#e5dfd4;
+  --tc-inset:#e9e7e1;--tc-line:#d6d0c5;--tc-border:#ada498;
+  --tc-text:#282622;--tc-muted:#666159;--tc-faint:#6a665e;
+  --tc-accent:#96601c;--tc-on-accent:#fffaf0;--tc-accent-soft:#f3e6d0;
+  --tc-link:#75480d;--tc-positive:#236c4d;--tc-good-bg:#dfeee4;
+  --tc-negative:#a82e25;--tc-bad-bg:#f7e4e0;--tc-warn:#825017;--tc-warn-bg:#f5e9d5;
+  --tc-blue:#376992;--tc-purple:#7656a0;--tc-focus:#895717;--tc-shadow:0 12px 38px #30271833;
+ }
+}

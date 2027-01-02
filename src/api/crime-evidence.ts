@@ -33,7 +33,7 @@ function group(action:unknown):CrimeGroup{
  if(/^searching the trash$/i.test(action))return "Search for Cash";
  return "Other / unclassified";
 }
-export interface CrimeEvent{sourceId:string;outcome:CrimeOutcome;group:CrimeGroup;nerve?:number;cash?:number;unique?:boolean}
+export interface CrimeEvent{sourceId:string;outcome:CrimeOutcome;group:CrimeGroup;nerve?:number;cash?:number;cashIn?:number;cashOut?:number;unique?:boolean}
 export function crimePage(raw:unknown,types:CrimeType[],from:number,to:number){
  const r=obj(raw),rows=r?.log,m=obj(r?._metadata),links=obj(m?.links);
  if(!Array.isArray(rows)||!links)return {events:[] as CrimeEvent[],invalid:1,more:false,cursor:undefined};
@@ -49,15 +49,15 @@ export function crimePage(raw:unknown,types:CrimeType[],from:number,to:number){
   const cash=explicit?(gain??0)-(loss??0):undefined;
   // Known Boolean and observed literal markers only; other strings unknown.
   const unique=typeof data.unique==="boolean"?data.unique:data.unique===""?false:data.unique==="(unique)"?true:undefined;
-  return [{sourceId,outcome:type.outcome,group:group(data.crime_action),nerve,cash,unique}];
+  return [{sourceId,outcome:type.outcome,group:group(data.crime_action),nerve,cash,cashIn:gain,cashOut:loss,unique}];
  });
  return {events,invalid,more:typeof links.prev==="string"&&links.prev.length>0||rows.length>=100,cursor:typeof m?.nanostamp==="string"&&/^\d{1,30}$/.test(m.nanostamp)?m.nanostamp:undefined};
 }
-export interface CrimeSample{group:CrimeGroup|"All recognized";attempts:number;success:number;failure:number;critical:number;nerve:number;nerveSamples:number;directCash:number;cashSamples:number;cashNerve:number;cashNerveSamples:number;cashForNerve:number;unique:number;uniqueSamples:number}
+export interface CrimeSample{group:CrimeGroup|"All recognized";attempts:number;success:number;failure:number;critical:number;nerve:number;nerveSamples:number;directCash:number;cashSamples:number;cashNerve:number;cashNerveSamples:number;cashForNerve:number;unique:number;uniqueSamples:number;cashIn?:number;cashInSamples?:number;cashOut?:number;cashOutSamples?:number}
 export interface CrimeEvidence{day:string;dateStart:number;observedThrough:number;complete:boolean;permitted:number;expected:number;invalid:number;pages:number;rows:CrimeSample[]}
 function sample(group:CrimeSample["group"],events:CrimeEvent[]):CrimeSample{
- const r:CrimeSample={group,attempts:events.length,success:0,failure:0,critical:0,nerve:0,nerveSamples:0,directCash:0,cashSamples:0,cashNerve:0,cashNerveSamples:0,cashForNerve:0,unique:0,uniqueSamples:0};
- for(const e of events){r[e.outcome]++;if(e.nerve!==undefined){r.nerve+=e.nerve;r.nerveSamples++;}if(e.cash!==undefined){r.directCash+=e.cash;r.cashSamples++;if(e.nerve!==undefined){r.cashNerve+=e.nerve;r.cashForNerve+=e.cash;r.cashNerveSamples++;}}if(e.unique!==undefined){r.uniqueSamples++;if(e.unique)r.unique++;}}
+ const r:CrimeSample={group,attempts:events.length,success:0,failure:0,critical:0,nerve:0,nerveSamples:0,directCash:0,cashSamples:0,cashNerve:0,cashNerveSamples:0,cashForNerve:0,unique:0,uniqueSamples:0,cashIn:0,cashInSamples:0,cashOut:0,cashOutSamples:0};
+ for(const e of events){r[e.outcome]++;if(e.nerve!==undefined){r.nerve+=e.nerve;r.nerveSamples++;}if(e.cash!==undefined){r.directCash+=e.cash;r.cashSamples++;if(e.nerve!==undefined){r.cashNerve+=e.nerve;r.cashForNerve+=e.cash;r.cashNerveSamples++;}}if(e.cashIn!==undefined){r.cashIn!+=e.cashIn;r.cashInSamples!++;}if(e.cashOut!==undefined){r.cashOut!+=e.cashOut;r.cashOutSamples!++;}if(e.unique!==undefined){r.uniqueSamples++;if(e.unique)r.unique++;}}
  return r;
 }
 export function summarizeCrime(events:CrimeEvent[],dateStart:number,observedThrough:number,complete:boolean,permitted:number,expected:number,invalid:number,pages:number):CrimeEvidence{
@@ -73,6 +73,7 @@ export function sanitizeCrimeEvidence(raw:unknown):CrimeEvidence|undefined{
  for(const raw of r.rows){const a=obj(raw),g=a?.group;if(g!=="All recognized"&&!CRIME_GROUPS.includes(g as CrimeGroup)||rows.some(x=>x.group===g))return;
   if(keys.some(k=>typeof a?.[k]!=="number"||!Number.isSafeInteger(a[k])||(!["directCash","cashForNerve"].includes(k)&&Number(a[k])<0)))return;
   const s={group:g,...Object.fromEntries(keys.map(k=>[k,a![k]]))} as CrimeSample;
+  for(const [amount,count] of [["cashIn","cashInSamples"],["cashOut","cashOutSamples"]] as const){const n=integer(a?.[amount]),c=integer(a?.[count]);if(n!==undefined&&c!==undefined&&c<=s.attempts){s[amount]=n;s[count]=c;}}
   if(s.attempts>300||s.success+s.failure+s.critical!==s.attempts||s.nerveSamples>s.attempts||s.cashSamples>s.attempts||s.cashNerveSamples>Math.min(s.cashSamples,s.nerveSamples)||s.unique>s.uniqueSamples||s.uniqueSamples>s.attempts)return;rows.push(s);
  }
  if(rows[0]?.group!=="All recognized"||rows.slice(1).reduce((n,x)=>n+x.attempts,0)!==rows[0].attempts)return;
@@ -87,7 +88,7 @@ export function recentCrimeEvidence(history:unknown[],now:number,days=7){
  const observed=[...seen.values()],rows:CrimeSample[]=[];
  for(const group of ["All recognized",...CRIME_GROUPS] as const){
   const samples=observed.flatMap(d=>d.rows.filter(r=>r.group===group));if(!samples.length)continue;
-  const result={...samples[0]};for(const x of samples.slice(1))for(const key of Object.keys(x) as (keyof CrimeSample)[])if(key!=="group")result[key]+=x[key];rows.push(result);
+  const result={...samples[0]};for(const x of samples.slice(1))for(const key of Object.keys(result) as (keyof CrimeSample)[])if(key!=="group"){const a=result[key],b=x[key];if(typeof a==="number"&&typeof b==="number")Object.assign(result,{[key]:a+b});else delete result[key];}rows.push(result);
  }
  return {days,observedDays:observed.length,rows,allPermitted:observed.length===days&&observed.every(d=>d.permitted===d.expected)};
 }

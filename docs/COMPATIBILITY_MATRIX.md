@@ -1,15 +1,15 @@
-# RC12 compatibility and acceptance matrix
+# RC13 compatibility and acceptance matrix
 
 No installed or live account validation is claimed by a fixture. All included fixtures use synthetic account data, intercept network responses, and do not perform gameplay actions.
 
 | Surface | Tested in this environment | Still required |
 |---|---|---|
-| Chromium 143 headless shell | Production content bundle at 360×800, 768×1024, 1440×900; HUD/workspace, 18 contextual routes, new badge focus/visibility and review keyboard interactions; native browser worker fixture | Actual Torn site and browser extension profile |
+| Chromium 143 headless shell | Production content bundle at 360×800, 768×1024, 1366×768, 1440×900, 1920×1080; HUD/workspace, 18 contextual routes, new badge focus/visibility and review keyboard interactions; native browser worker fixture | Actual Torn site and browser extension profile |
 | Full Chrome for Testing 143.0.7499.169 | Attempted unpacked MV3 persistent-context launch; environment rejected process-singleton socket with Operation not permitted before profile startup | Run installed fixture in normal local full Chrome; confirm live profile separately |
 | Chrome normal profile, Brave, Edge | Not available here; manifest targets Chromium MV3 (no implication of store acceptance) | Each real browser with normal user profile; manual live acceptance |
 | TornTools / CAT | Simulated toolbar/overlay fixture, no actual extension code installed | Side-by-side genuine installed extensions, both individually and together; no native control overlap |
 | Torn PDA | Not a supported MV3 install target; no own PDA port | Do not claim compatibility; external API clients share user-level limits |
-| Dark / light | Dark Companion theme; badge fixture dark and light host backgrounds | Actual game themes and typography on real account |
+| Dark / light | Graphite dark, warm light, native active-page theme transition, system workspace, minimal mode; badge fixture dark/light hosts | Actual game themes and typography on real account |
 | Account variants | Synthetic reduced scopes, unknown/stale fields, stacked energy, partial logs, small wallet, protected inventory, conflicting goals, account switch and same-account restore | Beginner/intermediate/veteran consenting account cases, actual no-job/faction and travel variations |
 
 Reproduce bundle tests with official Chromium executable:
@@ -24,3 +24,6 @@ TC_FULL_CHROMIUM=/path/to/full/chrome python scripts/browser-installed-fixture.p
 ```
 
 Python scripts require Playwright installed. Last command uses actual unpacked MV3 registration, service worker, disconnected workspace and intercepted host content injection. It is not a live-account check, even when it passes. Then apply [real-account acceptance](REAL_ACCOUNT_TEST_PLAN.md) using a scoped key entered only in extension workspace. Do not paste keys or raw private responses into issue reports.
+
+
+RC13 additionally ran keyboard dialog focus trapping, explicit return, command navigation, and 125% zoom-equivalent reduced CSS viewports. Real browser toolbar zoom, assistive tech and actual Torn native controls remain unverified. See DESIGN_SYSTEM and DEVELOPMENT_STATUS.

@@ -8,6 +8,12 @@ export const PROGRESS_METRICS = [
  ["investedprofit","Bank profit","money"],["stocknetprofits","Stock net profit","money"]
 ] as const;
 export const PROGRESS_NAMES=PROGRESS_METRICS.map(x=>x[0]);
+// Official PersonalStatsStatName enum, separate group: maximum ten per request.
+export const DETAIL_METRICS=[
+ ["strength","Strength","number"],["speed","Speed","number"],["defense","Defense","number"],["dexterity","Dexterity","number"],
+ ["respectforfaction","Faction respect (reported)","number"],["rankedwarhits","Ranked war hits","number"],["racingskill","Racing skill","number"],["timespenttraveling","Recorded time traveling","number"],["itemmarketrevenue","Item Market revenue","money"],["itemmarketfees","Item Market fees","money"]
+] as const;
+export const DETAIL_NAMES=DETAIL_METRICS.map(x=>x[0]);
 type Rec=Record<string,unknown>;
 const obj=(x:unknown):Rec|undefined=>x&&typeof x==="object"&&!Array.isArray(x)?x as Rec:undefined;
 const nm=(x:unknown):number|undefined=>typeof x==="number"&&Number.isFinite(x)?x:undefined;
@@ -104,9 +110,10 @@ export function normalizeStats(raw:unknown,requested:string[]):StatObservation[]
 }
 export interface ProgressComparison {name:string;label:string;format:"number"|"money";current?:number;previous?:number;change?:number;percent?:number;days?:number;latestAt?:number;baselineAt?:number}
 export function compareProgress(extra:Sections,days:7|30,now=Date.now()):ProgressComparison[]{
- const current=extra.progressCurrent, previous=extra["progress"+days];
- const lhs=normalizeStats(current?.ok?current.data:undefined,[...PROGRESS_NAMES]),rhs=normalizeStats(previous?.ok?previous.data:undefined,[...PROGRESS_NAMES]);
- return PROGRESS_METRICS.map(([name,label,format])=>{
+ const groups=[{metrics:PROGRESS_METRICS,names:PROGRESS_NAMES,current:extra.progressCurrent,previous:extra["progress"+days]},{metrics:DETAIL_METRICS,names:DETAIL_NAMES,current:extra.progressDetailCurrent,previous:extra["progressDetail"+days]}] as const;
+ return groups.flatMap(({metrics,names,current,previous})=>{
+ const lhs=normalizeStats(current?.ok&&!current.stale?current.data:undefined,[...names]),rhs=normalizeStats(previous?.ok&&!previous.stale?previous.data:undefined,[...names]);
+ return metrics.map(([name,label,format])=>{
    const a=lhs.find(s=>s.name===name),b=rhs.find(s=>s.name===name);
    const base={name,label,format,current:a?.value,previous:b?.value,latestAt:a?.timestamp,baselineAt:b?.timestamp};
    if(!a||!b||a.timestamp<=b.timestamp||a.timestamp*1000>now||b.timestamp*1000>now)return base;
@@ -114,5 +121,5 @@ export function compareProgress(extra:Sections,days:7|30,now=Date.now()):Progres
    // Cumulative counters should never go backwards; monetary net total can.
    if(change<0&&!["networth","stocknetprofits","totalstats"].includes(name))return base;
    return {...base,change,percent:b.value!==0?change/Math.abs(b.value)*100:undefined,days:(a.timestamp-b.timestamp)/86400};
- });
+ });});
 }

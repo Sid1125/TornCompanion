@@ -146,6 +146,17 @@ describe("schema-aware account sync",()=>{
   const other=setup();await other.account.extras(false,undefined,{activityLogs:false,progressSync:false});
   expect(other.fetcher.mock.calls.some(([url])=>/user\/(log|personalstats)|torn\/logtypes/.test(String(url)))).toBe(false);
  });
+ it("bounds separate detail stats and requests own faction contribution only with exact scope",async()=>{
+  const permitted=structuredClone(responses["key/info"]) as any;
+  permitted.info.user.faction_id=8;permitted.info.selections.faction=["chainreport"];
+  const s=setup(70,{"key/info":permitted,"faction/chainreport":{chainreport:{faction_id:8,start:fixture.fixtureTimestamp-120,end:fixture.fixtureTimestamp-1,attackers:[{id:987654,attacks:{total:2,war:1},respect:{total:3.5}},{id:1,name:"PRIVATE_CHAIN"}],non_attackers:[]}}});
+  expect(await s.account.historicalProgress(0,5,true)).toMatchObject({ok:true});
+  const statURL=new URL(String(s.fetcher.mock.calls.at(-1)![0]));expect(statURL.searchParams.get("stat")?.split(",")).toHaveLength(10);expect(statURL.searchParams.get("stat")).toContain("racingskill");
+  expect(await s.account.factionContribution()).toMatchObject({ok:true,data:{contribution:{attacks:2,warAttacks:1,respect:3.5}}});
+  expect(JSON.stringify([...s.storage])).not.toContain("PRIVATE_CHAIN");
+  const denied=setup();expect(await denied.account.factionContribution()).toMatchObject({ok:false,errorCode:16});
+  expect(denied.fetcher.mock.calls.some(([url])=>String(url).includes("faction/chainreport"))).toBe(false);
+ });
  it("rotates optional groups so a constrained budget eventually reaches late sections",async()=>{
   const s=setup(12),seen=new Set<string>();let saved:unknown;
   for(let i=0;i<24;i++){

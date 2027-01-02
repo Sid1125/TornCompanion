@@ -7,6 +7,39 @@ import type {JumpGuide} from "./jump-guide";
 import type {CompanionAction} from "./action-queue";
 import type {MarketPriceSummary} from "./market";
 const MIN=60_000,HOUR=60*MIN;
+const int=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?v:undefined;
+export type TravelMethod="Standard"|"Airstrip"|"Private"|"Business";
+const methods=["Standard","Airstrip","Private","Business"] as const;
+const times:Record<string,readonly [number,number,number]>={Mexico:[17,12,7],"Cayman Islands":[23,17,10],Canada:[27,19,12],Hawaii:[89,63,38],"United Kingdom":[106,75,45],Argentina:[111,79,47],Switzerland:[116,83,50],Japan:[149,107,64],China:[160,114,69],"United Arab Emirates":[180,128,77],"South Africa":[197,141,85]};
+/** Current user/property and user/stocks + public stock catalogue establish
+ * free-flight entitlements. Previous flight method alone never does. */
+export function travelEntitlement(extra:Sections,now:number):{method:TravelMethod;reason:string}{
+ const property=fresh(extra.property,now,30*MIN)?rec(rec(body(extra.property))?.property):undefined;
+ const job=fresh(extra.job,now,30*MIN)?rec(rec(body(extra.job))?.job):undefined;
+ const companies=fresh(extra.companies,now,48*HOUR)?rec(body(extra.companies))?.companies:undefined;
+ if(job?.type==="company"&&job.rating===10&&Array.isArray(companies)&&companies.filter(x=>rec(x)?.id===job.type_id&&rec(x)?.name==="Lingerie Store").length===1)return {method:"Business",reason:"Verified 10★ Lingerie Store job; published free Business Class perk."};
+ const catalogue=fresh(extra.stockCatalogue,now,15*MIN)?rec(body(extra.stockCatalogue))?.stocks:undefined, holdings=fresh(extra.stocks,now,15*MIN)?rec(body(extra.stocks))?.stocks:undefined;
+ const defs=Array.isArray(catalogue)?catalogue.filter(x=>rec(x)?.acronym==="WLT"):[];
+ if(defs.length===1&&Array.isArray(holdings)){
+  const d=rec(defs[0]),b=rec(d?.bonus),req=int(b?.requirement),held=holdings.filter(x=>rec(x)?.id===d?.id);
+  if(d&&int(d.id)&&b?.passive===true&&req&&held.length===1&&(int(rec(held[0])?.shares)??0)>=req)return {method:"Private",reason:"Verified WLT benefit share requirement; published free private flights."};
+ }
+ if(property&&Array.isArray(property.modifications)&&property.modifications.includes("Airstrip")&&Array.isArray(property.staff)&&property.staff.some(x=>rec(x)?.type==="Pilot"&&(int(rec(x)?.amount)??0)>0))return {method:"Airstrip",reason:"Verified current property airstrip and pilot; published free flights."};
+ return {method:"Standard",reason:"No faster free-flight entitlement verified; conservative standard reference."};
+}
+export function travelCapacity(extra:Sections,now:number){
+ const t=fresh(extra.travelinventory,now,15*MIN)?rec(rec(body(extra.travelinventory))?.travelinventory):undefined,slots=t?.inventory,c=rec(t?.capacity),base=int(c?.base),special=int(c?.special);
+ if(!Array.isArray(slots)||slots.length>200||!slots.every(s=>rec(s)&&Object.hasOwn(rec(s)!,"item")&&(rec(s)?.item===null||rec(rec(s)?.item))))return {total:base!==undefined&&special!==undefined?base+special:undefined,free:undefined};
+ const free=slots.filter(s=>rec(s)?.item===null).length;
+ // Use explicit observed empty slots, not reconstructed future capacity.
+ return {total:slots.length,free};
+}
+export function projectTravelInventory(raw:unknown){
+ const t=rec(rec(raw)?.travelinventory),c=rec(t?.capacity),base=int(c?.base),special=int(c?.special);
+ if(!t||!Array.isArray(t.inventory)||t.inventory.length>200||!t.inventory.every(s=>rec(s)&&Object.hasOwn(rec(s)!,"item")&&(rec(s)?.item===null||rec(rec(s)?.item))))return;
+ return {travelinventory:{capacity:base!==undefined&&special!==undefined?{base,special}:undefined,inventory:t.inventory.map(s=>({item:rec(s)?.item===null?null:{occupied:true}}))}};
+}
+
 export const TRAVEL_REFERENCE="https://wiki.torn.com/wiki/Traveling";
 /** Published standard one-way durations and standard fees, checked Jan 2 2027.
  * Estimate conservatively using twice the published fee. Do not infer perks,
@@ -53,14 +86,19 @@ export function observedFlight(core:Sections,now:number){
  if(!t||typeof t.destination!=="string"||typeof t.method!=="string"||!["Standard","Airstrip","Business","Business Class","Private","Private Jet"].includes(t.method)||depart===undefined||arrive===undefined||left===undefined||left<=0||depart*1000>now+5000||arrive<=depart||arrive-depart>24*3600||arrive*1000<now)return;
  return {destination:t.destination,method:t.method,minutes:(arrive-depart)/60,departAt:depart*1000,arrivalAt:arrive*1000};
 }
-export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;quoteQuantity:number;breakEven:number;stressNet:number;stressPerHour:number;warnings:string[]}
+export function lastFlight(core:Sections,now:number){
+ const t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined;
+ const depart=int(t?.departed_at),arrive=int(t?.arrival_at);
+ if(!t||typeof t.destination!=="string"||!methods.includes(t.method as TravelMethod)||depart===undefined||arrive===undefined||depart*1000>now||arrive<=depart||arrive-depart>24*3600||t.time_left!==0||arrive*1000>now)return;
+ return {method:t.method as TravelMethod,minutes:(arrive-depart)/60,arrivalAt:arrive*1000};
+}
+export interface TravelScenario {method:TravelMethod;methodEvidence:string;itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;quoteQuantity:number;breakEven:number;stressNet:number;stressPerHour:number;warnings:string[]}
 export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0,spendingOverride?:SpendingCapacity):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
  const spending=spendingOverride??spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
  const result=(reason:string,capacity?:number,rows:TravelScenario[]=[])=>({rows,reason,capacity,spending});
  if(t?.destination!=="Torn"||t.time_left!==0||status?.state!=="Okay")return result("Start-of-trip scenarios require recent available-in-Torn status.");
  if(spending.available===undefined)return result(spending.reason);
- const travel=fresh(extra.travelinventory,now,15*MIN)?rec(rec(body(extra.travelinventory))?.travelinventory):undefined,slots=travel?.inventory;
- const capacity=Array.isArray(slots)&&slots.length>0&&slots.every(s=>rec(s)&&Object.hasOwn(rec(s)!,"item"))?slots.filter(s=>rec(s)?.item===null).length:undefined;
+ const {free:capacity}=travelCapacity(extra,now),entitlement=travelEntitlement(extra,now);
  if(capacity===undefined||capacity<=0)return result(capacity===0?"No observed free travel slots.":"Free travel slots unavailable.",capacity);
  if(!fresh(extra.itemCatalogue,now,48*HOUR))return result("Item catalogue unavailable or stale.",capacity);
  const cat=rec(body(extra.itemCatalogue))?.items;if(!Array.isArray(cat))return result("Item catalogue schema unavailable.",capacity);
@@ -74,14 +112,15 @@ export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queu
   for(const rawShop of val.shops){
    const shop=rec(rawShop),destination=shop?.country,buy=num(shop?.buy_price);
    if(typeof destination!=="string"||!Object.hasOwn(STANDARD_TRIPS,destination)||!buy||buy<=0)continue;
-   const ref=STANDARD_TRIPS[destination],flightAllowance=ref.fee*2;
+   const ref=STANDARD_TRIPS[destination],method=entitlement.method,other=times[destination];
+   const roundTripMinutes=(method==="Standard"?ref.minutes:other[method==="Airstrip"?0:method==="Private"?1:2])*2,flightAllowance=method==="Standard"?ref.fee*2:0;
    const quantity=Math.min(capacity,Math.floor((spending.available-flightAllowance)/buy));
    if(quantity<=0)continue;
-   const cost=flightAllowance+quantity*buy,net=Math.floor(quantity*price*.95)-cost,roundTripMinutes=ref.minutes*2;
+   const cost=flightAllowance+quantity*buy,net=Math.floor(quantity*price*.95)-cost;
    if(net<=0)continue;
-   rows.push({itemId:id,name:item.name,destination,roundTripMinutes,flightAllowance,quantity,buyPrice:buy,listingPrice:price,cost,net,perHour:net/(roundTripMinutes/60),quoteAt:at,quoteQuantity:quote.lowestListingQuantity!,breakEven:Math.ceil(cost/(quantity*.95)),stressNet:Math.floor(quantity*price*.9*.95)-cost,stressPerHour:(Math.floor(quantity*price*.9*.95)-cost)/(roundTripMinutes/60),warnings:tripConflicts(core,jump,queue,roundTripMinutes,now)});
+   rows.push({method,methodEvidence:entitlement.reason,itemId:id,name:item.name,destination,roundTripMinutes,flightAllowance,quantity,buyPrice:buy,listingPrice:price,cost,net,perHour:net/(roundTripMinutes/60),quoteAt:at,quoteQuantity:quote.lowestListingQuantity!,breakEven:Math.ceil(cost/(quantity*.95)),stressNet:Math.floor(quantity*price*.9*.95)-cost,stressPerHour:(Math.floor(quantity*price*.9*.95)-cost)/(roundTripMinutes/60),warnings:tripConflicts(core,jump,queue,roundTripMinutes,now)});
   }
  }
  rows.sort((a,b)=>a.warnings.length-b.warnings.length||b.stressPerHour-a.stressPerHour||b.perHour-a.perHour);
- return result(rows.length?"Conditional standard-flight comparisons; foreign stock and resale are unverified.":"No wallet-funded positive scenario with recent quoted flower/plushie prices.",capacity,rows.slice(0,6));
+ return result(rows.length?"Conditional "+entitlement.method+" flight comparisons; foreign stock and resale are unverified.":"No wallet-funded positive scenario with recent quoted flower/plushie prices.",capacity,rows.slice(0,6));
 }

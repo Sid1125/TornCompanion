@@ -1,4 +1,4 @@
-# Public release roadmap / RC12 status
+# Public release roadmap / RC13 status
 
 Goal: action-first local decision assistance inside Torn; every gameplay action remains manual. This is a progress record, not a promise that every roadmap feature has shipped.
 
@@ -45,3 +45,18 @@ Do not close the existing roadmap on a synthetic release candidate. Treat remain
 | P3 Public beta | Reproducible ZIP, regression/worker/browser checks, release docs; installed Chrome attempt recorded | Consenting live-account acceptance, real profile compatibility, owner approval before tagging/merging/publishing. |
 
 All previously open gates remain recorded above. RC12 extends the roadmap; it does not certify public v1.0 or imply staff approval. No undocumented endpoints or gameplay automation.
+
+
+## RC13 reconciliation — preserve all existing gates
+| Workstream | RC13 progress | Still required |
+|---|---|---|
+| P0 sync/privacy | Allowlisted support report; preserve stale cache and existing guarded migration; progress opt-out removes new evidence caches | Reproduce original live RC6 fault from redacted report; consenting live migration, real multiple tabs and API scopes |
+| P1 training/jump | Distinct per-stat deltas and exact whole-day paired gym energy; actionable guide and compact step presentation | Attributable same-record stat gains, verified cost basis and compatible efficiency comparison; live reset window and perk checks |
+| P1 crimes | Public unique-ID match, optional enhancer ownership, separate explicit cash in/out and focus-aware historical review | Complete exact prerequisites/eligibility and net profit, full log classification and per-subcrime expense reconciliation unknown |
+| P1 travel/money | Verified current free-method entitlement, scheduled own flight, protected cash budget, projected time/risk; historical market revenue and fees | Actual paid fees, trip/lot matching, foreign stock, sale execution and realized net profit not established |
+| P1 faction/racing/merits | Authorized own-chain report, own war/respect/racing counters; preserved merit scenario and gear evidence | Personal live chain contribution, deeper own war evidence, current driver class, confirmed race timing units and actual education/job live evidence |
+| P2 QoL / native | Original compact theme, light/native modes, command search and minimal HUD; preserve 18 contexts and native badges | Real Torn layouts, TornTools/CAT and Torn PDA coexistence, assistive tech/browser zoom, Chrome/Brave/Edge live validation |
+| P2 goal intelligence | Rank crime review with current nerve and focus, suppress when stacked/ready or status unknown; prior wallet/jump/stock allocation preserved | Deeper compatible expenditure/gain and per-goal evidence; do not fill unknowns using speculation |
+| P3 beta | Reproducible preview package and recorded validations | Explicit live account approval, real cross-browser acceptance and user-approved final publication |
+
+No roadmap item is removed or treated as fully complete solely because fixture checks passed.

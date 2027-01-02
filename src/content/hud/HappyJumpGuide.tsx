@@ -10,7 +10,7 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
  const ready=guide.ready;
  const nextLabel=guide.stage==="buy"?"Open item market":guide.stage==="train"?"Open gym":guide.stage==="stack"?"Open items · Xanax":guide.stage==="ecstasy"?"Open items · Ecstasy":guide.stage==="prepare"?"Open items":guide.stage==="complete"||guide.stage==="review"?"Open gym":undefined;
  return <section className={"tc-jump-guide"+(compact?" tc-jump-compact":"")+(ready?" tc-jump-guide-ready":"")+(guide.stage==="blocked"?" tc-jump-guide-blocked":"")} aria-label="Guided Happy Jump">
-   <div className="tc-jg-heading"><span className="tc-jg-kicker">HAPPY JUMP</span><span className="tc-jg-status">{ready?"Ready":guide.stage==="paused"?"Paused":guide.stage==="syncing"?"Checking":guide.stage==="blocked"?"On hold":"Guided"}</span></div>
+   <div className="tc-jg-heading"><span className="tc-jg-kicker">Happy Jump</span><span className="tc-jg-status">{ready?"Ready":guide.stage==="paused"?"Paused":guide.stage==="syncing"?"Checking":guide.stage==="blocked"?"On hold":guide.stage==="train"?"Training":guide.stage==="complete"||guide.stage==="review"?"Review":"Preparing"}</span></div>
    <h3>{guide.title}</h3><p className="tc-jg-detail">{guide.detail}</p>
    {guide.energy!==undefined&&guide.happy!==undefined&&<div className="tc-jg-metrics">
      <div><small>Stacked energy</small><strong>{guide.energy.toLocaleString()} <small>/ {guide.energyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter"><i style={{width:Math.min(100,guide.energy/guide.energyTarget*100)+"%"}}/></div></div>
@@ -33,10 +33,11 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
    {compact&&guide.alternative&&<small className="tc-muted">Lower target available: {guide.alternative.target.toLocaleString()} happy · {money(guide.alternative.cost)} estimated.</small>}
    <div className="tc-jg-buttons">
       {!compact&&guide.url&&(nextLabel||guide.stage==="blocked")&&<a className="tc-jg-action" href={guide.url} target="_blank" rel="noreferrer">{nextLabel??"Review blocker in Torn"} ↗</a>}
-      {compact&&<button className="tc-secondary" onClick={open}>View guided jump →</button>}
+      {compact&&<button className="tc-primary" onClick={open}>View guided jump →</button>}
       {!compact&&(guide.stage==="complete"||guide.stage==="review")&&<button className="tc-secondary" onClick={next}>Start next cycle</button>}
    </div>
    {!compact&&<>
+     {guide.steps.length>0&&<ol className="tc-jg-timeline" aria-label="Jump sequence">{guide.steps.map((step,i)=>{const current=!step.done&&guide.steps.findIndex(s=>!s.done)===i;return <li key={step.label} className={step.done?"tc-jg-done":current?"tc-jg-current":""} aria-current={current?"step":undefined}><span className="tc-jg-step-number">{step.done?"✓":i+1}</span><span>{step.label}<small>{step.done?"Observed":current?"Next check":"Pending"}</small></span></li>})}</ol>}
      <div className="tc-jg-content">
      {guide.steps.length>0&&<details className="tc-advanced"><summary>Verified step progress</summary><ol className="tc-jg-steps">{guide.steps.map((step,i)=><li className={step.done?"tc-jg-done":""} key={step.label}><span className="tc-jg-step-number">{step.done?"✓":i+1}</span><div><strong>{step.label}</strong><small>{step.detail}</small></div></li>)}</ol></details>}
      {guide.supplies.length>0&&<details className="tc-advanced"><summary>Verified preparation supplies</summary><div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Preparation supplies</strong><strong>{guide.cost===undefined?"Price unverified":guide.cost===0?"No purchase needed":money(guide.cost)+" est."}</strong></div>

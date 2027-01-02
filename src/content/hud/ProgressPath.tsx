@@ -1,4 +1,5 @@
 import React,{useState} from "react";
+import {pairedTraining} from "../../api/personal-evidence";
 import {crimeProgress,trainingPath,type CrimeObservation} from "../../api/progress-path";
 import type {TrainingSnapshot,SkillObservation} from "../../shared/history-client";
 import type {Sections} from "../../api/account-sync";
@@ -14,11 +15,12 @@ export function CrimeProgressPanel({extra,history,skills,now}:{extra:Sections;hi
  {p.skills.map(r=><div className="tc-health-row" key={r.slug}><span>{r.name} skill</span><strong>{fmt(r.current,2)} · {signed(r.change?.change,2)}{r.change?" / "+r.change.hours.toFixed(1)+"h":""}</strong></div>)}</details>
  <small>Observed Crimes 2.0 record counters and skill changes only. Missing baseline, reset and unavailable fields are not zero. No success probability, nerve efficiency or earnings inferred.</small><a href="https://www.torn.com/page.php?sid=crimes" target="_blank" rel="noreferrer">Review crimes ↗</a></section>;
 }
-export function TrainingPathPanel({extra,profile,history,now,enabled}:{extra:Sections;profile:GoalProfile;history:TrainingSnapshot[];now:number;enabled:boolean}){
- const p=trainingPath(extra,profile,history,now,enabled);
+export function TrainingPathPanel({extra,profile,history,activity=[],now,enabled}:{extra:Sections;profile:GoalProfile;history:TrainingSnapshot[];activity?:unknown[];now:number;enabled:boolean}){
+ const p=trainingPath(extra,profile,history,now,enabled),paired=enabled?pairedTraining(extra,activity,7,now):[];
  return <section className="tc-intel-card"><div className="tc-intel-heading"><strong>Training progress path</strong><span>Observed change, not gain prediction</span></div>
  {p.target!==undefined&&<div className="tc-goal-row"><strong>{fmt(p.remaining)} stats remaining</strong><small>Current {fmt(p.current)} / target {fmt(p.target)}{p.remaining===0?" · goal reached":""}</small>{p.eta&&p.remaining!>0?<strong>At recent pace: {p.eta.min===p.eta.max?p.eta.min:p.eta.min+"–"+p.eta.max} days</strong>:p.remaining!==0&&<small>{enabled?"Goal-duration estimate needs positive recent 7- and 30-day comparable API counters.":"Historical progress reads disabled."}</small>}</div>}
  {p.paces.map(x=><div className="tc-health-row" key={x.days}><span>Approx. {x.days}d observed pace ({x.actualDays.toFixed(1)}d)<small>{new Date(x.baselineAt).toISOString().slice(0,10)} → {new Date(x.latestAt).toISOString().slice(0,10)} TCT</small></span><strong>{fmt(x.perDay,1)} stats/day</strong></div>)}
  <details className="tc-advanced"><summary>Per-stat change (approx. 7 days)</summary>{p.observed.map(x=><div className="tc-health-row" key={x.stat}><span>{x.stat}</span><strong>{fmt(x.current)} · {signed(x.change?.change)}{x.change?" / "+x.change.hours.toFixed(1)+"h":""}</strong></div>)}</details>
+ {enabled&&<details className="tc-advanced"><summary>Matched training evidence · 7 days</summary><table className="tc-evidence-table"><thead><tr><th scope="col">Stat</th><th scope="col">Observed change</th><th scope="col">Gym energy, same interval</th></tr></thead><tbody>{paired.map(r=><tr key={r.name}><th scope="row">{r.label}</th><td>{signed(r.change,2)}</td><td>{r.energy===undefined?"Unavailable":fmt(r.energy)+" E"}{r.daysNeeded!==undefined&&<small>{r.coveredDays}/{r.daysNeeded} complete days</small>}</td></tr>)}</tbody></table><small>Historical personal-stat counters use actual API timestamps. Energy is paired only for identical whole UTC days with complete, per-stat log coverage. Other stat gains may be present; attributable gain per energy and actual cost per gain are unknown without reconciled event and cost records.</small></details>}
  <small>Conditional extrapolation from observed total-stat changes across two windows; training patterns, happiness and modifiers can change. No calculated gains per energy or guaranteed completion date.</small></section>;
 }

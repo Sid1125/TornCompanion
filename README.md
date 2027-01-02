@@ -1,15 +1,24 @@
-# Torn Companion — Intelligent Companion v1.0 RC12
+# Torn Companion — Intelligent Companion v1.0 RC13
 
-RC12 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+RC13 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
 
 
-A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
+A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive graphite/brass interface with light and native-match settings, designed to answer “what should I do next?” without repeated forms or refreshes.
 
 ## Install the release candidate
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.12**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.13**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC13 — polished decision workspace and verified evidence
+
+- Original graphite/brass design system across the HUD, analytics workspace, guided Happy Jump, onboarding, native contexts and badges. Warm light and native-match modes, keyboard command search, compact desktop HUD and configurable minimal mode. See [design system](docs/DESIGN_SYSTEM.md).
+- Training: separate verified per-stat historical observations and exact whole-UTC-day gym-energy co-observation when log coverage reconciles. Not causal gains, actual cost per gain or future efficiency.
+- Crimes: exact catalogue unique-ID matching where complete, optional enhancer ownership, separate explicit observed cash inflow and loss samples, current-nerve and focus-aware historical review. Eligibility and net profit are not assumed.
+- Travel: current verified free-method entitlements (airstrip/pilot, WLT, eligible company) affect published flight-time comparisons; actual prior own scheduled flight and explicit available capacity are separate. No assumption of foreign stock, actual fee or realized resale.
+- Faction: authorized own-chain contribution projection and personal cumulative faction/war/racing counters, with no other member details. Trading history shows reported revenue and fees separately, not realized profit.
+- Redacted sync support report for recovery: failure and HTTP/API categories, freshness ages and budget, no raw payload, key, player or item identifiers. Existing sync controls, private plans and history remain intact.
 
 ## What changed in RC12 — personal evidence and private account plans
 
