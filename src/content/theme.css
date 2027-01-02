@@ -1,38 +1,40 @@
-/* Companion design tokens — shared by the workspace, HUD and native roots.
-   The native theme follows the browser/system scheme; no game state is read. */
+/* Utility interface: neutral surfaces, one functional link/focus color.
+   Theme is shared across its isolated roots. No remote assets. */
 :where(.tc-hud,.tcx-panel,.tc-native){
   color-scheme:dark;
-  --tc-bg:#171819;--tc-surface:#1e2022;--tc-raised:#26282b;--tc-hover:#303235;
-  --tc-inset:#111315;--tc-line:#393b3e;--tc-border:#505257;
-  --tc-text:#f0ede8;--tc-muted:#b6b4af;--tc-faint:#989994;
-  --tc-accent:#e6b76d;--tc-on-accent:#2b2010;--tc-accent-soft:#3a3022;
-  --tc-link:#efc788;--tc-positive:#8bd0ae;--tc-good-bg:#22372e;
-  --tc-negative:#ffaaa0;--tc-bad-bg:#3e2727;--tc-warn:#f1c581;--tc-warn-bg:#3b3021;
-  --tc-blue:#9cb9d6;--tc-purple:#b9a6d6;
-  --tc-focus:#f8ce8c;--tc-shadow:0 12px 38px #0007;
-  --tc-radius:8px;--tc-radius-sm:5px;
+  --tc-bg:#191b1e;--tc-surface:#22252a;--tc-raised:#2b2e34;--tc-hover:#30343a;
+  --tc-inset:#141619;--tc-line:#35393f;--tc-border:#565c65;
+  --tc-text:#e8eaed;--tc-muted:#afb5bd;--tc-faint:#9da3ab;
+  --tc-accent:#d5dce5;--tc-on-accent:#171b20;--tc-accent-soft:#2a3039;
+  --tc-link:#a7c5ef;--tc-positive:#8bc6a5;--tc-good-bg:#25372e;
+  --tc-negative:#f2a39c;--tc-bad-bg:#3b2829;--tc-warn:#e7be83;--tc-warn-bg:#393023;
+  --tc-blue:#77a7d8;--tc-purple:#b0a8cb;--tc-focus:#8ab9fc;
+  --tc-shadow:0 3px 12px #0004;
+  --tc-radius:3px;--tc-radius-sm:3px;
   --tc-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --tc-space-1:4px;--tc-space-2:8px;--tc-space-3:12px;--tc-space-4:16px;--tc-space-6:24px;
 }
 :where(.tc-hud,.tcx-panel,.tc-native)[data-theme="light"]{
   color-scheme:light;
-  --tc-bg:#f5f3ee;--tc-surface:#fffdf8;--tc-raised:#edeae3;--tc-hover:#e5dfd4;
-  --tc-inset:#e9e7e1;--tc-line:#d6d0c5;--tc-border:#ada498;
-  --tc-text:#282622;--tc-muted:#666159;--tc-faint:#6a665e;
-  --tc-accent:#96601c;--tc-on-accent:#fffaf0;--tc-accent-soft:#f3e6d0;
-  --tc-link:#75480d;--tc-positive:#236c4d;--tc-good-bg:#dfeee4;
-  --tc-negative:#a82e25;--tc-bad-bg:#f7e4e0;--tc-warn:#825017;--tc-warn-bg:#f5e9d5;
-  --tc-blue:#376992;--tc-purple:#7656a0;--tc-focus:#895717;--tc-shadow:0 12px 38px #30271833;
+  --tc-bg:#fff;--tc-surface:#f3f4f6;--tc-raised:#e9ecf0;--tc-hover:#e2e6eb;
+  --tc-inset:#fff;--tc-line:#d9dde2;--tc-border:#a5adb7;
+  --tc-text:#24292f;--tc-muted:#57616d;--tc-faint:#697481;
+  --tc-accent:#334459;--tc-on-accent:#fff;--tc-accent-soft:#e3e9f0;
+  --tc-link:#245ca3;--tc-positive:#216645;--tc-good-bg:#e4efe8;
+  --tc-negative:#a02f28;--tc-bad-bg:#faebe9;--tc-warn:#815715;--tc-warn-bg:#f6eddf;
+  --tc-blue:#376992;--tc-purple:#75669b;--tc-focus:#256bb9;
+  --tc-shadow:0 3px 12px #121b2525;
 }
 @media(prefers-color-scheme:light){
  :where(.tc-hud,.tcx-panel,.tc-native)[data-theme="native"]{
   color-scheme:light;
-  --tc-bg:#f5f3ee;--tc-surface:#fffdf8;--tc-raised:#edeae3;--tc-hover:#e5dfd4;
-  --tc-inset:#e9e7e1;--tc-line:#d6d0c5;--tc-border:#ada498;
-  --tc-text:#282622;--tc-muted:#666159;--tc-faint:#6a665e;
-  --tc-accent:#96601c;--tc-on-accent:#fffaf0;--tc-accent-soft:#f3e6d0;
-  --tc-link:#75480d;--tc-positive:#236c4d;--tc-good-bg:#dfeee4;
-  --tc-negative:#a82e25;--tc-bad-bg:#f7e4e0;--tc-warn:#825017;--tc-warn-bg:#f5e9d5;
-  --tc-blue:#376992;--tc-purple:#7656a0;--tc-focus:#895717;--tc-shadow:0 12px 38px #30271833;
+  --tc-bg:#fff;--tc-surface:#f3f4f6;--tc-raised:#e9ecf0;--tc-hover:#e2e6eb;
+  --tc-inset:#fff;--tc-line:#d9dde2;--tc-border:#a5adb7;
+  --tc-text:#24292f;--tc-muted:#57616d;--tc-faint:#697481;
+  --tc-accent:#334459;--tc-on-accent:#fff;--tc-accent-soft:#e3e9f0;
+  --tc-link:#245ca3;--tc-positive:#216645;--tc-good-bg:#e4efe8;
+  --tc-negative:#a02f28;--tc-bad-bg:#faebe9;--tc-warn:#815715;--tc-warn-bg:#f6eddf;
+  --tc-blue:#376992;--tc-purple:#75669b;--tc-focus:#256bb9;
+  --tc-shadow:0 3px 12px #121b2525;
  }
 }

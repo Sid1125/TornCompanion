@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.14 — Restrained decision workspace
+
+- Flat account register, action ledger, contextual support rail, streamlined HUD and neutral theme; remove repeated card shells and decorative accents.
+- Group preferences by purpose, align merit filter controls, consolidate money actions, keep explicit manual game links.
+- Preserve all 18 native contexts, account intelligence, API and credential boundaries; no new permissions or dependencies.
+- Add responsive hierarchy, section structure and flat-surface regression assertions.
+
 ## 1.0.0-rc.13 — Decision quality and original visual system
 
 - Shared graphite/brass design, accessible command search, warm light/native matching, compact HUD, original mark and guided progress. All 18 contexts and existing views preserved.

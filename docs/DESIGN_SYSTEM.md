@@ -1,4 +1,28 @@
-# Companion visual system — RC13
+# Companion visual system — RC14
+
+RC14 responds to feedback that RC13 still looked AI-generated. Visual patterns are not reliable proof of how a design was made; they are useful critique heuristics. We chose a mature, compact desktop-tool direction rather than a dashboard template. The design is original.
+
+## Research and decisions
+
+| Pattern to avoid | RC14 implementation |
+|---|---|
+| Every section in an identically rounded, bordered card | One neutral canvas; flat registers, ruled sections and row lists. Surface elevation reserved for actual floating HUD/dialog. |
+| Repeated colored edge stripes, decorative badges and headings | Neutral hierarchy; color conveys actual warning/progress status. Remove decorative captions/redundant headings, retain source/age and actionable labels. |
+| Oversized metrics, all elements competing for attention | Main recommendation at the top of Home; account readings in a single register; supporting Happy Jump and alerts in a separate rail. Narrow layout preserves reading order. |
+| Multiple equivalent primary buttons and repeated calls to action | One primary manual action per workflow; secondary details as text links. Finance actions grouped into a phase-filtered ledger. |
+| Generic widgets instead of information structure | Owned inventory ledger, search/filter toolbar, grouped preference sections; precise progress and evidence remain accessible. |
+
+References: [linear visual refresh](https://linear.app/now/behind-the-latest-design-refresh), [NN/g minimalist design](https://www.nngroup.com/articles/aesthetic-minimalist-design/), [NN/g visual hierarchy](https://www.nngroup.com/articles/principles-visual-design/), [Carbon data table](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines), [Supercharge design pattern critique](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), and [NN/g data-ink ratio](https://www.nngroup.com/articles/designing-effective-infographics/). These inform the design; no assets or proprietary interface copied.
+
+## Design rules
+
+Use compact neutral typography, square or subtly rounded controls, thin dividers, restrained blue text links, semantic status colors and tabular figures. Preserve the single scroll container and sticky navigation. Home is a decision view, not a data dump; the HUD remains actionable without needing the workspace. Guidance and source limitations are information, not decoration. Settings are organized by connection, appearance, native integration, sync and notifications. Keep the original privacy model and all 18 native contexts; there is no new game interaction, dependency or permission.
+
+Capture RC13 and RC14 production builds using the same fixture, viewport and evidence. Screenshots demonstrate real rendered bundle appearance on a synthetic host, not installed extension behavior on a live account. Actual Torn/TornTools/CAT layouts and subjective user acceptance remain open.
+
+---
+
+# Historical visual system — RC13
 
 The design is original, built for quick decisions inside Torn rather than reproducing another product. The existing action-first hierarchy is retained; the workspace is a separate analytic surface, not an enlarged HUD.
 

@@ -1,15 +1,21 @@
-# Torn Companion — Intelligent Companion v1.0 RC13
+# Torn Companion — Intelligent Companion v1.0 RC14
 
-RC13 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+RC14 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
 
 
-A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive graphite/brass interface with light and native-match settings, designed to answer “what should I do next?” without repeated forms or refreshes.
+A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive neutral, compact desktop-tool interface with light and native-match settings, designed to answer “what should I do next?” without repeated forms or refreshes.
 
 ## Install the release candidate
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.13**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.14**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC14 — mature interface design
+
+- Replaced the repeated card treatment with a compact account register, prioritized action and ruled agenda, a supporting Happy Jump/alerts rail and a flat responsive HUD.
+- Neutral light/dark/native-match themes, restrained navigation and controls, revised native badge styling, compact owned-inventory and financial lists, grouped Settings and merit filters.
+- Retained all capabilities, permissions, workflows and evidence boundaries; no added game automation. See [design system](docs/DESIGN_SYSTEM.md).
 
 ## What changed in RC13 — polished decision workspace and verified evidence
 

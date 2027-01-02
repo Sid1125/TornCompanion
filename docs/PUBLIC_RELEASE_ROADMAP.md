@@ -1,4 +1,4 @@
-# Public release roadmap / RC13 status
+# Public release roadmap / RC14 status
 
 Goal: action-first local decision assistance inside Torn; every gameplay action remains manual. This is a progress record, not a promise that every roadmap feature has shipped.
 
@@ -60,3 +60,7 @@ All previously open gates remain recorded above. RC12 extends the roadmap; it do
 | P3 beta | Reproducible preview package and recorded validations | Explicit live account approval, real cross-browser acceptance and user-approved final publication |
 
 No roadmap item is removed or treated as fully complete solely because fixture checks passed.
+
+## RC14 reconciliation
+
+User-directed design pass: flat information hierarchy, evidence-preserving action and settings organization, native style consistency. This does not close, narrow or supersede any RC13 evidence, live compatibility, reliability or public-release gate. See DESIGN_SYSTEM and DEVELOPMENT_STATUS for measured checks.

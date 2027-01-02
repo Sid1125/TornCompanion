@@ -1,4 +1,4 @@
-"""Actual RC13 production bundle design interaction checks; synthetic account and host."""
+"""Actual RC14 production bundle design interaction checks; synthetic account and host."""
 import os,pathlib,time,json
 from importlib.machinery import SourceFileLoader
 from playwright.sync_api import sync_playwright
@@ -19,6 +19,23 @@ with sync_playwright() as pw:
       timings.append({"width":w,"firstActionMs":round((time.perf_counter()-start)*1000)})
       b.check_layout(p,f"workspace {w}");checks+=1
       p.screenshot(path=str(out/f"workspace-{w}-dark.png"),animations="disabled")
+      # Verify the action-first reading order and that neutral section rules do
+      # not turn ordinary information back into nested filled cards.
+      home=p.locator(".tc-home")
+      decision=home.locator(".tc-home-decision").bounding_box()
+      agenda=home.locator(".tc-home-agenda").bounding_box()
+      support=home.locator(".tc-home-support").bounding_box()
+      assert decision["y"]<agenda["y"],(w,decision,agenda)
+      if w>960:
+        assert support["x"]>=decision["x"]+decision["width"],(w,decision,support)
+      else:
+        assert support["y"]>=decision["y"]+decision["height"]-1,(w,decision,support)
+      assert home.locator(".tc-next-card").evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
+      assert home.locator(".tc-action-ledger").evaluate("(el)=>getComputedStyle(el).borderRadius")=="0px"
+      assert home.locator(".tc-jump-guide").evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
+      assert home.get_by_role("list",name="Action queue").get_by_role("listitem").count()>0
+      checks+=3
+
       p.keyboard.press("Control+k")
       d=p.get_by_role("dialog",name="Search companion commands");d.wait_for()
       field=d.get_by_role("searchbox",name="Find a command");assert field.evaluate("(el)=>document.activeElement===el")
@@ -31,7 +48,11 @@ with sync_playwright() as pw:
       p.keyboard.press("Escape");d.wait_for(state="hidden")
       assert p.get_by_role("button",name="Search companion commands").evaluate("(el)=>document.activeElement===el");checks+=1
       p.get_by_role("navigation",name="Workspace sections").get_by_role("button",name="Settings",exact=True).click()
-      appearance=p.get_by_label("Appearance");appearance.select_option("light")
+      assert p.get_by_role("region",name="Appearance & placement").get_by_label("Appearance").count()==1
+      assert p.get_by_role("region",name="Sync & evidence").get_by_label("Automatically refresh on active Torn tabs").count()==1
+      assert p.get_by_role("region",name="Notifications").get_by_label("Notifications enabled").count()==1
+      checks+=1
+      appearance=p.get_by_role("region",name="Appearance & placement").get_by_label("Appearance");appearance.select_option("light")
       p.wait_for_function("document.querySelector('.tc-workspace').dataset.theme==='light'")
       b.check_layout(p,f"light {w}");checks+=1
       p.get_by_role("navigation",name="Workspace sections").get_by_role("button",name="Home",exact=True).click()

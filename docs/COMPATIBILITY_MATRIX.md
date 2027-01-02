@@ -1,4 +1,4 @@
-# RC13 compatibility and acceptance matrix
+# RC14 compatibility and acceptance matrix
 
 No installed or live account validation is claimed by a fixture. All included fixtures use synthetic account data, intercept network responses, and do not perform gameplay actions.
 
@@ -9,7 +9,7 @@ No installed or live account validation is claimed by a fixture. All included fi
 | Chrome normal profile, Brave, Edge | Not available here; manifest targets Chromium MV3 (no implication of store acceptance) | Each real browser with normal user profile; manual live acceptance |
 | TornTools / CAT | Simulated toolbar/overlay fixture, no actual extension code installed | Side-by-side genuine installed extensions, both individually and together; no native control overlap |
 | Torn PDA | Not a supported MV3 install target; no own PDA port | Do not claim compatibility; external API clients share user-level limits |
-| Dark / light | Graphite dark, warm light, native active-page theme transition, system workspace, minimal mode; badge fixture dark/light hosts | Actual game themes and typography on real account |
+| Dark / light | Neutral dark, neutral light, native active-page theme transition, system workspace, minimal mode; badge fixture dark/light hosts | Actual game themes and typography on real account |
 | Account variants | Synthetic reduced scopes, unknown/stale fields, stacked energy, partial logs, small wallet, protected inventory, conflicting goals, account switch and same-account restore | Beginner/intermediate/veteran consenting account cases, actual no-job/faction and travel variations |
 
 Reproduce bundle tests with official Chromium executable:

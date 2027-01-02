@@ -1,3 +1,22 @@
+# RC14 design implementation and validation — 2027-01-02
+
+Continues RC13 commit `d94351e841fd55c1daf818252c1b5970998bb33d` on intelligent-companion-preview. User-directed visual and interaction refinement; all existing public roadmap gates remain. No change to API selection or credentials, no new dependencies/permissions, telemetry, automated gameplay, merge, tag, or publishing.
+
+## Implementation
+- Research-based reduction of generic dashboard patterns: repeated cards, accent stripes, decorative captions, oversized equal-priority surfaces and redundant controls. Neutral dark/light/native-match palette, flat ruled registers, legible type, compact controls, semantic status colors, safe in-page badges; no copied artwork or interface.
+- Home presents a six-reading account register, primary decision, phase-filtered action ledger and supporting jump/alerts rail, with equivalent compact mobile/HUD reading order. Detailed account metrics and preferences remain available by disclosure. Financial actions consolidated; owned-inventory rows and Settings grouped by purpose; merit filter controls compact. Existing commands, themes, local data, manual navigation and 18 contexts preserved.
+- See DESIGN_SYSTEM for recommendations, rationale, and research links.
+
+## Measured validation
+- Typecheck and production build passed. All 211 unit tests in 39 files retained and passed. No dependency changes. Both full and production audits report zero vulnerabilities.
+- Chromium 143.0.7499.169 headless-shell, synthetic account responses and simulated host: 60 design checks (40 retained, 20 new), covering responsive hierarchy and transparent surfaces, settings group accessibility, command keyboard control, theme changes, explicit reflow at 125% zoom-equivalent, HUD overlay geometry and redacted support report. First fixture action appeared in 394–1,132ms across 1920×1080, 1440×900, 1366×768, 768×1024, 360×800; not a live API timing. New named settings regions require scoped locators; initial ambiguous test locator corrected and the full design suite reran successfully.
+- Existing responsive interaction suite passed all 95 checks (three viewport sizes, HUD and workspace). Native context fixture 109 checks across 18 routes; native badge fixture 27 checks; native Chromium worker fixture passed; intelligence worker fixture 16 checks passed.
+- 26 RC13 baseline and 26 RC14 final captures at desktop and narrow viewports; comparison contact sheets and full-size Home comparison. Actual production bundles, synthetic fixtures. No installed/live browser or real TornTools/CAT profile acceptance claim. Prior full Chrome persistent profile registration was blocked by OS process-singleton socket restrictions; not reattempted in this design pass.
+- Reproducibly assembled ZIP: 11 files, 376,896 bytes, SHA-256 `f27a092c95064a11ea3c37f1804b81d3b68b6dd050dd88a435af8d1c299afdc2`. Repeated assembly byte identical; ZIP integrity, Python fixture syntax and git whitespace checks passed.
+- Previous open evidence/real-account limitations stand; live Happy Jump readiness, account sync, compatibility, real zoom/accessibility and user approval are still required. No public v1.0 release.
+
+---
+
 # RC13 implementation and validation — 2027-01-02
 
 Continues RC12 commit `a56adcd55fea64ba8c8cdd1c742281377ea8ac3a` on intelligent-companion-preview. No architecture reset, removed capability, additional manifest permission, telemetry, gameplay action automation, final tag, main merge or publication.

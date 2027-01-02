@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.13
+# Install v1.0.0-rc.14
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
