@@ -6,10 +6,11 @@ import { summarizeTraining, trainingStatsRecord } from "../api/training";
 import { summarizeFinance } from "../api/finance";
 import { fresh, skillRows } from "../api/life-planner";
 import { redact } from "../api/request-governor";
+import {sanitizeCrimeEvidence} from "../api/crime-evidence";
 import {crimeCounters} from "../api/progress-path";
-import { ACTIVITY_KINDS, utcDay, type ActivityDay } from "../api/activity";
+import { ACTIVITY_KINDS, GYM_STATS, utcDay, type ActivityDay } from "../api/activity";
 import type { JumpHistoryRecord, SymGoalRecord, TrainingSnapshot, FinanceSnapshot } from "./database";
-export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote"|"activity"|"crime";
+export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote"|"activity"|"crime"|"crimeEvidence";
 export type HistoryRecord=JumpHistoryRecord|SymGoalRecord|TrainingSnapshot|FinanceSnapshot|{id:string;capturedAt:number;[key:string]:unknown};
 interface Entry {owner:number;kind:HistoryKind;id:string;at:number;record:HistoryRecord}
 interface HistoryDB extends DBSchema { records:{key:[number,HistoryKind,string];value:Entry;indexes:{ownerKind:[number,HistoryKind];owner:number}}}
@@ -53,7 +54,12 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
    if(dateStart===undefined||!Number.isSafeInteger(dateStart)||dateStart%86400_000!==0||through!==dateStart+86400_000-1000||r.complete!==true||energy===undefined||unknown===undefined||sequences===undefined)return;
    const coverage=(Array.isArray(r.coverage)?r.coverage:[]).flatMap(raw=>{const c=rec(raw);return c&&ACTIVITY_KINDS.includes(c.kind as never)&&typeof c.available==="boolean"?[{kind:c.kind,available:c.available}]:[];});
    const counts=Object.fromEntries(ACTIVITY_KINDS.flatMap(k=>{const n=finite(rec(r.counts)?.[k]);return n!==undefined&&Number.isSafeInteger(n)?[[k,n]]:[];}));
-   return {id:"activity-"+utcDay(dateStart),capturedAt:time,dateStart,day:utcDay(dateStart),observedThrough:through,complete:true,coverage,counts,gymEnergy:energy,unknownGymEnergy:unknown,ecstasyGymSequences:sequences};
+   const gymByStat=Object.fromEntries(GYM_STATS.flatMap(k=>{const s=rec(rec(r.gymByStat)?.[k]),records=finite(s?.records),knownEnergy=finite(s?.knownEnergy),energySamples=finite(s?.energySamples);return records!==undefined&&knownEnergy!==undefined&&energySamples!==undefined&&[records,knownEnergy,energySamples].every(Number.isSafeInteger)&&records>=energySamples?[[k,{records,knownEnergy,energySamples}]]:[];}));
+   return {id:"activity-"+utcDay(dateStart),capturedAt:time,dateStart,day:utcDay(dateStart),observedThrough:through,complete:true,coverage,counts,gymEnergy:energy,unknownGymEnergy:unknown,ecstasyGymSequences:sequences,gymByStat};
+ }
+ if(kind==="crimeEvidence"){
+   const evidence=sanitizeCrimeEvidence(r);if(!evidence||!evidence.complete||evidence.observedThrough!==evidence.dateStart+86400000-1000)return;
+   return {...evidence,id:"crime-evidence-"+evidence.day,capturedAt:time};
  }
  if(kind==="crime"){
    const counts=crimeCounters({criminalrecord:{...rec(r.counts),version:r.version}});if(!counts)return;
@@ -65,7 +71,7 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
    return {id:i,capturedAt:time,itemId,price,quantity:qty};
  }
 }
-const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000,activity:90,crime:365};
+const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000,activity:90,crime:365,crimeEvidence:90};
 function validOwner(owner:number){if(!Number.isSafeInteger(owner)||owner<=0)throw new Error("Verified account required.");}
 export async function historyList(owner:number,kind:HistoryKind):Promise<HistoryRecord[]> {
  validOwner(owner);const d=await db();
@@ -105,6 +111,8 @@ export async function captureHistory(owner:number,core:Sections,extra:Sections) 
  }
  const crime=extra.criminalrecord;
  if(fresh(crime,now,60*60_000)){const counts=crimeCounters(body(crime));if(counts)values.push(historyPut(owner,"crime",{id:"day-"+utcDay(crime.updatedAt),capturedAt:crime.updatedAt,version:"v2",counts}));}
+ const evidence=extra.crimeYesterday;
+ if(fresh(evidence,now,3*3600_000)){const d=sanitizeCrimeEvidence(evidence.data);if(d&&d.complete&&d.observedThrough===d.dateStart+86400000-1000)values.push(historyPut(owner,"crimeEvidence",{...d,id:"crime-evidence-"+d.day,capturedAt:evidence.updatedAt}));}
  const journal=extra.activityYesterday;
  if(fresh(journal,now,2*3600_000)){
    const d=journal.data as ActivityDay;

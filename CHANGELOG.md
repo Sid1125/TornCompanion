@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.11 — In-flow review, selected crime evidence and account safety
+
+- Exact-label API-only native row projections with visible/focused route adapters, duplicate suppression, rerender cleanup, isolated styling, keyboard review and heading-panel fallback.
+- Optional selected crime outcome journal (seven confirmed ID/title pairs), explicit matched cash/nerve samples, selected coverage and bounded account-local daily aggregates; no raw log persistence.
+- Merit allocation scenarios, per-stat observed gym expenditure and sample counts, current-flight method/duration, cash-reserve-aware education, personal OC gear and elapsed mission blockers.
+- Per-account guided jump preferences, guarded legacy migration, serialized credential changes, invalid core schema preservation and redacted advanced inspection.
+- Pinned shortcuts, compact placement and updated onboarding/compatibility guidance. Reproducible ZIP assembly and browser badge interaction tests; no added manifest permission or game action.
+
+
 ## 1.0.0-rc.10 — Cash allocation, trade review and goal paths
 
 - Wallet-only ordered virtual allocation: hard floor and jump, optional wallet target, explicitly selected stock goal, then discretionary cash. Consistent stock, watch, market, travel and bank funding; unknown costs block spending claims.

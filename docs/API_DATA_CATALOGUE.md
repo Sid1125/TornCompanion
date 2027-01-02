@@ -35,3 +35,14 @@ Missing data is shown as unavailable. Education, stock, travel, museum and merit
 The journal requests only catalogue-confirmed IDs matching exact supported gym, Xanax/Ecstasy use and energy/nerve refill titles. It intersects custom log permissions before sending requests. It does not request all logs or any target player, transfers or messages. Each UTC day is bounded to three 100-row pages, using the documented nanostamp cursor without following returned URLs. Exact titles and dynamic numeric energy fields may vary; unrecognized rows and missing energy are reported incomplete, not counted as zero. Only derived counts, observed energy, recent selected event kind/time, and coverage leave the reader; complete prior-day aggregates only are eligible for archival. An Ecstasy→gym time sequence is not proof of a Happy Jump.
 
 Historical queries request at most ten canonical stat names. Baselines are dates 7/30 days before the current UTC day; the server chooses the actual historic observation. Comparisons require two valid different timestamps. Merit pace estimates additionally require exact award description, target, category and current-counter agreement, a positive measured pace and a recent current sample.
+
+### RC11 additional projection / selected-log coverage
+
+| Purpose | Same documented GET resource | Freshness / constraints |
+|---|---|---|
+| Optional crime outcome observations | /v2/user/log with explicit log IDs, from/to and nanostamp | 10 min current day, 2 h previous day; 3 × 100 records maximum; catalogue and key-scope intersection |
+| Merit allocation | Existing /v2/user/merits and /v2/torn/merits | Reconcile spent points against levels; no assumption of missing zero levels unless reconciled |
+| Observed flight | Existing /v2/user/travel | Current departed_at, arrival_at and recognized method only; no future method eligibility |
+| Native row projection | Existing cached selections only | No DOM-triggered reads or new endpoint; exact visible labels only |
+
+References: [official API schema](https://www.torn.com/swagger/openapi.json), [key permissions](https://www.torn.com/api.html), [Torn scripting rules](https://www.torn.com/forums.php?p=threads&t=16037108), [merit reference](https://wiki.torn.com/wiki/Merit). Dynamic selected-log payloads are not a stable typed general schema; unsupported families/fields are unknown rather than inferred. Public evidence for recognized pairs is used only to support the bounded parser, not to request other players' information.

@@ -78,8 +78,8 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(alarms.has("tc-auto:jump")).toBe(true);
   const beforeProfile=await send({type:"COMPANION_PROFILE",action:"get"});
   expect(beforeProfile.profile).toMatchObject({revision:0,focus:"balanced"});
-  const saved=await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{...beforeProfile.profile,focus:"training",keepIds:[206],watch:[{id:206,buyBelow:900000}],apiKey:fixtureKey}});
-  expect(saved).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206]}});
+  const saved=await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{...beforeProfile.profile,focus:"training",keepIds:[206],watch:[{id:206,buyBelow:900000}],jump:{enabled:true,target:12500},apiKey:fixtureKey}});
+  expect(saved).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206],jump:{target:12500}}});
   expect(JSON.stringify(saved)).not.toContain(fixtureKey);
   expect(await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{focus:"money"}})).toMatchObject({ok:false,profile:{revision:1,focus:"training"}});
   expect((await send({type:"COMPANION_GET_STATUS"})).profile).toMatchObject({revision:1,focus:"training"});
@@ -113,7 +113,16 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:false});
   // The same verified account restores its own preferences after reconnect.
   expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
-  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206]}});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206],jump:{target:12500}}});
+  // A second verified owner must not inherit the first owner's preferences or history.
+  await send({type:"COMPANION_CLEAR_KEY"});
+  all["key/info"].info.user.id=987655;
+  expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:0,focus:"balanced",keepIds:[],jump:undefined}});
+  await send({type:"COMPANION_CLEAR_KEY"});
+  all["key/info"].info.user.id=987654;
+  expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,jump:{target:12500}}});
   await send({type:"COMPANION_CLEAR_KEY"});
  }finally{clock.mockRestore();vi.unstubAllGlobals();}
 });

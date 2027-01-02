@@ -8,6 +8,8 @@ import type { ActivityDay } from "../api/activity";
 export type ActivityObservation=Omit<ActivityDay,"events"|"pages">&{id:string;capturedAt:number};
 export const listActivityHistory=()=>call<ActivityObservation[]>("list","activity");
 export type {CrimeObservation} from "../api/progress-path";
+export type CrimeEvidenceObservation=import("../api/crime-evidence").CrimeEvidence&{id:string;capturedAt:number};
+export const listCrimeEvidence=()=>call<CrimeEvidenceObservation[]>("list","crimeEvidence");
 export const listCrimeHistory=()=>call<import("../api/progress-path").CrimeObservation[]>("list","crime");
 export interface SkillObservation {id:string;capturedAt:number;skills:Record<string,number>}
 async function call<T>(action:string,kind?:HistoryKind,record?:unknown):Promise<T> {

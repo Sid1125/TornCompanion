@@ -18,11 +18,14 @@ export const ACTIVITY_KINDS:ActivityKind[]=["gym","xanax","ecstasy","energyRefil
 export const ACTIVITY_LABELS:Record<ActivityKind,string>={gym:"Gym training",xanax:"Xanax use",ecstasy:"Ecstasy use",energyRefill:"Energy refill",nerveRefill:"Nerve refill"};
 export interface LogType {id:number;kind:ActivityKind;title:string}
 export interface ActivityCoverage {kind:ActivityKind;available:boolean}
-export interface ActivityEvent {at:number;kind:ActivityKind;energy?:number}
+export type GymStat="strength"|"speed"|"defense"|"dexterity";
+export const GYM_STATS:GymStat[]=["strength","speed","defense","dexterity"];
+export interface ActivityEvent {at:number;kind:ActivityKind;energy?:number;stat?:GymStat}
+export interface GymStatEvidence{records:number;knownEnergy:number;energySamples:number}
 export interface ActivityDay {
  day:string; dateStart:number; observedThrough:number; complete:boolean; coverage:ActivityCoverage[];
  counts:Partial<Record<ActivityKind,number>>; gymEnergy:number; unknownGymEnergy:number;
- events:ActivityEvent[]; ecstasyGymSequences:number; pages:number;
+ events:ActivityEvent[]; ecstasyGymSequences:number; pages:number; gymByStat?:Partial<Record<GymStat,GymStatEvidence>>;
 }
 function classify(title:string):ActivityKind|undefined{
  const t=title.trim().toLowerCase().replace(/\s+/g," ");
@@ -64,7 +67,8 @@ export function activityPage(raw:unknown,types:LogType[],from:number,to:number):
    // Details/data are dynamic; only the explicitly observed numeric energy_used
    // field is interpreted. Never use absent fields as 0 or guess train gains.
    const n=nm(obj(row?.data)?.energy_used), energy=t.kind==="gym"&&n!==undefined&&n>0&&Number.isSafeInteger(n)?n:undefined;
-   return [{sourceId,at:ts*1000,kind:t.kind,energy}];
+   const stat=t.kind==="gym"?GYM_STATS.find(s=>String(d.title).toLowerCase().replace("defence","defense").trim()==="gym train "+s):undefined;
+   return [{sourceId,at:ts*1000,kind:t.kind,energy,stat}];
  });
  const cursor=typeof meta?.nanostamp==="string"&&/^\d{1,30}$/.test(meta.nanostamp)?meta.nanostamp:undefined;
  // The official log API uses prev for moving backwards through time.
@@ -75,18 +79,19 @@ export function summarizeActivity(events:PrivateEvent[],coverage:ActivityCoverag
  const unique=[...new Map(events.map(e=>[e.sourceId,e])).values()].sort((a,b)=>a.at-b.at);
  const counts:ActivityDay["counts"]={};
  for(const {kind,available} of coverage)if(available&&complete)counts[kind]=0;
- let gymEnergy=0,unknownGymEnergy=0,ecstasyGymSequences=0,ecstasyAt:number|undefined;
+ const gymByStat:Partial<Record<GymStat,GymStatEvidence>>={};let gymEnergy=0,unknownGymEnergy=0,ecstasyGymSequences=0,ecstasyAt:number|undefined;
  for(const e of unique){
    counts[e.kind]=(counts[e.kind]??0)+1;
    if(e.kind==="ecstasy")ecstasyAt=e.at;
    if(e.kind==="gym"){
+     if(e.stat){const s=gymByStat[e.stat]??{records:0,knownEnergy:0,energySamples:0};s.records++;if(e.energy!==undefined){s.knownEnergy+=e.energy;s.energySamples++;}gymByStat[e.stat]=s;}
      if(e.energy!==undefined)gymEnergy+=e.energy;else unknownGymEnergy++;
      if(ecstasyAt!==undefined&&e.at>ecstasyAt&&e.at-ecstasyAt<=15*60_000){ecstasyGymSequences++;ecstasyAt=undefined;}
    }
  }
  return {day:utcDay(dateStart),dateStart,observedThrough,complete,coverage,counts,gymEnergy,unknownGymEnergy,
   // Sequence is evidence only; no inference of happy amount or completed jump.
-  ecstasyGymSequences,pages,events:unique.slice(-24).reverse().map(({at,kind,energy})=>({at,kind,energy}))};
+  ecstasyGymSequences,pages,gymByStat,events:unique.slice(-24).reverse().map(({at,kind,energy,stat})=>({at,kind,energy,stat}))};
 }
 export interface StatObservation {name:string;value:number;timestamp:number}
 export function normalizeStats(raw:unknown,requested:string[]):StatObservation[]{

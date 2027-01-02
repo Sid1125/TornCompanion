@@ -43,6 +43,14 @@ export function tripConflicts(core:Sections,jump:JumpGuide,queue:CompanionAction
   warnings.push(a.title+" falls within the estimated trip.");
  return [...new Set(warnings)];
 }
+/** In-flight scheduled duration from own fresh API timestamps; not a
+ * completed trip or proof that the same method will be available next trip. */
+export function observedFlight(core:Sections,now:number){
+ const t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined;
+ const depart=num(t?.departed_at),arrive=num(t?.arrival_at),left=num(t?.time_left);
+ if(!t||typeof t.destination!=="string"||typeof t.method!=="string"||!["Standard","Airstrip","Business","Business Class","Private","Private Jet"].includes(t.method)||depart===undefined||arrive===undefined||left===undefined||left<=0||depart*1000>now+5000||arrive<=depart||arrive-depart>24*3600||arrive*1000<now)return;
+ return {destination:t.destination,method:t.method,minutes:(arrive-depart)/60,departAt:depart*1000,arrivalAt:arrive*1000};
+}
 export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;warnings:string[]}
 export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0,spendingOverride?:SpendingCapacity):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
  const spending=spendingOverride??spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;

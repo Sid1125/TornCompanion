@@ -1,4 +1,7 @@
-# Torn Companion — Intelligent Companion v1.0 RC10
+# Torn Companion — Intelligent Companion v1.0 RC11
+
+RC11 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -6,7 +9,15 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.10**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.11**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC11 — in-flow assistance and account evidence
+
+- Compact in-row badges where a supported, visible native label exactly matches a fresh API-backed model; manual review buttons only. Ambiguous/unsupported layouts keep the existing 18 page-context panels. Panel compact mode, six configurable pinned shortcuts, and per-page switches.
+- Optional selected crime outcome observations: recognized attempt types, success/failure/critical counts, explicit cash and nerve sample counts, matched cash-per-nerve and explicit unique-outcome flags. Disposal and one explicitly recognized Burglary action family are named; everything else is unclassified. No assumed net profit or unseen attempts. Off by default.
+- Merit allocation comparisons use reconciled available/spent points, actual levels, triangular incremental cost and published effects. Alternatives not an automatic spend or reset.
+- Retain the prior account observations on a malformed core response; clearer jump blockers; isolate jump preferences by verified account with explicit legacy adoption; personal OC slot and protection; funding-aware education and jump recovery actions. Travel shows observed current-flight method and duration only if established by the API.
+- See [roadmap](docs/PUBLIC_RELEASE_ROADMAP.md), [validation status](docs/DEVELOPMENT_STATUS.md) and [compatibility](docs/COMPATIBILITY_MATRIX.md) for coverage and limitations.
 
 ## What changed in RC10 — Goal paths and cash allocation
 

@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.10
+# Live-account acceptance gate — 1.0.0-rc.11
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -58,3 +58,14 @@ Release only after installed browser and live account checks, fixing any blockin
 - [ ] On Item Market test quote-backed trade review, invalid/excess quantity, hypothetical sale price, standard tax, break-even, downside, and protected owned stock. Compare manual shop availability independently; do not buy/sell solely for acceptance.
 - [ ] Confirm Crimes 2.0 current counters match API and history begins collecting attributed account snapshots. Comparisons should remain unavailable until appropriately spaced observations exist; no v1 reset or missing data interpreted as growth.
 - [ ] Set optional training-stat target. Conditional duration appears only with fresh live stats and positive 7/30-day counter intervals. Check actual dates, disable historical comparisons, restore preferred settings.
+
+## RC11 added acceptance scenarios (manual; pending)
+
+- [ ] With the same unpacked directory, upgrade and reload Torn. Verify guided jump preferences on the same verified account; explicit import only for legacy settings you own. Disconnect and connect another consenting account and compare the default profile, history, alerts and cached observations without disclosing any secret. Return to the first account and verify its preferences return.
+- [ ] Open the supported native pages in a real Torn profile with TornTools and CAT enabled separately and together. Check visible matching labels, exact facts (owned, needed, protected, quote age, incremental shares/shortfall, remaining honors, course prerequisites, skill, bank/travel timing). A nonmatching layout should keep the panel, not annotate the wrong row. Tab to Review, press Enter and ensure no native action occurs. Scroll, navigate, back/forward, rerender, switch tabs and minimize; badges disappear when unfocused and reappear at most once. Test light/dark and widths 360/768/1440; disable badge and module switches if collision occurs.
+- [ ] Choose education with no unreserved cash, a missing OC item and an elapsed mission: verify specific blocker, no false completion or immediate spending prompt. Stack energy while jump supplies are missing; compare preparation funding with protected inventory and cash floor. Confirm notification category toggles and deduping.
+- [ ] Keep selected crime evidence off initially. Enable with a consenting Full/Custom log scope, compare exact returned recognized attempts and outcomes under the selected IDs, actual sample counts, same-record cash and nerve, and partial/unknown labels. Repeat reduced/denied scope and opt-out. Never share raw logs. No resources need be consumed to test this.
+- [ ] In Training compare per-stat energy samples only against matching gym records; compare observed stat changes with timestamps, not estimated gains from unrelated actions. In Travel check current flight departure/arrival/method against personal actual flight, not as a prediction of future cost/stock.
+- [ ] In Merits compare available and spent points with current upgrade levels, the next-level increment and scenario cost. Unknown/inconsistent data disables advice; no merits need be spent.
+- [ ] Reproduce the old sync symptom if possible; share only redacted endpoint, code, timestamp and expected state, not key or full response. Check stale cache, retries, cold start, inactive tab, low budget, no faction/job and small wallet.
+- [ ] Run Chrome, Brave, Edge on separate consenting normal profiles if available (see compatibility matrix). Document exact browser and extension versions and tested/missing scenarios. Do not distribute to store or label v1.0 complete before these gates and explicit approval.

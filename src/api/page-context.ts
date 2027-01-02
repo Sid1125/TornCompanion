@@ -1,4 +1,5 @@
 /** Contextual UI routing and read-only projections. No DOM content is inspected here. */
+import {observedFlight} from "./travel-planning";
 import {capitalPlan,stockBudget} from "./capital-plan";
 import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
 import type {InlineModule} from "./account-settings";
@@ -136,7 +137,7 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    const ep=educationPlan(data("education"),data("educationCatalogue",48*HOUR));
    m.metrics=[metric("Completed courses",n(ep?.completed)),metric("Wallet",cash(wallet)),metric("Current course",ep?.currentName??(ep?.idle?"Idle":"Unavailable"),ep?.currentUntil?time(ep.currentUntil,now):undefined)];
    m.notice=ep?.idle?"Education slot idle":ep?.currentName??"Education status unavailable";
-   if(ep?.idle){m.rows=ep.eligible.slice(0,4).map(c=>({id:String(c.id),label:c.name,detail:c.subject+" · "+(c.duration!==undefined?formatDuration(c.duration)+" base duration":"Duration unavailable"),value:cash(c.cost)+(wallet===undefined?" · wallet unknown":wallet<c.cost?" · shortfall":" · within wallet")}));m.detail="Prerequisites verified; confirm actual enrollment cost and duration in Torn.";}
+   if(ep?.idle){const budget=capitalPlan(core,extra,jump,profile,now).discretionary.available;m.rows=ep.eligible.slice(0,4).map(c=>({id:String(c.id),label:c.name,detail:c.subject+" · "+(c.duration!==undefined?formatDuration(c.duration)+" base duration":"Duration unavailable"),value:cash(c.cost)+(budget===undefined?" · reserve budget unknown":budget<c.cost?" · funding shortfall":" · within reserve budget")}));m.detail="Prerequisites verified; confirm actual enrollment cost and duration in Torn.";}
    else m.rows=tasks(["education"]);track(extra.education);break;
   }
   case "crimes":{
@@ -162,6 +163,7 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
     const free=slots.filter(s=>rec(s)?.item===null).length;
     m.metrics.push(metric("Free carry slots",n(free),n(slots.length)+" observed slots"));
    }else if(num(capacity?.base)!>=0&&num(capacity?.special)!>=0)m.metrics.push(metric("Reported capacity",n(num(capacity?.base)!+num(capacity?.special)!),"Free slots unknown"));
+   const flight=observedFlight(core,now);if(flight)m.metrics.push(metric("Observed flight",flight.method,formatDuration(flight.minutes*60)+" scheduled one-way · API timestamps"));
    m.notice="Travel status";m.detail="No foreign shop availability or flight profitability is assumed."+(carry?" Travel inventory is synced.":" Travel inventory unavailable.");track(core.travel);break;
   }
   case "museum":{

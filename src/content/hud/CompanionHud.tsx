@@ -5,6 +5,8 @@ import type {TrainingSnapshot,FinanceSnapshot} from "../../shared/history-client
 import {DEFAULT_PROFILE,normalizeProfile,toggleKeep,MAX_KEEP,FOCUS_LABELS,type GoalProfile} from "../../api/goal-profile";
 import {FocusPicker,GoalSettings,GoalProgressCards,TrainingDirectionCard,SpendingCard,PersonalWatchlist} from "./GoalPanel";
 import {capitalPlan,stockBudget} from "../../api/capital-plan";
+import {MeritAllocation} from "./MeritAllocation";
+import {CrimeEvidencePanel} from "./CrimeEvidence";
 import {QuickNavigation} from "./QuickNavigation";
 import { ContextualCompanion } from "../ContextualCompanion";
 import type { ContextView } from "../../api/page-context";
@@ -32,7 +34,7 @@ import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
 import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
-import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory,listCrimeEvidence, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
 import { body, HAPPY_CATEGORIES, rec, num, staleObservations, type Sections } from "../../api/account-sync";
 import { DEFAULT_SETTINGS, INLINE_MODULES, INLINE_LABELS, inlinePreset, type CompanionSettings } from "../../api/account-settings";
@@ -113,6 +115,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [reminders,setReminders]=useState<Record<string,ReminderRecord>>({});
   const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
   const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
+  const [crimeEvidenceHistory,setCrimeEvidenceHistory]=useState<import("../../shared/history-client").CrimeEvidenceObservation[]>([]);
   const [crimeHistory,setCrimeHistory]=useState<CrimeObservation[]>([]);
   const [activityHistory,setActivityHistory]=useState<ActivityObservation[]>([]);
   const [trainingRecords,setTrainingRecords]=useState<TrainingSnapshot[]>([]),[financeRecords,setFinanceRecords]=useState<FinanceSnapshot[]>([]);
@@ -129,6 +132,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [happyData,setHappyData]=useState<unknown>();
   const [autoLoading,setAutoLoading]=useState(false);
   const [prefsReady,setPrefsReady]=useState(false);
+  const [legacyJumpPrefs,setLegacyJumpPrefs]=useState<JumpPreferences>();
   const refreshLock=useRef(false);
   const extraLock=useRef(false);
   const quoteLock=useRef(false);
@@ -266,9 +270,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     chrome.storage.local.get(["activeJump","meritCandidates","moneyOpportunities","happyPreferences"]).then(result => {
       if (Array.isArray(result.meritCandidates)) setMeritCandidates(result.meritCandidates);
       if (Array.isArray(result.moneyOpportunities)) setMoneyOpportunities(result.moneyOpportunities);
-      const pref=jumpPreferences(result.happyPreferences);
-      setGuidePrefs(pref);setHappyTarget(pref.target);setHappyMultiplier(pref.multiplier);setEcstasyEnabled(pref.ecstasy);
-      setPrefsReady(true);
+      if(result.happyPreferences)setLegacyJumpPrefs(jumpPreferences(result.happyPreferences));
       if (result.activeJump) {
         setProgress(result.activeJump);
         setSelectedPreset(result.activeJump.presetId);
@@ -278,7 +280,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function refreshHistory(){
     const current=epoch.current;
-    const [j,g,t,f,q,k,a,c]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory(),listCrimeHistory()]);
+    const [j,g,t,f,q,k,a,c,ce]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory(),listCrimeHistory(),listCrimeEvidence()]);
     if(current!==epoch.current)return;
     if(j.status==="fulfilled")setJumpHistory(j.value);
     if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
@@ -294,7 +296,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(q.status==="fulfilled")setQuoteHistory(q.value);
     if(k.status==="fulfilled")setSkillHistory(k.value);
     if(a.status==="fulfilled")setActivityHistory(a.value);
-    if(c.status==="fulfilled")setCrimeHistory(c.value);
+    if(c.status==="fulfilled")setCrimeHistory(c.value);if(ce.status==="fulfilled")setCrimeEvidenceHistory(ce.value);
   }
   async function refreshStatus(){
     try{const e=epoch.current,r=await send({type:"COMPANION_GET_STATUS"});if(e!==epoch.current)return;acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
@@ -329,15 +331,16 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   useEffect(()=>{const listener=(changes:Record<string,chrome.storage.StorageChange>,area:string)=>{if(area==="local"&&changes["tc:settings"])setSettings(changes["tc:settings"].newValue??DEFAULT_SETTINGS);
     if(area==="local"&&changes["tc:profile-revision"])void refreshStatus();
     if(area==="local"&&changes.hudDock)setDock(changes.hudDock.newValue==="left"?"left":"right");
-    if(area==="local"&&changes.happyPreferences){const p=jumpPreferences(changes.happyPreferences.newValue);setGuidePrefs(p);setHappyTarget(p.target);setHappyMultiplier(p.multiplier);setEcstasyEnabled(p.ecstasy);}
+
     if(area==="local"&&changes["tc:connection-state"]){const state=changes["tc:connection-state"].newValue;
       if(state?.connected===false)resetAccountView();
       else if(state?.connected===true){setConnected(true);connectedRef.current=true;}
     }};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{const p=jumpPreferences(profile.jump);setGuidePrefs(p);setHappyTarget(p.target);setHappyMultiplier(p.multiplier);setEcstasyEnabled(p.ecstasy);setPrefsReady(profileReady);},[profile.jump,profileReady]);
   function changeJumpPrefs(next:JumpPreferences){
-    const pref=jumpPreferences(next);setGuidePrefs(pref);setHappyTarget(pref.target);setHappyMultiplier(pref.multiplier);setEcstasyEnabled(pref.ecstasy);
-    void chrome.storage.local.set({happyPreferences:pref});
+    const pref=jumpPreferences(next);if(!profileReady||profileBusy||JSON.stringify(pref)===JSON.stringify(guidePrefs))return;
+    void saveProfile({...profile,jump:pref});
   }
   async function changeSettings(next:CompanionSettings){
     setSettings(next);const r=await send({type:"COMPANION_SETTINGS",settings:next});if(r.settings)setSettings(r.settings);
@@ -357,8 +360,8 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   }
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
-    setProfile(DEFAULT_PROFILE);setProfileReady(false);setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setProfile(DEFAULT_PROFILE);setProfileReady(false);setPrefsReady(false);setGuidePrefs(jumpPreferences(undefined));setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
@@ -664,7 +667,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function clearLocalProgress() {
     if (!window.confirm("Delete private history for your currently connected Torn account (including snapshots, skills and quotes)? This cannot be undone.")) return;
-    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setActivityHistory([]);
+    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setActivityHistory([]);
     await chrome.storage.local.remove("activeJump");
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
@@ -795,7 +798,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const todayJournal=settings.activityLogs&&rawJournal?.ok&&(rawJournal.data as ActivityDay)?.day===utcDay(clockNow)?rawJournal.data as ActivityDay:undefined;
   const typicalGym=useMemo(()=>personalGymBaseline(activityHistory,utcDay(clockNow)),[activityHistory,utcDay(clockNow)]);
   const knownGymEnergy=todayJournal&&(todayJournal.gymEnergy>0||todayJournal.complete&&todayJournal.coverage.some(c=>c.kind==="gym"&&c.available)&&todayJournal.unknownGymEnergy===0)?todayJournal.gymEnergy:undefined;
-  const jumpGuide=useMemo(()=>withJumpRun(deriveJumpGuide(sections??{},extraSections,guidePrefs,clockNow,profile.cashFloor),jumpRun),[sections,extraSections,guidePrefs,jumpRun,profile.cashFloor,Math.floor(clockNow/5000)]);
+  const jumpGuide=useMemo(()=>withJumpRun(deriveJumpGuide(sections??{},extraSections,profileReady?guidePrefs:{...guidePrefs,enabled:false},clockNow,profile.cashFloor),jumpRun),[sections,extraSections,guidePrefs,jumpRun,profile.cashFloor,profileReady,Math.floor(clockNow/5000)]);
   const monitoring=settings.autoSync&&settings.notifications&&settings.jumpMonitoring&&settings.alerts.jump!==false;
   const guideProps={guide:jumpGuide,prefs:guidePrefs,now:clockNow,change:changeJumpPrefs,next:async()=>{const r=await send({type:"COMPANION_JUMP_NEXT"});if(r.ok)setJumpRun(undefined);},monitoring};
   const queue=useMemo(()=>deriveActionQueue(sections??{},extraSections,jumpGuide,clockNow,profile),[sections,extraSections,jumpGuide,profile,Math.floor(clockNow/5000)]);
@@ -825,7 +828,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     else void send({type:"COMPANION_OPEN_WORKSPACE",view});
   };
   return (<>
-    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} profile={profile} profileReady={profileReady} profileBusy={profileBusy} saveProfile={saveProfile} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
+    {!workspace&&<ContextualCompanion enabled={settings.inlinePages!==false} modules={settings.inlineModules} nativeBadges={settings.nativeBadges!==false} compact={settings.compactMode===true} autoSync={settings.autoSync} connected={connected} loading={loading||autoLoading} core={sections??{}} extra={extraSections} jump={jumpGuide} queue={queue} now={clockNow} profile={profile} profileReady={profileReady} profileBusy={profileBusy} saveProfile={saveProfile} open={openContext} quote={loadMarketQuote} quoteLoading={marketLoadingId}/>}
     <aside className={"tc-hud"+(workspace?" tc-workspace":" tc-dock-"+dock)} aria-label="Torn Companion" onWheel={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"&&!workspace){if(tab!=="home")setTab("home");else setExpanded(false);}}}>
       {!workspace&&<button className="tc-pill" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} style={{ pointerEvents: "auto" }}>
         <span className={connected ? "tc-dot tc-dot-live" : "tc-dot"} /> <span>Companion</span>{jumpGuide.ready&&<span className="tc-jg-pill-ready">Jump ready</span>}{snapshot?.bars.energy&&<span className="tc-pill-metric">E {snapshot.bars.energy.current}</span>}<span aria-hidden>{expanded ? "⌃" : "⌄"}</span>
@@ -851,14 +854,16 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {connected&&<button className="tc-secondary" onClick={disconnect}>Disconnect & clear account cache</button>}
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
               {connected&&<GoalSettings {...goalProps}/>}
+              {connected&&legacyJumpPrefs&&!profile.jump&&<button className="tc-secondary" disabled={!profileReady||profileBusy} onClick={()=>{if(window.confirm("Adopt your old shared Happy Jump preferences for this verified account?"))void saveProfile({...profile,jump:legacyJumpPrefs});}}>Import older shared jump preferences</button>}
               <label className="tc-step"><input type="checkbox" checked={settings.inlinePages!==false} onChange={e=>void changeSettings({...settings,inlinePages:e.target.checked})}/>Show companion inside supported Torn pages</label>
-              <details className="tc-advanced"><summary>In-page modules & compatibility</summary><p className="tc-muted">Presets change placement only, not the underlying account sync. Other independent extensions share Torn's user-level request cap; reduce the Companion budget if using several tools.</p><div className="tc-plan-input-grid">{(["all","trainer","money","minimal"] as const).map(p=><button key={p} className="tc-secondary" onClick={()=>void changeSettings({...settings,inlineModules:inlinePreset(p)})}>{p==="all"?"All pages":p==="trainer"?"Trainer":p==="money"?"Trader":"Minimal"}</button>)}</div>
+              <label className="tc-step"><input type="checkbox" checked={settings.compactMode===true} onChange={e=>void changeSettings({...settings,compactMode:e.target.checked})}/>Compact in-page panels (collapsed initially)</label><label className="tc-step"><input type="checkbox" checked={settings.nativeBadges!==false} onChange={e=>void changeSettings({...settings,nativeBadges:e.target.checked})}/>In-row companion badges (actively viewed pages only)</label><details className="tc-advanced"><summary>In-page modules & compatibility</summary><p className="tc-muted">Presets change placement only, not the underlying account sync. Other independent extensions share Torn's user-level request cap; reduce the Companion budget if using several tools.</p><div className="tc-plan-input-grid">{(["all","trainer","money","minimal"] as const).map(p=><button key={p} className="tc-secondary" onClick={()=>void changeSettings({...settings,inlineModules:inlinePreset(p)})}>{p==="all"?"All pages":p==="trainer"?"Trainer":p==="money"?"Trader":"Minimal"}</button>)}</div>
               {INLINE_MODULES.map(k=><label className="tc-step" key={k}><input type="checkbox" checked={settings.inlineModules?.[k]!==false} disabled={settings.inlinePages===false} onChange={e=>void changeSettings({...settings,inlineModules:{...settings.inlineModules,[k]:e.target.checked}})}/>{INLINE_LABELS[k]}</label>)}</details>
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
               <label className="tc-step"><input type="checkbox" checked={settings.jumpMonitoring} disabled={!settings.autoSync||!settings.notifications} onChange={e=>void changeSettings({...settings,jumpMonitoring:e.target.checked})}/>Check Happy Jump even when Torn is closed</label>
-              <div className="tc-action-buttons"><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:false,progressSync:false})}>Basic reads</button><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:true,progressSync:true})}>Detailed insights</button></div><small>Basic reads skips optional activity-log and historical progress queries. Detailed insights enables both when the key permits.</small>
+              <div className="tc-action-buttons"><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:false,crimeEvidence:false,progressSync:false})}>Basic reads</button><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:true,progressSync:true})}>Detailed insights</button></div><small>Basic reads skips optional activity-log and historical progress queries. Detailed insights enables both when the key permits.</small>
               <label className="tc-step"><input type="checkbox" checked={settings.activityLogs} onChange={e=>void changeSettings({...settings,activityLogs:e.target.checked})}/>Selected activity journal (Full / Custom key)</label>
+              <label className="tc-step"><input type="checkbox" disabled={!settings.activityLogs} checked={settings.crimeEvidence===true} onChange={e=>void changeSettings({...settings,crimeEvidence:e.target.checked})}/>Selected crime outcome evidence (optional Full / Custom log reads)</label>
               <label className="tc-step"><input type="checkbox" checked={settings.progressSync} onChange={e=>void changeSettings({...settings,progressSync:e.target.checked})}/>Historical progress comparisons</label>
               <label className="tc-step"><input type="checkbox" checked={settings.notifications} onChange={e=>void changeSettings({...settings,notifications:e.target.checked})}/>Notifications enabled</label>
               <label className="tc-step"><input type="checkbox" checked={settings.quietEnabled} onChange={e=>void changeSettings({...settings,quietEnabled:e.target.checked})}/>Quiet hours (device time)</label>
@@ -869,7 +874,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <label className="tc-label">Companion requests / minute<input className="tc-input" type="number" min="10" max="70" value={settings.budget} onChange={e=>void changeSettings({...settings,budget:Number(e.target.value)})}/></label>
               </details>
               <details className="tc-advanced"><summary>Private history & sync health</summary>
-                <HealthPanel health={health} now={clockNow}/><details className="tc-advanced"><summary>Redacted response shapes</summary>{Object.entries({...sections,...extraSections}).map(([k,r])=><div key={k} className="tc-health-row"><span>{k}</span><small>{r.ok?"Fields: "+Object.keys(rec(r.data)??{}).filter(k=>!/key|token|auth|secret/i.test(k)).join(", "):"Unavailable"}</small></div>)}</details><details className="tc-advanced"><summary>Inspect redacted local response (advanced)</summary><label className="tc-label">Selection<select className="tc-input" value={diagnosticSection} onChange={e=>setDiagnosticSection(e.target.value)}>{Object.keys({...sections,...extraSections}).filter(k=>!k.startsWith("activity")).map(k=><option key={k}>{k}</option>)}</select></label><div className="tc-raw-data"><pre>{pretty(body({...sections,...extraSections}[diagnosticSection]))}</pre></div></details><button className="tc-secondary" onClick={()=>void clearLocalProgress()}>Clear local history and snapshots</button>
+                <HealthPanel health={health} now={clockNow}/><details className="tc-advanced"><summary>Redacted response shapes</summary>{Object.entries({...sections,...extraSections}).map(([k,r])=><div key={k} className="tc-health-row"><span>{k}</span><small>{r.ok?"Fields: "+Object.keys(rec(r.data)??{}).filter(k=>!/key|token|auth|secret/i.test(k)).join(", "):"Unavailable"}</small></div>)}</details>{workspace&&<details className="tc-advanced"><summary>Inspect redacted local response (advanced)</summary><label className="tc-label">Selection<select className="tc-input" value={diagnosticSection} onChange={e=>setDiagnosticSection(e.target.value)}>{Object.keys({...sections,...extraSections}).filter(k=>!k.startsWith("activity")&&!k.startsWith("crime")).map(k=><option key={k}>{k}</option>)}</select></label><div className="tc-raw-data"><pre>{pretty(body({...sections,...extraSections}[diagnosticSection]))}</pre></div></details>}<button className="tc-secondary" onClick={()=>void clearLocalProgress()}>Clear local history and snapshots</button>
                 <button className="tc-secondary" disabled={!connected} onClick={()=>void migrateHistory()}>Import older history from this surface</button>
                 {migrationMessage&&<p className="tc-muted">{migrationMessage}</p>}
                 <p className="tc-muted">New observations are stored by verified Torn account in the extension only. Import is optional; open both HUD and workspace to recover old origin-specific records.</p>
@@ -887,13 +892,13 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {best&&best.id!=="jump"?<ActionCard action={best} open={()=>go(best.view)}/>:!best?<p className="tc-muted">{snapshot?"No immediate verified action.":"Waiting for account readings."}</p>:null}
               {prefsReady&&<HappyJumpGuide {...guideProps} compact open={()=>setTab("jump")}/>}
               <section className="tc-alert-preview"><div className="tc-items-heading"><strong>Alerts</strong><button className="tc-secondary" onClick={()=>setTab("daily")}>All alerts {alerts.length} →</button></div>{alerts.filter(r=>r.id!=="jump").slice(0,2).map(r=><button key={r.id} className="tc-alert-line" onClick={()=>setTab("daily")}>{r.label}<span>{r.dueAt<=clockNow?"Due":"Soon"}</span></button>)}{!alerts.length&&<small className="tc-muted">No near-term alerts.</small>}</section>
-              <QuickNavigation/>
+              <QuickNavigation pinned={settings.pinnedLinks} onPins={pinnedLinks=>void changeSettings({...settings,pinnedLinks})}/>
               <details className="tc-advanced"><summary>Personal focus · {FOCUS_LABELS[profile.focus]}</summary><FocusPicker {...goalProps} compact/><GoalProgressCards {...goalProps}/><button className="tc-secondary" onClick={()=>setTab("settings")}>Personal goals & settings →</button></details>
               {workspace&&<><ActionQueue queue={queue} open={a=>go(a.view)} now={clockNow}/><div className="tc-bars-grid">{(["energy","nerve","happy","life"] as const).map(k=><BarCard key={k} label={k[0].toUpperCase()+k.slice(1)} metric={snapshot?.bars[k]} observedAt={barAt} now={clockNow}/>)}</div><div className="tc-cooldown-grid">{(["drug","medical","booster"] as const).map(k=><div key={k} className="tc-cooldown-card"><small>{k}</small><strong>{snapshot?.cooldowns[k]?formatDuration(remainingCooldownSeconds(snapshot.cooldowns[k]!.seconds,cooldownAt,clockNow)):"Unavailable"}</strong></div>)}</div></>}
               </>}
             </div>
           ) : tab === "planner" ? (
-            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
+            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeEvidencePanel history={crimeEvidenceHistory} extra={extraSections} enabled={settings.activityLogs&&settings.crimeEvidence===true} now={clockNow}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel available={capital.discretionary.available} core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
           ) : tab === "insights" ? (
             <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
           ) : tab === "jump" ? (
@@ -1160,7 +1165,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             <div className="tc-module"><h2>Merit Hunter</h2>
               <div className="tc-plan-summary"><div><small>Available merits</small><strong>{String(rec(rec(meritAccountData)?.merits)?.available??"Unavailable")}</strong></div><div><small>Tracked remaining</small><strong>{meritRank.length}</strong></div></div>
               <p className="tc-muted">Ranks verified progress. Pace estimates appear only when the award’s exact requirement and current progress match a historical account counter; the rest use completion order. Past pace is not a prediction. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("honor:")&&v.ok).length}/18 honor categories synced. {Object.entries(extraSections).filter(([k,v])=>k.startsWith("medal:")&&v.ok).length}/7 medal categories synced.</p>
-              <label className="tc-label">Sort by<select className="tc-input" value={meritSort} onChange={e=>setMeritSort(e.target.value as "pace"|"completion"|"effort")}><option value="effort">Verified minimum effort, then progress</option><option value="pace">Observed past pace, then completion</option><option value="completion">Completion</option></select></label>
+              <MeritAllocation extra={extraSections} focus={profile.focus} now={clockNow}/><label className="tc-label">Sort by<select className="tc-input" value={meritSort} onChange={e=>setMeritSort(e.target.value as "pace"|"completion"|"effort")}><option value="effort">Verified minimum effort, then progress</option><option value="pace">Observed past pace, then completion</option><option value="completion">Completion</option></select></label>
               <label className="tc-label">Filter category<select className="tc-input" value={honorCategory} onChange={e=>setHonorCategory(e.target.value)}><option value="">All categories</option>{[...new Set(honorRows.map(h=>h.category).filter((x):x is string=>!!x))].map(c=><option key={c}>{c}</option>)}</select></label>
               <label className="tc-label">Search awards<input className="tc-input" value={meritSearch} onChange={e=>{setMeritSearch(e.target.value);setMeritLimit(30);}}/></label>
               <label className="tc-label">Show<select className="tc-input" value={meritFilter} onChange={e=>{setMeritFilter(e.target.value);setMeritLimit(e.target.value==="top"?5:30);}}><option value="top">Top five · verified effort first</option><option value="near">Near-term verified effort</option><option value="long">Longer-term / effort unknown</option><option value="all">All verified remaining</option><option value="unknown">Unknown progress</option><option value="done">Completed awards</option></select></label>

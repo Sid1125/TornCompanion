@@ -71,10 +71,10 @@ js=r"""
      core.cooldowns=success({cooldowns:{drug:0,booster:0,medical:0}});
      extra.itemCatalogue.data.items.push({id:9001,name:"Bag of Bon Bons",type:"Candy",is_tradable:true},{id:9002,name:"Lollipop",type:"Candy",is_tradable:true});
      extra.activityToday.data.coverage[1].available=false;
-     storage.set({happyPreferences:{target:30000,energyTarget:1000,ecstasy:true,enabled:true}});
+     globalThis.__applyPrefs({target:30000,energyTarget:1000,ecstasy:true,enabled:true});
    }
  };
- globalThis.__applyPrefs=(p)=>storage.set({happyPreferences:p});
+ globalThis.__applyPrefs=(p)=>{profile={...profile,jump:p,revision:profile.revision+1};return storage.set({'tc:profile-revision':profile.revision});};
  globalThis.__setConnected=(v)=>{connected=v};
  globalThis.__jumpFixture=(energy,happy,drug)=>{
    const bars=structuredClone(core.bars.data);bars.bars.energy.current=energy;bars.bars.happy.current=happy;
@@ -238,7 +238,7 @@ def main():
                 check_layout(page,mode+' ready '+str(w));checks+=1
                 # Exact live-account regression fixture.
                 page.evaluate("() => {__fixtureState('live'); document.dispatchEvent(new Event('visibilitychange'));}")
-                page.get_by_role('heading',name='Target cannot fit verified supplies').wait_for()
+                page.get_by_role('heading',name='Target not supported by verified supplies').wait_for()
                 assert page.get_by_text('Verified preparation supplies',exact=True).count()==0
                 page.get_by_text('Lower target available',exact=False).wait_for()
                 check_layout(page,mode+' blocked '+str(w));checks+=1

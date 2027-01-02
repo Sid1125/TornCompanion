@@ -1,5 +1,6 @@
 /** Account-local user preferences. No secret strings or arbitrary item names
  * are accepted. All game observations stay in the existing read-only cache. */
+import {jumpPreferences,type JumpPreferences} from "./jump-preferences";
 export const FOCUSES=["balanced","training","money","merits","activities"] as const;
 export type Focus=typeof FOCUSES[number];
 export const FOCUS_LABELS:Record<Focus,string>={balanced:"Balanced",training:"Battle stats",money:"Build wealth",merits:"Earn merits",activities:"Activities & crimes"};
@@ -8,7 +9,7 @@ export type Stat=typeof STATS[number];
 export interface WatchedItem {id:number;buyBelow?:number}
 export interface GoalProfile {
  revision:number;focus:Focus;training:"balanced"|Stat;cashFloor:number;walletTarget?:number;statTarget?:number;dailyGymEnergy?:number;
- stockGoal?:number;protectGoals?:boolean;keepIds:number[];watch:WatchedItem[];
+ jump?:JumpPreferences; stockGoal?:number;protectGoals?:boolean;keepIds:number[];watch:WatchedItem[];
 }
 export const MAX_WATCH=8,MAX_KEEP=100;
 export const DEFAULT_PROFILE:GoalProfile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,protectGoals:true,keepIds:[],watch:[]};
@@ -20,7 +21,7 @@ export function normalizeProfile(raw:unknown):GoalProfile{
  const watch=[...new Map((Array.isArray(o.watch)?o.watch.slice(0,100):[]).flatMap(raw=>{const r=object(raw),i=id(r.id);return i===undefined?[]:[[i,{id:i,buyBelow:integer(r.buyBelow,1,1_000_000_000_000)}] as const];})).values()].slice(0,MAX_WATCH);
  return {revision:integer(o.revision,0,Number.MAX_SAFE_INTEGER-1)??0,focus:FOCUSES.includes(o.focus as Focus)?o.focus as Focus:"balanced",training:STATS.includes(o.training as Stat)?o.training as Stat:"balanced",
   cashFloor:cash(o.cashFloor)??0,walletTarget:cash(o.walletTarget)||undefined,statTarget:integer(o.statTarget,1,Number.MAX_SAFE_INTEGER),
-  dailyGymEnergy:integer(o.dailyGymEnergy,1,100_000),stockGoal:id(o.stockGoal),protectGoals:o.protectGoals!==false,keepIds,watch};
+  dailyGymEnergy:integer(o.dailyGymEnergy,1,100_000),jump:o.jump&&typeof o.jump==="object"&&!Array.isArray(o.jump)?jumpPreferences(o.jump):undefined,stockGoal:id(o.stockGoal),protectGoals:o.protectGoals!==false,keepIds,watch};
 }
 export function toggleKeep(p:GoalProfile,id:number):GoalProfile{
  return normalizeProfile({...p,keepIds:p.keepIds.includes(id)?p.keepIds.filter(x=>x!==id):[...p.keepIds,id]});

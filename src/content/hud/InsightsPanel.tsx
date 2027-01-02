@@ -37,6 +37,7 @@ function DailyJournal({d,stale}:{d:ActivityDay;stale:boolean}){
     <div><small>Xanax uses</small><strong>{count("xanax")}</strong></div>
     <div><small>Ecstasy uses</small><strong>{count("ecstasy")}</strong></div>
   </div>
+  {d.gymByStat&&Object.keys(d.gymByStat).length>0&&<details className="tc-advanced"><summary>Gym energy by stat (observed)</summary>{Object.entries(d.gymByStat).map(([stat,s])=><div className="tc-health-row" key={stat}><span>{stat}</span><small>{number(s.knownEnergy)} E · {s.energySamples}/{s.records} records with energy</small></div>)}<small>Stat comes from the exact log title. This is not raw gain or cost attribution.</small></details>}
   {d.ecstasyGymSequences>0&&<p className="tc-insight-info">{d.ecstasyGymSequences} observed Ecstasy → gym sequence{d.ecstasyGymSequences!==1?"s":""} within 15 minutes. This is activity evidence, not a verified Happy Jump result.</p>}
   <details className="tc-advanced"><summary>Recent observed events · {d.events.length}</summary>{d.events.length?d.events.map((e,i)=><div className="tc-health-row" key={e.at+":"+e.kind+":"+i}><span>{ACTIVITY_LABELS[e.kind]}{e.energy!==undefined?" · "+number(e.energy)+" E":""}</span><small>{tct(e.at)}</small></div>):<p className="tc-muted">No records from the selected types returned in this scan.</p>}</details>
  </>

@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.10
+# Install v1.0.0-rc.11
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -19,6 +19,7 @@ npm ci
 npm run typecheck
 npm test
 npm run build
+python scripts/release-zip.py TornCompanion-1.0.0-rc.11.zip
 ```
 Select the resulting `dist/` directory. Requires Node 22.12+.
 
@@ -30,3 +31,7 @@ Choose a focus on Home or Settings once. All targets, wallet reserves and market
 
 ## RC10 upgrade
 Your existing wallet target and explicitly selected stock goal now participate in optional conservative cash earmarking, enabled by default. Review **Money → Money & stocks → Cash allocation**. Toggle **Protect wallet and selected stock goals from other spending** under Settings → Personal goals → Optional targets & wallet reserve if you want tracking only. No saved goals means no additional earmarking. Existing Happy Jump cash floor and preferences keep their prior behavior.
+
+## Public-beta setup
+
+Start with Basic reads or only the key permissions listed by key info, then optionally enable Detailed insights and the separate crime evidence switch. A Full Access key is not required for unrelated features. In-page badges work only on supported focused visible rows; if layout is unsupported, use the heading panel or workspace. Use the compact toggle and module presets alongside other extensions; lower the local budget when sharing Torn's API cap. Brave/Edge and real TornTools/CAT profiles still require acceptance. See the compatibility matrix and live test plan.

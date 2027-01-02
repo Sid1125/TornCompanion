@@ -40,7 +40,7 @@ export function redact(value: unknown, secret: string): unknown {
   }
   if (Array.isArray(value)) return value.map(x => redact(x, secret));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value)
-    .filter(([k]) => !/^(?:key|api_key|apikey|authorization|tornApiKey)$/i.test(k))
+    .filter(([k]) => !/^(?:key|api_key|apikey|authorization|tornApiKey|token|access_token|secret)$/i.test(k)&&(!secret||!k.includes(secret)))
     .map(([k, v]) => [k, redact(v, secret)]));
   return value;
 }

@@ -5,6 +5,7 @@ import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES, GUIDED_JUMP_QUOTE_NAMES } from "./happy-items";
 import { ApiFailure, RequestGovernor, failureFrom, type ReadResult } from "./request-governor";
 import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
+import { crimeScope,crimePage,summarizeCrime } from "./crime-evidence";
 import { liquidationQuoteCandidates, stockPayoutQuoteCandidates } from "./portfolio-intelligence";
 export type Sections = Record<string, ReadResult>;
 export const HAPPY_CATEGORIES = ["Candy", "Booster", "Drug", "Special"] as const;
@@ -91,6 +92,32 @@ export class AccountSync {
       return summarizeActivity(events,scope.coverage,start,end,complete,pages);
     },reserve);
   }
+  /** Independently bounded, explicitly selected crime log evidence. A failed
+   * or partial scan cannot displace the gym journal or make readiness claims. */
+  async crimeJournal(dayOffset:0|1,reserve=5,enabled=()=>true):Promise<ReadResult>{
+    if(!enabled())return {ok:false,error:"Crime evidence is paused.",failure:{kind:"paused"}};
+    const permission=await this.permissions();if(!permission.ok)return permission;
+    const catalogue=await this.public("logtypes",reserve);if(!catalogue.ok)return catalogue;
+    if(catalogue.stale)return {ok:false,error:"Recent log type catalogue required."};
+    const scope=crimeScope(catalogue.data,permission.data);
+    if(!scope.types.length)return {ok:false,error:"No supported crime outcome log types permitted by this key.",errorCode:16};
+    const now=this.now(),start=utcStart(now)-dayOffset*86400_000,end=Math.min(start+86400_000-1000,Math.floor(now/1000)*1000);
+    const ids=scope.types.map(t=>t.id).sort((a,b)=>a-b);
+    return this.governor.read("crime:day:"+utcDay(start)+":"+ids.join(","),dayOffset?120*min:10*min,async get=>{
+      const events:ReturnType<typeof crimePage>["events"]=[],seen=new Set<string>();let cursor:string|undefined,complete=false,pages=0,invalid=0;
+      for(let i=0;i<3;i++){
+        if(!enabled())throw new ApiFailure("Crime evidence is paused.");
+        const u=new URL("https://api.torn.com/v2/user/log");
+        u.searchParams.set("log",ids.join(","));u.searchParams.set("from",String(start/1000));u.searchParams.set("limit","100");
+        if(cursor)u.searchParams.set("nanostamp",cursor);else u.searchParams.set("to",String(end/1000));
+        const page=crimePage(await get(u.href),scope.types,start/1000,end/1000);
+        if(!enabled())throw new ApiFailure("Crime evidence is paused.");
+        pages++;invalid+=page.invalid;events.push(...page.events);
+        if(!page.more){complete=true;break;}if(!page.cursor||seen.has(page.cursor))break;seen.add(page.cursor);cursor=page.cursor;
+      }
+      return summarizeCrime(events,start,end,complete,scope.permitted,scope.expected,invalid,pages);
+    },reserve);
+  }
   async permissions() { return this.governor.read("key:info", 30*min, get => get("https://api.torn.com/v2/key/info")); }
   async user(selection: string, category?: string, reserve=0): Promise<ReadResult> {
     const url = buildUserSelectionUrl(selection, this.key,category);
@@ -105,7 +132,25 @@ export class AccountSync {
     }
     const available = rec(rec(rec(permissions.data)?.info)?.selections)?.user;
     if (Array.isArray(available) && !available.includes(selection)) return { ok:false,error:"Not included in this API key.",errorCode:16 };
-    return this.governor.read("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min, get=>get(url),reserve);
+    return this.governor.read("user:"+selection+(category?":"+category.toLowerCase():""),ttl[selection]??15*min, async get=>{
+      const payload=await get(url);
+      // A syntactically valid JSON object is not necessarily a usable core
+      // response. Retain last known observation on schema drift with stale flag.
+      const expected:Record<string,string>={basic:"profile",bars:"bars",cooldowns:"cooldowns",travel:"travel",money:"money"};
+      if(expected[selection]&&!rec(rec(payload)?.[expected[selection]]))throw new ApiFailure("Unrecognized "+selection+" response schema.");
+      if(selection==="organizedcrime"){
+        const root=rec(payload),crime=rec(root?.organizedCrime);
+        if(root?.organizedCrime===null)return {organizedCrime:null};
+        if(!crime)throw new ApiFailure("Unrecognized personal organized crime schema.");
+        const owner=num(rec(rec(rec(permissions.data)?.info)?.user)?.id);
+        // Private data from other slots never leaves the worker. Preserve only
+        // own position and requirement used by readiness and protection.
+        const own=Array.isArray(crime.slots)&&owner!==undefined?crime.slots.filter(raw=>num(rec(rec(raw)?.user)?.id)===owner):[];
+        const slots=own.length===1?own.map(raw=>{const s=rec(raw),need=rec(s?.item_requirement);return {position:s?.position,item_requirement:need?{id:need.id,is_available:need.is_available,is_reusable:need.is_reusable}:null,user:{id:owner}};}):[];
+        return {organizedCrime:{id:crime.id,name:crime.name,status:crime.status,ready_at:crime.ready_at,expired_at:crime.expired_at,difficulty:crime.difficulty,slots}};
+      }
+      return payload;
+    },reserve);
   }
   async public(selection: string, reserve=0): Promise<ReadResult> {
     const url=buildTornSelectionUrl(selection,this.key);
@@ -174,7 +219,7 @@ export class AccountSync {
     for(const id of ids)out["quote:"+id]=await safeRead(()=>this.quote(id,8));
     return out;
   }
-  async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean;watchIds?:readonly number[];keepIds?:readonly number[]}={}): Promise<Sections> {
+  async extras(includeHonors: boolean, travel?: unknown, options:{activityLogs?:boolean;crimeEvidence?:boolean;crimeEnabled?:()=>boolean;progressSync?:boolean;activityEnabled?:()=>boolean;progressEnabled?:()=>boolean;watchIds?:readonly number[];keepIds?:readonly number[]}={}): Promise<Sections> {
     const out: Sections={};
     const pairs = [
       ...["networth","stocks","job","jobpoints","perks","refills","battlestats","gym","travelinventory","merits"].map(s=>[s,()=>this.user(s,undefined,5)] as const),
@@ -249,6 +294,7 @@ export class AccountSync {
     const insights:Array<readonly [string,()=>Promise<ReadResult>]>=[];
     if(options.progressSync!==false)for(const days of [0,7,30] as const)insights.push([days?"progress"+days:"progressCurrent",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Historical progress paused."}):this.historicalProgress(days)]);
     if(options.activityLogs!==false)insights.push(["activityToday",()=>this.journal(0,5,options.activityEnabled)],["activityYesterday",()=>this.journal(1,5,options.activityEnabled)]);
+    if(options.activityLogs!==false&&options.crimeEvidence===true)insights.push(["crimeToday",()=>this.crimeJournal(0,5,options.crimeEnabled)],["crimeYesterday",()=>this.crimeJournal(1,5,options.crimeEnabled)]);
     const groups=[()=>run("base",pairs),quoteJobs,()=>run("insights",insights),()=>run("awards",awards)];
     for(let i=0;i<groups.length;i++){
       const index=(i+this.groupStart)%groups.length;

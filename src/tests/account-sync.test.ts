@@ -46,6 +46,25 @@ describe("schema-aware account sync",()=>{
   expect(moneyAdvice(core,extra,s.now()).map(x=>x.id)).toContain("sym");
   expect(s.fetcher.mock.calls.length).toBeLessThanOrEqual(130);
  });
+ it("retains cached data on malformed 200 core response",async()=>{
+  let valid=true;const s=setup(70,{"user/bars":()=>valid?responses["user/bars"]:{unexpected:true}});
+  expect((await s.account.user("bars")).ok).toBe(true);valid=false;s.advance(31000);
+  expect(await s.account.user("bars")).toMatchObject({ok:true,stale:true,failure:{kind:"schema"}});
+ });
+ it("only returns the verified owner's organized crime slot",async()=>{
+  const f=structuredClone(responses["user/organizedcrime"]) as any;f.organizedCrime.slots.push({position:"PRIVATE_OTHER",user:{id:12345,name:"PRIVATE_NAME"},item_requirement:{id:55,is_available:true}});
+  const s=setup(70,{"user/organizedcrime":f});const result=await s.account.user("organizedcrime");
+  expect(result).toMatchObject({ok:true,data:{organizedCrime:{slots:[{position:"Driver",user:{id:987654}}]}}});
+  expect(JSON.stringify(result)).not.toContain("PRIVATE_");
+ });
+ it("crime evidence queries narrowly selected IDs and never sends raw log data to UI or cache",async()=>{
+  const s=setup(70,{"torn/logtypes":{logtypes:[{id:9015,title:"Crime success money gain (new)"},{id:9150,title:"Crime fail (new)"},{id:9999,title:"Private unrelated"}]},"user/log":(u:URL)=>{
+   expect(u.searchParams.get("log")).toBe("9015,9150");return {log:[{id:"private-id",timestamp:fixture.fixtureTimestamp-1,details:{id:9015,title:"Crime success money gain (new)",category:"Crimes"},data:{crime_action:"burying a broken appliance",outcome:14520,nerve:8,money_gained:3500,other:"PRIVATE_PAYLOAD"}}],_metadata:{links:{prev:null,next:null}}};
+  }});
+  expect(await s.account.crimeJournal(0)).toMatchObject({ok:true,data:{permitted:2,expected:7,rows:[{attempts:1,success:1},{group:"Disposal",attempts:1}]}});
+  expect(JSON.stringify([...s.storage])).not.toMatch(/PRIVATE_PAYLOAD|private-id|broken appliance/);
+  const before=s.fetcher.mock.calls.length;await s.account.crimeJournal(0,5,()=>false);expect(s.fetcher.mock.calls.length).toBe(before);
+ });
  it("deduplicates concurrent reads and preserves observation time on cache hits",async()=>{
   const s=setup();const [a,b]=await Promise.all([s.account.user("bars"),s.account.user("bars")]);expect(a).toEqual(b);expect(s.fetcher).toHaveBeenCalledTimes(2);
   s.advance(10000);expect(await s.account.user("bars")).toEqual(a);expect(s.fetcher).toHaveBeenCalledTimes(2);

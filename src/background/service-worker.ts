@@ -17,8 +17,10 @@ let governor:RequestGovernor|undefined, account:AccountSync|undefined, activeKey
 let core:Sections={}, extras:Sections={};
 let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined, jumpPending:Promise<void>|undefined;
 let generation=0;
+let connectionChanging=false;
 let ownerId:number|undefined;
 let profile:GoalProfile|undefined;
+let legacyJumpKey:string|undefined;
 let profilePending:Promise<GoalProfile|undefined>|undefined;
 const local=chrome.storage.local, session=chrome.storage.session;
 const getSettings=async()=>settings=normalizeSettings((await local.get(SETTINGS))[SETTINGS]);
@@ -33,10 +35,11 @@ async function cancelAlerts(all=false) {
   for(const id of Object.keys(await new Promise<object>(resolve=>chrome.notifications.getAll(resolve)))) if(id.startsWith("tc-")) await chrome.notifications.clear(id);
 }
 async function clearConnection(removeKey:boolean) {
-  generation++; ownerId=undefined;profile=undefined;profilePending=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
+  generation++; legacyJumpKey=undefined;ownerId=undefined;profile=undefined;profilePending=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
   if(removeKey) {
     await session.remove(KEY);
     const d=await db(); await d.delete("key",KEY); d.close();
+    await local.set({"tc:jump-pref-migrated":true}).catch(()=>undefined);
   }
   const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX));
   if(keys.length) await session.remove(keys);
@@ -55,7 +58,7 @@ async function connection():Promise<AccountSync|undefined> {
   const epoch=generation;
   governor=new RequestGovernor(key,{
     read:async id=>(await session.get(PREFIX+id))[PREFIX+id] as CacheEntry|undefined,
-    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("activity:day:")||settings.activityLogs)) await session.set({[PREFIX+id]:entry});},
+    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("activity:day:")||settings.activityLogs)&&(!id.startsWith("crime:day:")||settings.activityLogs&&settings.crimeEvidence)) await session.set({[PREFIX+id]:entry});},
     readBudget:async()=>(await session.get(BUDGET))[BUDGET] as GovernorState|undefined,
     writeBudget:async state=>{await session.set({[BUDGET]:state});}
   },()=>settings.budget);
@@ -75,12 +78,21 @@ async function accountProfile(a:AccountSync):Promise<GoalProfile|undefined>{
  if(profile)return profile;
  if(profilePending)return profilePending;
  const epoch=generation;
- const task=(async()=>{const id=await verifiedOwner(a);if(id===undefined||epoch!==generation)return;const next=await readProfile(id);if(epoch===generation&&a===account){profile=next;return next;}})();
+ const task=(async()=>{const id=await verifiedOwner(a);if(id===undefined||epoch!==generation)return;let next=await readProfile(id);
+ if(!next.jump&&legacyJumpKey&&activeKey===legacyJumpKey&&epoch===generation){const prior=(await local.get("happyPreferences")).happyPreferences;
+  if(prior&&typeof prior==="object"){const saved=await updateProfile(id,{...next,jump:jumpPreferences(prior)},next.revision);next=saved.profile;if(saved.ok)await local.set({"tc:jump-pref-migrated":true});}
+  legacyJumpKey=undefined;
+ }
+ if(epoch===generation&&a===account){profile=next;return next;}})();
  profilePending=task;try{return await task;}finally{if(profilePending===task)profilePending=undefined;}
 }
 const ready=async()=>{
   await getSettings();
   await session.setAccessLevel({accessLevel:"TRUSTED_CONTEXTS"});
+  // Only an already connected key at upgrade/startup is eligible to adopt
+  // a legacy shared preference. Never silently copy it after switching keys.
+  const legacy=(await local.get(["happyPreferences","tc:jump-pref-migrated"]));
+  if(legacy.happyPreferences&&!legacy["tc:jump-pref-migrated"]){legacyJumpKey=await storedKey();}
 };
 const initialized=ready();
 async function schedule(records:Record<string,ReminderRecord>) {
@@ -100,7 +112,7 @@ function syncReminders() {
   const epoch=generation;
   const task=reminderQueue.then(async()=>{
     if(epoch!==generation) return;
-    const pref=(await local.get("happyPreferences")).happyPreferences;
+    const pref=profile?jumpPreferences(profile.jump):{...jumpPreferences(undefined),enabled:false};
     const rawGuide=deriveJumpGuide(core,extras,pref,Date.now(),profile?.cashFloor);
     const previousRun=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
     const run=observedJumpRun(previousRun,rawGuide,settings.activityLogs?extras:{},Date.now());
@@ -126,7 +138,7 @@ function syncReminders() {
     if(freshObservation(extras.museumCatalogue,Date.now(),48*3600_000))for(const set of museumSets(extras))if(set.completeSets!==undefined)observed.add("museum:"+set.name);
     const watch=profile?watchObservations(core,extras,guided,profile,Date.now()):[];
     for(const id of Object.keys(previous??{}))if(id.startsWith("watch:"))observed.add(id);
-    const next=reconcileReminders(previous??{},[...deriveSignals(core,extras,settings,pref,guided),...watchSignals(watch,Date.now())],observed,settings,Date.now());
+    const next=reconcileReminders(previous??{},[...deriveSignals(core,extras,settings,pref,guided,profile),...watchSignals(watch,Date.now())],observed,settings,Date.now());
     // Retain delivered dedupe during unknown data, not a pending alert.
     if(settings.alerts.watch!==false&&!profile)for(const old of Object.values(previous??{})){
       if(old.id.startsWith("watch:")&&old.delivered)next[old.id]={...old,ready:false};
@@ -196,19 +208,21 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     await auxiliary("Goal preferences unavailable",()=>accountProfile(a));
     if(epoch!==generation)return {};
     await auxiliary("Optional schedule storage unavailable",async()=>a.restoreSchedule((await session.get(SCHEDULE))[SCHEDULE]));
-    const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync,watchIds:profile?.watch.map(w=>w.id),keepIds:profile?.keepIds});
+    const data=await a.extras(true,body(core.travel),{activityLogs:settings.activityLogs,crimeEvidence:settings.crimeEvidence,crimeEnabled:()=>settings.activityLogs&&settings.crimeEvidence===true,progressSync:settings.progressSync,activityEnabled:()=>settings.activityLogs,progressEnabled:()=>settings.progressSync,watchIds:profile?.watch.map(w=>w.id),keepIds:profile?.keepIds});
     if(!settings.activityLogs){delete data.activityToday;delete data.activityYesterday;}
+    if(!settings.activityLogs||!settings.crimeEvidence){delete data.crimeToday;delete data.crimeYesterday;}
     if(!settings.progressSync){delete data.progressCurrent;delete data.progress7;delete data.progress30;}
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
     extras=mergeObserved(extras,data);
     if(!settings.activityLogs){delete extras.activityToday;delete extras.activityYesterday;}
+    if(!settings.activityLogs||!settings.crimeEvidence){delete extras.crimeToday;delete extras.crimeYesterday;}
     if(!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;}
     await auxiliary("Optional schedule storage unavailable",()=>session.set({[SCHEDULE]:a.scheduleState()}));
     await auxiliary("Sync health storage unavailable",()=>saveHealth("extras",extras,epoch));
     await auxiliary("Cache cleanup unavailable",async()=>{
-      const cache=await session.get(null),old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
+      const cache=await session.get(null),old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:")||k.startsWith(PREFIX+"crime:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
       if(old.length)await session.remove(old);
     });
     await auxiliary("Private history update unavailable",async()=>{const id=await verifiedOwner(a);if(id!==undefined&&epoch===generation)await captureHistory(id,core,extras);});
@@ -240,7 +254,9 @@ async function refreshJump(a:AccountSync) {
   jumpPending=task;try{await task;}finally{if(jumpPending===task)jumpPending=undefined;}
 }
 async function watchEnabled(){
-  return settings.autoSync&&settings.notifications&&settings.jumpMonitoring&&settings.alerts.jump!==false&&jumpPreferences((await local.get("happyPreferences")).happyPreferences).enabled&&!!await storedKey();
+  if(!settings.autoSync||!settings.notifications||!settings.jumpMonitoring||settings.alerts.jump===false||!await storedKey())return false;
+  // Continue checking on wake if account profile has not loaded yet.
+  return profile?jumpPreferences(profile.jump).enabled:true;
 }
 async function configureBackground() {
   if(settings.autoSync&&settings.backgroundSync&&await storedKey()) await chrome.alarms.create("tc-sync",{periodInMinutes:5,delayInMinutes:5});
@@ -252,16 +268,17 @@ async function configureBackground() {
 }
 chrome.runtime.onInstalled.addListener(()=>{void initialized.then(async()=>{await cancelAlerts();const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));if(legacy.length)await local.remove(legacy);await configureBackground();});});
 chrome.runtime.onStartup.addListener(()=>{void initialized.then(configureBackground);});
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.happyPreferences)void initialized.then(async()=>{await syncReminders();await configureBackground();}).catch(()=>undefined);});
+
 chrome.action.onClicked.addListener(()=>{void chrome.tabs.create({url:chrome.runtime.getURL("index.html")});});
 chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   await initialized;
   if(alarm.name===JUMP_WATCH){
+    if(connectionChanging)return;
     if(!await watchEnabled()){await chrome.alarms.clear(JUMP_WATCH);return;}
     const a=await connection();if(a)await refreshJump(a);return;
   }
   if(alarm.name==="tc-sync") {
-    if(!settings.backgroundSync||!settings.autoSync)return;
+    if(connectionChanging||!settings.backgroundSync||!settings.autoSync)return;
     const a=await connection(); if(a){await refreshCore(a);await refreshExtras(a);} return;
   }
   if(!alarm.name.startsWith("tc-auto:")&&!alarm.name.startsWith("tc-reminder:")) return;
@@ -321,6 +338,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     await initialized;
     const type=message?.type;
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")+(typeof message.view==="string"&&["home","jump","training","finance","inventory","advisor","merits","progress","planner","daily","settings"].includes(message.view)?"?view="+message.view:"")});return {ok:true};}
+    if(connectionChanging&&type!=="COMPANION_SET_KEY"&&type!=="COMPANION_CLEAR_KEY")return {ok:false,error:"Connection changing; retry shortly.",failure:{kind:"paused"}};
     if(type==="COMPANION_GET_STATUS"){
       const epoch=generation;
       if(!profile&&ownerId!==undefined&&account)await auxiliary("Goal preferences unavailable",()=>accountProfile(account!));
@@ -340,7 +358,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       if(requestEpoch!==generation||a!==account)return {ok:false,error:"Connection changed."};
       if(!profile||profile.revision<=result.profile.revision)profile=result.profile;
       if(!result.ok)return {ok:false,profile,error:"Preferences changed in another tab; review and try again."};
-      await auxiliary("Profile notification update unavailable",syncReminders);
+      await auxiliary("Profile notification update unavailable",syncReminders);await auxiliary("Profile monitoring update unavailable",configureBackground);
       // Hint other surfaces to reload via the worker; never store preferences
       // or the verified owner in Torn's origin or page-visible storage.
       await auxiliary("Preference refresh signal unavailable",()=>local.set({"tc:profile-revision":Date.now()}));
@@ -350,7 +368,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const requestEpoch=generation,a=await connection();
       const id=a?await verifiedOwner(a):undefined;
       if(id===undefined||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account to access its private history."};
-      const allowed=["jump","sym","training","finance","skill","quote","activity","crime"];
+      const allowed=["jump","sym","training","finance","skill","quote","activity","crime","crimeEvidence"];
       const kind=message.kind as HistoryKind;
       if(message.action==="clear"){await historyClear(id);return {ok:true};}
       if(!allowed.includes(kind))return {ok:false,error:"Unknown history category."};
@@ -392,14 +410,20 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"activity:day:"));
         if(keys.length)await session.remove(keys);
       }
+      if((prior.activityLogs&&prior.crimeEvidence)&&(!settings.activityLogs||!settings.crimeEvidence)){
+        delete extras.crimeToday;delete extras.crimeYesterday;governor?.evict("crime:day:");
+        const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"crime:day:"));if(keys.length)await session.remove(keys);
+      }
       if(prior.progressSync&&!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;}
       if(!settings.notifications)await cancelAlerts(true);else await syncReminders();
       await configureBackground();return {ok:true,settings};
     }
     if(type==="COMPANION_SET_KEY") {
       if(!extensionPage)return {ok:false,error:"Enter the API key in the extension workspace, not on a Torn page."};
+      if(connectionChanging)return {ok:false,error:"Connection change already in progress; wait and retry."};
       const key=typeof message.key==="string"?message.key.trim():"";
       if(!/^[a-zA-Z0-9]{16}$/.test(key))return {ok:false,error:"Torn API keys must be 16 characters."};
+      connectionChanging=true;try{
       await clearConnection(true);
       await session.set({[KEY]:key});
       const a=await connection();const info=await a!.permissions();
@@ -409,8 +433,9 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       await auxiliary("Goal preferences unavailable",()=>accountProfile(a!));
       if(message.remember===true){const d=await db();await d.put("key",key,KEY);d.close();}
       await local.set({"tc:connection-state":{connected:true,revision:Date.now()}});await configureBackground();return {ok:true,connected:true};
+      }finally{connectionChanging=false;}
     }
-    if(type==="COMPANION_CLEAR_KEY"){await clearConnection(true);await configureBackground();return {ok:true};}
+    if(type==="COMPANION_CLEAR_KEY"){if(connectionChanging)return {ok:false,error:"Connection change already in progress; retry."};connectionChanging=true;try{await clearConnection(true);await configureBackground();return {ok:true};}finally{connectionChanging=false;}}
     if(type==="COMPANION_SET_REMINDER") {
       if(!settings.notifications)return {ok:false,error:"Notifications are turned off."};
       const seconds=Number(message.seconds),label=String(message.label??"Reminder").replace(/[^a-zA-Z0-9 -]/g,"").slice(0,60);

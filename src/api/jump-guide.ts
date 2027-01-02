@@ -8,14 +8,13 @@ import { guidedMix } from "./guided-mix";
 import { companyModifiers } from "./recommendations";
 import { fresh } from "./life-planner";
 import type { MarketPriceSummary } from "./market";
+import {failureLabel} from "./request-governor";
 import type { ActivityDay } from "./activity";
 
 const MIN=60_000, HOUR=60*MIN, QUARTER=15*MIN, T="https://www.torn.com/";
-export interface JumpPreferences {target:number;energyTarget:number;ecstasy:boolean;multiplier:number;enabled:boolean;cashLimit?:number}
-export function jumpPreferences(raw:unknown):JumpPreferences{
- const p=rec(raw), bound=(v:unknown,d:number,min:number,max:number)=>Math.max(min,Math.min(max,Math.floor(num(v)??d)));
- return {target:bound(p?.target,10000,1000,99999),energyTarget:bound(p?.energyTarget,1000,250,1000),ecstasy:p?.ecstasy!==false,multiplier:Math.max(1,Math.min(10,num(p?.multiplier)??1)),enabled:p?.enabled!==false,cashLimit:num(p?.cashLimit)!>0?Math.floor(num(p?.cashLimit)!):undefined};
-}
+import {jumpPreferences} from "./jump-preferences";
+export {jumpPreferences} from "./jump-preferences";
+export type {JumpPreferences} from "./jump-preferences";
 export type JumpStage="paused"|"syncing"|"blocked"|"buy"|"stack"|"wait"|"prepare"|"ecstasy"|"train"|"complete"|"review";
 export interface JumpSupply {name:string;owned:number;needed:number;buy:number;price?:number;id?:number;quoteAt?:number;quoteQuantity?:number}
 export interface JumpBlocker {
@@ -66,14 +65,18 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  if(!p.enabled)return finish("paused","Happy Jump paused","Guided jump reminders and monitoring are paused.");
  const snapshot=buildDashboardSnapshot(body(core.basic),body(core.bars),body(core.cooldowns));
  const bars=core.bars, cd=core.cooldowns, e=snapshot.bars.energy,h=snapshot.bars.happy,d=snapshot.cooldowns.drug,b=snapshot.cooldowns.booster;
- if(!fresh(bars,now,95_000)||!fresh(cd,now,95_000)||!e||!h||!d||!b)return g;
+ if(!fresh(bars,now,95_000)||!fresh(cd,now,95_000)||!e||!h||!d||!b){
+   const explain=(r:Sections[string]|undefined,valid:boolean)=>!r?"not synced":!r.ok||r.stale?failureLabel(r):!valid?"incomplete response":"observation expired";
+   const parts=[...(!fresh(bars,now,95_000)||!e||!h?["energy/happiness ("+explain(bars,!!e&&!!h)+")"]:[]),...(!fresh(cd,now,95_000)||!d||!b?["drug/booster cooldown ("+explain(cd,!!d&&!!b)+")"]:[])];
+   return finish("syncing","Checking Happy Jump","Waiting for recent "+parts.join(" and ")+". Retry sync or review key permissions in Settings; no preparation advised yet.");
+ }
  g.energy=e.current;g.happy=h.current;g.observedAt=bars.updatedAt;
  g.drugSeconds=remainingCooldownSeconds(d.seconds,cd.updatedAt,now);g.boosterSeconds=remainingCooldownSeconds(b.seconds,cd.updatedAt,now);
  const resetAt=(Math.floor(now/QUARTER)+1)*QUARTER, sameQuarter=Math.floor(bars.updatedAt/QUARTER)===Math.floor(now/QUARTER);
  g.resetAt=resetAt;
  const status=rec(rec(rec(body(core.basic))?.profile)?.status)?.state;
  const travel=rec(rec(body(core.travel))?.travel);
- if(!fresh(core.basic,now,6*MIN)||!fresh(core.travel,now,2*MIN)||typeof status!=="string"||typeof travel?.destination!=="string"||num(travel.time_left)===undefined)return finish("syncing","Checking Happy Jump","Player status or travel data is unavailable.");
+ if(!fresh(core.basic,now,6*MIN)||!fresh(core.travel,now,2*MIN)||typeof status!=="string"||typeof travel?.destination!=="string"||num(travel.time_left)===undefined)return finish("syncing","Checking Happy Jump","Recent verified player status and travel location are required; retry sync or check Basic/Travel permissions in Settings.");
  const stack=e.current>=p.energyTarget;
  const locationOk=status.toLowerCase()==="okay"&&travel.destination==="Torn"&&travel.time_left===0;
  const effectiveHappy=sameQuarter?h.current:Math.min(h.current,h.maximum);
@@ -108,7 +111,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  if(!inventoryOk){
    const categories=JUMP_CATEGORIES.filter(c=>{const r=extra["inventory:"+c],o=rec(body(r)),ts=num(o?.timestamp);return !fresh(r,now,16*MIN)||o?.schemaRecognised!==true||o.truncated===true||ts===undefined||ts*1000>now+5000||now-ts*1000>20*MIN||summarizeInventory(body(r)).some(i=>!Number.isSafeInteger(i.id)||!Number.isSafeInteger(i.quantity)||i.quantity!<0);});
    g.blocker={kind:"data",missing:[],categories};
-   return finish("syncing","Checking jump supplies","Recent, complete inventory needed: "+categories.join(", ")+". Torn caches inventory, so changes may take time to appear.");
+   return finish("syncing","Checking jump supplies","Recent, complete inventory needed: "+categories.join(", ")+". Torn caches inventory, so changes may take time to appear. "+categories.map(c=>{const r=extra["inventory:"+c];return c+": "+(!r?"not synced":!r.ok||r.stale?failureLabel(r):"timestamp, quantity or pagination incomplete");}).join(" · ")+"");
  }
  g.inventoryAt=Math.min(...JUMP_CATEGORIES.map(c=>num(rec(body(extra["inventory:"+c]))?.timestamp)!*1000));
  const catalogue=fresh(extra.itemCatalogue,now,26*HOUR)?summarizeItemCatalogue(body(extra.itemCatalogue)):[];
@@ -160,7 +163,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
      if(target>=1000&&target<p.target&&(!g.alternative||target>g.alternative.target))g.alternative={target,ecstasy:useEcstasy,cost:mix.cost+fixed,minutes:mix.boosterCooldownMinutes};
    }
  };
- if(!plan.feasible){g.blocker={kind:"capacity",budget:wallet===undefined?undefined:budget,requiredHappy:required(instant?base:futureBase,needsEcstasy),verifiedGain:plan.gain,missing:missingDrugs,unknownQuotes};alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Target cannot fit verified supplies","Target needs "+required(instant?base:futureBase,needsEcstasy).toLocaleString()+" additional happy; verified supplies can provide only "+plan.gain.toLocaleString()+" within the conservative 24-hour booster limit."+ (drugCost===undefined?" Missing verified drug supply: "+missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+".":"")+" Compare fresh quotes or lower the target.",T+"page.php?sid=ItemMarket");}
+ if(!plan.feasible){g.blocker={kind:"capacity",budget:wallet===undefined?undefined:budget,requiredHappy:required(instant?base:futureBase,needsEcstasy),verifiedGain:plan.gain,missing:missingDrugs,unknownQuotes};alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Target not supported by verified supplies","Target needs "+required(instant?base:futureBase,needsEcstasy).toLocaleString()+" additional happy; verified supplies can provide only "+plan.gain.toLocaleString()+" within the conservative 24-hour booster limit. "+(unknownQuotes.length?"Some candidate prices or quantities are not verified; this is not proof that the target is impossible. ":"")+ (drugCost===undefined?" Missing verified drug supply: "+missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+".":"")+" Compare fresh quotes or lower the target.",T+"page.php?sid=ItemMarket");}
  if(drugCost===undefined){g.blocker={kind:"drug",budget:wallet===undefined?undefined:budget,missing:missingVerified(),unknownQuotes};alternative();g.nextCheckAt=now+15*MIN;return finish("blocked","Missing verified drug supply",missingDrugs.filter(x=>x.price===undefined).map(x=>x.buy+"× "+x.name).join(" · ")+" missing or lacking a recent quote with sufficient quantity. Wait for sync or compare in Torn.",T+"page.php?sid=ItemMarket");}
  g.cost=plan.cost+drugCost;
  if(g.cost>budget){alternative();g.shortfall=wallet===undefined?undefined:g.cost-budget;g.blocker={kind:"funding",budget:wallet===undefined?undefined:budget,quotedTotal:g.cost,shortfall:g.shortfall,missing:missingVerified()};return finish("blocked","Jump supplies not funded",wallet===undefined?"Current wallet is unavailable.":("Quoted preparation costs $"+g.cost.toLocaleString()+"; available budget $"+budget.toLocaleString()+"; shortfall $"+(g.cost-budget).toLocaleString()+"."),T+"page.php?sid=ItemMarket");}

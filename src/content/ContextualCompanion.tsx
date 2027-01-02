@@ -11,6 +11,8 @@ import type {Sections} from "../api/account-sync";
 import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from "../api/portfolio-intelligence";
 import type {JumpGuide} from "../api/jump-guide";
 import type {CompanionAction} from "../api/action-queue";
+import {nativeBadgeModel} from "../api/native-badges";
+import {mountNativeBadges} from "./native-badges";
 import css from "./contextual.css?inline";
 
 const HOST_ID="torn-companion-inline";
@@ -25,7 +27,7 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
   let current:Mount|undefined, timer:number|undefined, stopped=false;
   function remove(){if(current){current.host.remove();current=undefined;setMount(undefined);}}
   function update(){
-   timer=undefined;if(stopped||document.visibilityState!=="visible")return;
+   timer=undefined;if(stopped||document.visibilityState!=="visible"||!document.hasFocus())return;
    const kind=pageKind(location.href),itemId=marketItemId(location.href);
    if(!kind||modules?.[kind]===false){remove();return;}
    // Existing DOM is only used for placement. The host is an ordinary block
@@ -46,7 +48,7 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
    style.textContent=css;shadow.append(style,root);anchor.insertAdjacentElement("afterend",host);
    current={kind,host,root,anchor,itemId};setMount(current);
   }
-  function schedule(){if(timer===undefined&&!stopped&&document.visibilityState==="visible")timer=window.setTimeout(update,150);}
+  function schedule(){if(timer===undefined&&!stopped&&document.visibilityState==="visible"&&document.hasFocus())timer=window.setTimeout(update,150);}
   // Handle React page replacement and AJAX navigation without hooking Torn's
   // history functions or intercepting events. Poll only the local URL/anchor.
   const observer=new MutationObserver(schedule);
@@ -59,7 +61,7 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
  return mount;
 }
 interface Props{
- enabled:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ enabled:boolean;nativeBadges?:boolean;compact?:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
  profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:(p:GoalProfile)=>Promise<boolean>;
  open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
 }
@@ -155,7 +157,8 @@ function TravelComparison({props}:{props:Props}){
  <small>Do not assume items will be available or sell. Personal travel method, perks, waiting time and current charges may differ. <a href={TRAVEL_REFERENCE} target="_blank" rel="noopener noreferrer">Published travel reference ↗</a></small></details>;
 }
 function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
- const [collapsed,setCollapsed]=useState(false);
+ const [collapsed,setCollapsed]=useState(props.compact===true);
+ useEffect(()=>setCollapsed(props.compact===true),[props.compact]);
  const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now,props.profile),[kind,props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/5000)]);
  const selectedMarket=kind==="market"&&routeItemId!==undefined;
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
@@ -180,5 +183,12 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
 }
 export function ContextualCompanion(props:Props){
  const mount=useContextMount(props.enabled,props.modules);
+ const current=useRef(props);current.current=props;
+ const projection=useRef<{input:unknown[];rows:ReturnType<typeof nativeBadgeModel>}|undefined>(undefined);
+ const kind=mount?.kind;
+ useEffect(()=>{
+   if(!kind||!props.connected||props.nativeBadges===false)return;
+   return mountNativeBadges(kind,()=>{const p=current.current;if(!p.connected)return [];const input=[kind,p.core,p.extra,p.profile,p.jump.title,p.jump.stage,p.jump.energy,p.jump.supplies.map(s=>s.id+":"+s.needed).join(","),Math.floor(p.now/60000),p.queue.map(a=>a.id+":"+a.phase+":"+a.title).join("|")];if(!projection.current||input.some((v,i)=>v!==projection.current!.input[i]))projection.current={input,rows:nativeBadgeModel(kind,p.core,p.extra,p.jump,p.queue,p.now,p.profile)};return projection.current.rows;},v=>current.current.open(v));
+ },[kind,props.connected,props.nativeBadges]);
  return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={props} routeItemId={mount.itemId}/>,mount.root):null;
 }

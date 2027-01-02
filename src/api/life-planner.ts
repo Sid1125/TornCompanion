@@ -82,7 +82,7 @@ export function derivePlannerTasks(core:Sections,extra:Sections,now=Date.now()):
   if(fresh(b,now,10*60_000)&&statusUntil!==undefined&&(statusState==="Hospital"||statusState==="Jail")){
     add("status","release",statusState+" release",statusUntil<=now?"Check your current status":"Expected release time from Torn",98,statusState==="Hospital"?"hospitalview.php":"jailview.php",b.updatedAt,statusUntil,"status:"+statusState+":"+statusUntil);
   }
-  const edu=extra.education, ep=educationPlan(body(edu),body(extra.educationCatalogue));
+  const edu=extra.education, ep=educationPlan(body(edu),fresh(extra.educationCatalogue,now,48*3600_000)?body(extra.educationCatalogue):undefined);
   if(fresh(edu,now)&&ep){
     if(ep.currentUntil!==undefined) add("education","completion","Education: "+(ep.currentName??"Current course"),ep.currentUntil<=now?"Course expected complete — verify in Torn":"Current course completion",ep.currentUntil<=now?99:56,"education.php",edu.updatedAt,ep.currentUntil,"edu:"+ep.currentId+":"+ep.currentUntil);
     else if(ep.idle&&!restricted){const wallet=fresh(core.money,now,6*60_000)?num(rec(rec(body(core.money))?.money)?.wallet):undefined, eligible=ep.eligible.filter(c=>wallet!==undefined&&c.cost<=wallet);
@@ -100,13 +100,13 @@ export function derivePlannerTasks(core:Sections,extra:Sections,now=Date.now()):
   }
   const oc=extra.organizedcrime, crime=rec(rec(body(oc))?.organizedCrime);
   if(fresh(oc,now)){
-    if(rec(oc.data)?.organizedCrime===null&&!restricted)add("organized","join","Check faction organized crimes","No active organized crime reported. Review faction eligibility.",42,"factions.php?step=your&type=1",oc.updatedAt,undefined,"oc:none");
+    if(rec(oc.data)?.organizedCrime===null&&!restricted&&rec(rec(body(b))?.profile)?.faction!==null)add("organized","join","Check faction organized crimes","No active organized crime reported. Review faction eligibility.",42,"factions.php?step=your&type=1",oc.updatedAt,undefined,"oc:none");
     const id=num(crime?.id),name=text(crime?.name),state=text(crime?.status),ready=stamp(crime?.ready_at);
     if(id!==undefined&&name&&["Recruiting","Planning"].includes(state??"")){
       const ownId=num(rec(rec(body(core.basic))?.profile)?.id),slots=array(crime?.slots),slot=ownId===undefined?undefined:slots.find(s=>num(rec(s.user)?.id)===ownId);
       const need=rec(slot?.item_requirement);
       if(need?.is_available===false){const itemId=num(need.id),def=array(rec(body(extra.itemCatalogue))?.items).find(i=>num(i.id)===itemId);add("organized","item:"+id,"Organized crime supply missing",(text(def?.name)??("Required item #"+(itemId??"?")))+" · "+name,92,"factions.php?step=your&type=1",oc.updatedAt,undefined,"oc:item:"+id+":"+itemId);}
-      add("organized","ready:"+id,name,state+" · "+(text(slot?.position)??"check assigned slot"),ready!==undefined&&ready<=now?93:70,"factions.php?step=your&type=1",oc.updatedAt,ready,"oc:"+id+":"+state+":"+ready);
+      if(slot&&(!stamp(crime?.expired_at)||stamp(crime?.expired_at)!>now))add("organized","ready:"+id,name,state+" · "+(text(slot.position)??"assigned slot")+" · verify other prerequisites",ready!==undefined&&ready<=now?93:70,"factions.php?step=your&type=1",oc.updatedAt,ready,"oc:"+id+":"+state+":"+ready);
     }
   }
   const virus=extra.virus, v=rec(rec(body(virus))?.virus), until=stamp(v?.until);

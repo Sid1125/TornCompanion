@@ -1,4 +1,14 @@
-# Intelligent Companion — RC10
+# Intelligent Companion — RC11
+
+## RC11: review without leaving the game
+
+- Open Gym, Items, Item Market, Stocks, Awards, Education, Crimes or another supported page. A badge appears only when a visible semantic heading or allowed market link exactly matches an API observation; no badge on an ambiguous, hidden or unsupported row. Review opens the corresponding Companion view. The original heading panel remains the fallback. Turn badges off, collapse panels initially or select individual modules in Settings.
+- Home → Quick navigation: pin up to six manual Torn links. Settings → Compact in-page panels reduces default panel height; the HUD and workspace are unchanged.
+- Merits & progress: compare affordable next merit levels, actual incremental cost and published effect; confirm in Torn. No automatic allocation, reset or implied entitlement to missing upgrades.
+- Activities: enable **Selected crime outcome evidence** under Settings only if comfortable with the optional Full/Custom log scope. Today, Yesterday, and Past 7 days show sample counts and coverage; cash-per-nerve covers only same-record explicit values. Unknown/unclassified actions, missing scopes and gaps remain visible; no complete economic return or success probability claim.
+- Training: the journal's per-stat energy table reflects recognized gym log titles. Snapshot stat changes are observations, not confirmed gym-attributable gains; no cost-per-gain without compatible evidence.
+- A saved guided Happy Jump target now belongs to the verified account. A previous shared setting can be adopted explicitly from Settings. Legacy manual notes/presets still remain extension-local; do not put secrets there.
+
 
 ## RC10: fund one goal at a time
 

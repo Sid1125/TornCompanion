@@ -1,3 +1,29 @@
+# RC11 implementation and validation
+
+RC11 continues RC10 rather than replacing it. The 18 contexts, guided Happy Jump, account sync, action-first HUD, full workspace, portfolio/goal allocation, trade review, history and notifications remain. No new host/manifest permissions or automated gameplay.
+
+## Changes and decisions
+
+- Native badges are a conservative focused-page exact-label adapter over already-synced API projections, limited to visible semantic rows and at most 30 annotations. Compact panels and configurable pinned links are available; unsupported native layouts keep the prior heading panel.
+- Optional crime evidence reads seven evidenced log ID/title pairs through the same documented, scoped log endpoint and governor. Store only outcome and aggregate sample counters, not raw log rows. Current/day-before and past-seven-day view; named subset plus unclassified; missing types and partial pages remain unknown. Default off.
+- Merit scenarios reconcile the available/spent points and current upgrade levels; incremental costs and published effects are alternatives, never automatic use/reset. Gym energy by known stat log type and current-flight duration/method are observational; they are not causal efficiency or future-trip estimates.
+- Education enrollment and notifications use unreserved cash, missing own OC gear and expired contracts are blockers, and an unfunded stacked jump gives a protected-inventory-aware review route. Goal protection and manual action checks remain in place.
+- Core malformed-200 validation retains last good observation as stale. Guided jump preferences are account-local, connection changes serialized, ambiguous legacy settings require confirmation; raw log data excluded from developer inspection. The exact original RC6 live sync error remains un-reproduced.
+
+## Validation
+
+- TypeScript, production MV3 build, 190 Vitest tests across 37 files: passed (RC10 was 175 across 36). Added crime type/scope, sample/coverage, merit cost, badge models, reserve priorities, observed flight, stat logs, malformed core cache and personal OC regressions; existing worker integration now exercises two verified owners and restores account preferences.
+- Chromium 143 headless-shell production bundle: 89 responsive layout checks, 109 existing native-context checks across 18 routes, 27 new native row checks across 360×800, 768×1024, 1440×900 (light/dark host styles), including keyboard intent, focus loss/re-entry, rerender, duplicate suppression, hidden rows and manual-only controls. Native browser worker fixture: passed. All use synthetic fixtures; no gameplay requests/actions.
+- Full Chrome for Testing 143.0.7499.169 actual unpacked launch attempted; blocked before registration by process-singleton socket Operation not permitted. No installed/live browser acceptance claimed. Real TornTools/CAT/Brave/Edge and actual Torn layouts not available.
+- Production-only and full npm dependency audits: zero reported vulnerabilities. Python fixture syntax and git whitespace checks. ZIP 11 files, 348,529 bytes; reproducible repeated assembly, SHA-256 `39af68b12e4d5f2b8159fe3e5ac3dd4657fb4d69277a870d1594009a255257dd`. ZIP integrity verification passed.
+- Complete [compatibility matrix](COMPATIBILITY_MATRIX.md) and [manual acceptance plan](REAL_ACCOUNT_TEST_PLAN.md). No final release tag, main merge or store submission.
+
+## Remaining public-release gates
+
+The public roadmap remains open. Actual per-crime success and economic coverage is intentionally limited to recognized log schema and matching samples. A complete per-crime rank, real training cost/gain attribution, realized travel profits/foreign stock and personal trip pricing, faction chain/war and race-specific evidence require documented schema and consenting live data. Unsupported layouts never imply verified native placement. Account-specific legacy manual presets/notes migration still needs explicit acceptance, and the actual RC6 error details are still missing. Confirm with real profiles before broad distribution. See [roadmap](PUBLIC_RELEASE_ROADMAP.md).
+
+---
+
 # RC10 implementation and validation
 
 RC10 builds on RC9 goals with ordered wallet-only allocation, trade break-even/risk review, conditional training pace and Crimes 2.0 account-private counter comparisons. The RC6 action-first UX and correctness changes remain intact. No new gameplay capability, endpoint or permission was added. The established official Torn API v2 GET-only boundary, permission checks, rate limits, and local key storage are preserved. Earlier release candidates verified candy effects, conservative booster room and company passive perks against game references; RC10 preserves those rules.

@@ -4,12 +4,14 @@ import { buildDashboardSnapshot } from "./dashboard";
 import { secondsUntilBarFull } from "./intelligence";
 import { summarizeSymStock } from "./stocks";
 import { alertEnabled, type CompanionSettings } from "./account-settings";
-import { derivePlannerTasks, fresh } from "./life-planner";
+import { derivePlannerTasks, educationPlan, fresh } from "./life-planner";
+import {capitalPlan} from "./capital-plan";
+import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
 import { deriveJumpGuide, type JumpGuide } from "./jump-guide";
 export interface ReminderSignal { id: string; label: string; dueAt: number; event: string; ready: boolean; url: string }
 export interface ReminderRecord extends ReminderSignal { delivered?: boolean; dismissed?: boolean; snoozeUntil?: number }
 const torn = "https://www.torn.com/";
-export function deriveSignals(core: Sections, extra: Sections, settings: CompanionSettings, preferences?:unknown, guided?:JumpGuide): ReminderSignal[] {
+export function deriveSignals(core: Sections, extra: Sections, settings: CompanionSettings, preferences?:unknown, guided?:JumpGuide, profile:GoalProfile=DEFAULT_PROFILE): ReminderSignal[] {
   const out: ReminderSignal[]=[];
   const bars=core.bars, cooldowns=core.cooldowns, money=core.money;
   const snap=buildDashboardSnapshot(body(core.basic),body(bars),body(cooldowns));
@@ -56,7 +58,12 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
   if(daily&&settings.alerts.daily!==false&&settings.alerts.refill===false)out.push({id:"daily",label:daily.title,event:daily.event,dueAt:daily.observedAt,ready:true,url:daily.url});
   for(const task of tasks) {
     if(!alertEnabled(task.id,settings)||task.id==="refill:energy"&&jump.stage!=="paused"&&jump.stage!=="complete"&&jump.stage!=="review"||task.id==="education:idle"&&task.priority<60)continue;
-    if(task.category==="mission"&&task.dueAt===undefined)continue;
+    if(task.id==="education:idle"){
+      const budget=capitalPlan(core,extra,jump,profile,now).discretionary.available;
+      const ep=fresh(extra.education,now,30*60_000)&&fresh(extra.educationCatalogue,now,48*3600_000)?educationPlan(body(extra.education),body(extra.educationCatalogue)):undefined;
+      if(budget===undefined||!ep?.eligible.some(c=>c.cost<=budget))continue;
+    }
+    if(task.category==="mission"&&(task.dueAt===undefined||task.dueAt<=now))continue;
     if(task.category==="organized"&&task.dueAt===undefined&&!task.id.startsWith("organized:item:"))continue;
     if(task.category==="calendar"&&task.dueAt!==undefined&&task.dueAt<now-30*60_000)continue;
     const lead=task.category==="mission"?60*60_000:task.category==="calendar"?60*60_000:task.category==="organized"?5*60_000:0;
