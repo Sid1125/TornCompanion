@@ -44,8 +44,8 @@ export function tripConflicts(core:Sections,jump:JumpGuide,queue:CompanionAction
  return [...new Set(warnings)];
 }
 export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;warnings:string[]}
-export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
- const spending=spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
+export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0,spendingOverride?:SpendingCapacity):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
+ const spending=spendingOverride??spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
  const result=(reason:string,capacity?:number,rows:TravelScenario[]=[])=>({rows,reason,capacity,spending});
  if(t?.destination!=="Torn"||t.time_left!==0||status?.state!=="Okay")return result("Start-of-trip scenarios require recent available-in-Torn status.");
  if(spending.available===undefined)return result(spending.reason);

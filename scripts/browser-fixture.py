@@ -18,7 +18,7 @@ js=r"""
  const fixtures = FIXTURES, defaults = SETTINGS;
  const realNow=Date.now.bind(Date), started=realNow(); Date.now=()=>FIXTURE_NOW+(realNow()-started);
  const store = {}, listeners=[];
- let connected=true, settings=defaults, calls=[], profile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,keepIds:[],watch:[]};
+ let connected=true, settings=defaults, calls=[], profile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,protectGoals:true,keepIds:[],watch:[]};
  let activeAlerts={jump:{id:'jump',label:'Check Happy Jump preparation',dueAt:Date.now(),event:'jump:fixture',ready:false,url:'https://www.torn.com/item.php'},'education:completion':{id:'education:completion',label:'Education completion',dueAt:Date.now()+3600000,event:'test',ready:false,url:'https://www.torn.com/education.php'}};
  const success=(data)=>({ok:true,data,updatedAt:Date.now(),stale:false});
  const inv=(category)=>{const payload=fixtures['user/inventory?cat='+category]?.inventory??{items:[]};return success({inventory:payload.items.filter(i=>!i.equipped&&!i.faction_owned).map(i=>({id:i.id,name:i.name,quantity:i.amount,category})),schemaRecognised:true,truncated:false,pagesFetched:1,timestamp:payload.timestamp});};
@@ -47,7 +47,7 @@ js=r"""
     case 'COMPANION_INVENTORY':return inv(m.category);
     case 'COMPANION_TORN_SELECTION':return success(fixtures['torn/'+m.selection]);
     case 'COMPANION_MARKET_PRICE':return quote(fixtures['market/'+m.itemId+'/itemmarket']);
-    case 'COMPANION_HISTORY':return {ok:true,data:m.kind==='activity'?[1,2,3].map(i=>({...journal(i),id:'activity-'+i,capturedAt:Date.now()})):[]};
+    case 'COMPANION_HISTORY':return {ok:true,data:m.kind==='activity'?[1,2,3].map(i=>({...journal(i),id:'activity-'+i,capturedAt:Date.now()})):m.kind==='crime'?[{id:'crime-7',capturedAt:Date.now()-7*86400000,version:'v2',counts:{total:300,theft:180,vandalism:90}}]:[]};
     case 'COMPANION_ALERT_ACTION':if(activeAlerts[m.id])activeAlerts[m.id]={...activeAlerts[m.id],snoozeUntil:Date.now()+15*60000};return {ok:true,reminders:activeAlerts};
     case 'COMPANION_PROFILE':if(m.action==='save'&&m.expectedRevision===profile.revision){profile={...m.profile,revision:profile.revision+1};return {ok:true,profile};}return {ok:m.action==='get',profile};
     case 'COMPANION_SETTINGS':settings=m.settings;return {ok:true,settings};
@@ -158,6 +158,27 @@ def main():
                         if sub:page.get_by_role('navigation',name=group+' views').get_by_role('button',name=sub,exact=True).click()
                         page.get_by_text(needle,exact=False).first.wait_for()
                         check_layout(page,f'{mode} {sub or group} {w}');checks+=1
+                        if sub=='Money & stocks':
+                            page.get_by_text('Cash allocation',exact=True).wait_for()
+                            page.get_by_text('Discretionary after goals',exact=True).wait_for()
+                            checks+=1
+                        if sub=='Advanced scenarios':
+                            page.get_by_label('Quoted item',exact=True).select_option('206')
+                            page.get_by_text('Trade break-even & risk',exact=True).click()
+                            page.get_by_text('Break-even per unit',exact=True).wait_for()
+                            page.get_by_label('Quantity',exact=True).first.fill('10001')
+                            page.get_by_text('Quantity exceeds the observed limit',exact=False).wait_for()
+                            page.get_by_label('Quantity',exact=True).first.fill('1')
+                            page.get_by_text('Break-even per unit',exact=True).wait_for()
+                            checks+=1
+                        if group=='Activities':
+                            page.get_by_text('Crime progress',exact=True).wait_for()
+                            page.get_by_text('Category counters & skill changes',exact=True).click()
+                            page.get_by_text('theft',exact=True).wait_for()
+                            checks+=1
+                        if sub=='Training & journal':
+                            page.get_by_text('Training progress path',exact=True).wait_for()
+                            checks+=1
                         if sub=='Owned inventory':
                             page.get_by_role('textbox',name='Search owned items').fill('Xanax')
                             page.get_by_text('Xanax × 3',exact=True).wait_for()
@@ -171,10 +192,14 @@ def main():
                         if group=='Settings':
                             page.get_by_text("Optional targets & wallet reserve",exact=True).click()
                             page.get_by_label("Keep at least this much cash ($)",exact=True).fill("1234")
+                            page.get_by_label("Wallet target ($)",exact=True).fill("50000")
                             page.get_by_role("button",name="Save optional targets").click()
                             page.get_by_role("button",name="Save optional targets").wait_for()
                             page.get_by_label("Keep at least this much cash ($)",exact=True).fill("0")
+                            page.get_by_label("Wallet target ($)",exact=True).fill("0")
+                            page.get_by_label("Protect wallet and selected stock goals from other spending",exact=True).uncheck()
                             page.get_by_role("button",name="Save optional targets").click()
+                            page.get_by_label("Protect wallet and selected stock goals from other spending",exact=True).check()
                             page.get_by_text("Optional targets & wallet reserve",exact=True).click()
                             page.get_by_text("Transfer preferences (no API key or history)",exact=True).click()
                             page.get_by_role("button",name="Prepare export").click()

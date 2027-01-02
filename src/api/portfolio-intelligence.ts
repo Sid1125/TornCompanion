@@ -68,7 +68,7 @@ export function stockPayoutCandidates(extra:Sections,core:Sections,now=Date.now(
  if(!fresh(extra.stocks,now,15*60_000)||!fresh(extra.stockCatalogue,now,15*60_000))return [];
  const priceAt=extra.stockCatalogue.updatedAt, defs=rec(extra.stockCatalogue.data)?.stocks,holds=rec(extra.stocks.data)?.stocks;
  if(!Array.isArray(defs)||!Array.isArray(holds))return [];
- const catalog=catalogueRows(extra),wallet=fresh(core.money,now,10*60_000)?num(rec(rec(core.money.data)?.money)?.wallet):undefined;
+ const catalog=fresh(extra.itemCatalogue,now,48*3600_000)?catalogueRows(extra):[],wallet=fresh(core.money,now,10*60_000)?num(rec(rec(core.money.data)?.money)?.wallet):undefined;
  return defs.flatMap(raw=>{
    const d=rec(raw),id=num(d?.id),p=num(rec(d?.market)?.price),bonus=rec(d?.bonus),base=num(bonus?.requirement),days=num(bonus?.frequency);
    if(!id||!p||p<=0||!base||base<=0||!days||days<=0||bonus?.passive!==false||typeof bonus.description!=="string")return [];
@@ -82,7 +82,7 @@ export function stockPayoutCandidates(extra:Sections,core:Sections,now=Date.now(
    let cycleNet=parsed?.cash;
    if(parsed?.itemId&&parsed.quantity){
      const q=extra["quote:"+parsed.itemId],v=body(q) as MarketPriceSummary|undefined,at=v?.cacheTimestamp===undefined?undefined:v.cacheTimestamp*1000;
-     if(fresh(q,now,30*60_000)&&at!==undefined&&at<=now&&now-at<=75*60_000&&(v?.lowestListingPrice??0)>0)cycleNet=Math.floor(v!.lowestListingPrice!*parsed.quantity*(1-tax));
+     if(fresh(q,now,30*60_000)&&at!==undefined&&at<=now&&now-at<=75*60_000&&(v?.lowestListingPrice??0)>0&&(v?.lowestListingQuantity??0)>0)cycleNet=Math.floor(v!.lowestListingPrice!*parsed.quantity*(1-tax));
    }
    return [{id,name:String(d?.acronym??d?.name??"Stock"),benefit:bonus.description,capital,remainingShares,ownedShares:shares,totalTargetShares:shares+remainingShares,incrementShares:base*2**blocks,days,cycleNet,annualYield:cycleNet!==undefined?cycleNet/days*365/(base*2**blocks*p)*100:undefined,walletGap:wallet!==undefined?Math.max(0,capital-wallet):undefined,priceAt}];
  }).sort((a,b)=>(b.annualYield??-1)-(a.annualYield??-1)||a.capital-b.capital);

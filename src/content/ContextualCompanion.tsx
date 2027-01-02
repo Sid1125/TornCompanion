@@ -1,9 +1,11 @@
 import {toggleKeep,toggleWatch,MAX_KEEP,MAX_WATCH,type GoalProfile} from "../api/goal-profile";
+import {TradeReview} from "./hud/TradeReview";
 import {trainingDirection} from "../api/goal-intelligence";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {pageKind,marketItemId,marketItemUrl,contextModel,contextualQuote,contextualAwards,contextualGyms,marketCatalogue,type PageKind,type ContextView,type ContextRow} from "../api/page-context";
-import {travelScenarios,spendingCapacity,TRAVEL_REFERENCE} from "../api/travel-planning";
+import {capitalPlan,stockBudget} from "../api/capital-plan";
+import {travelScenarios,TRAVEL_REFERENCE} from "../api/travel-planning";
 import {formatDuration} from "../api/dashboard";
 import type {Sections} from "../api/account-sync";
 import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from "../api/portfolio-intelligence";
@@ -90,16 +92,16 @@ function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,aut
  const defaults=[...featured,...inv.filter(i=>!i.protected).slice(0,4)].filter((item,index,all)=>all.findIndex(i=>i.id===item.id)===index).slice(0,5);
  const options=kind==="market"&&!search.trim()?defaults:matches.slice(0,8);
  async function fetchQuote(id:number){setMessage("");const ok=await quote(id);if(!ok)setMessage("Quote unavailable. Check the sync status or try again later.");}
- const spending=spendingCapacity(core,jump,now,profile.cashFloor);
+ const spending=capitalPlan(core,extra,jump,profile,now).discretionary;
  const result=item&&<div className="tcx-item-result">
     <div className="tcx-lookup-head"><strong>{item.name}</strong>{kind==="items"&&<a href={marketItemUrl(item.id)} target="_blank" rel="noopener noreferrer">Open market ↗</a>}<button type="button" disabled={quoteLoading!==undefined} onClick={()=>void fetchQuote(item.id)}>{quoteLoading===item.id?"Checking…":"Check API price"}</button></div>
     <small>{owned?owned.quantity.toLocaleString()+" owned · "+(owned.protected?"Protected: "+owned.reason:"Reviewable · "+owned.reason):"Owned quantity not verified"}</small>
     {q?<><div className="tcx-price"><b>{dollars(q.price)} each</b><span>{q.quantity.toLocaleString()} at lowest price · {Math.max(0,Math.floor((now-q.at)/60_000))}m old</span></div><small>Listing snapshot, not guaranteed execution or resale. {owned?.shopNet!==undefined?"Shop estimate "+dollars(owned.shopNet)+". ":""}{owned?.quotedNet!==undefined?"Net listing proxy "+dollars(owned.quotedNet)+" for owned quantity (5% fee assumption).":""}</small></>:<small>No recent, quantity-verified listing. Catalogue values are not buy prices.</small>}
-    {q&&kind==="market"&&<small>{spending.available===undefined?spending.reason:("Cash after jump reserve "+dollars(spending.available)+" · at most "+Math.min(q.quantity,Math.floor(spending.available/q.price)).toLocaleString()+" at observed lowest price. "+spending.reason)}</small>}
+    {q&&kind==="market"&&<small>{spending.available===undefined?spending.reason:("Cash after goal reserves "+dollars(spending.available)+" · at most "+Math.min(q.quantity,Math.floor(spending.available/q.price)).toLocaleString()+" at observed lowest price. "+spending.reason)}</small>}
     <div className="tcx-filters">
       <button type="button" disabled={!profileReady||profileBusy||(!profile.watch.some(w=>w.id===item.id)&&profile.watch.length>=MAX_WATCH)} aria-pressed={profile.watch.some(w=>w.id===item.id)} onClick={()=>void saveProfile(toggleWatch(profile,item.id))}>{profile.watch.some(w=>w.id===item.id)?"Watching · remove":"Watch price"}</button>
       {owned&&<button type="button" disabled={!profileReady||profileBusy||(!profile.keepIds.includes(item.id)&&profile.keepIds.length>=MAX_KEEP)} aria-pressed={profile.keepIds.includes(item.id)} onClick={()=>void saveProfile(toggleKeep(profile,item.id))}>{profile.keepIds.includes(item.id)?"Kept · remove":"Keep item"}</button>}
-    </div>{message&&<small role="status">{message}</small>}
+    </div>{kind==="market"&&<TradeReview key={item.id} itemId={item.id} core={core} extra={extra} jump={jump} profile={profile} now={now} inline/>}{message&&<small role="status">{message}</small>}
    </div>;
  const controls=<>
    <label className="tcx-search"><span>Search {kind==="items"?"owned inventory":"item catalogue"}</span><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setChosen(undefined);setMessage("");}} placeholder={kind==="items"?"Item name…":"e.g. Xanax"} /></label>
@@ -132,21 +134,21 @@ function AwardSearch({extra,now,open}:{extra:Sections;now:number;open:Props["ope
  {found.length>6&&<small>Showing 6 of {found.length}. Refine your search.</small>}</details>;
 }
 function StockComparison({props}:{props:Props}){
- const spending=spendingCapacity(props.core,props.jump,props.now,props.profile.cashFloor);
+ const capital=capitalPlan(props.core,props.extra,props.jump,props.profile,props.now),spending=capital.discretionary;
  const [longTerm,setLongTerm]=useState(false);
  const rows=useMemo(()=>stockPayoutCandidates(props.extra,props.core,props.now),[props.extra,props.core,Math.floor(props.now/60000)]);
- const funded=rows.filter(r=>spending.available!==undefined&&r.capital<=spending.available);
+ const funded=rows.filter(r=>stockBudget(capital,r.id)!>=r.capital);
  const other=rows.filter(r=>!funded.includes(r)).sort((a,b)=>a.capital-b.capital);
  return <details className="tcx-details"><summary>Compare next benefit blocks</summary>
- <small>{spending.available!==undefined?"Available after jump reserve: "+dollars(spending.available)+". ":""}{spending.reason}</small>
+ <small>{spending.available!==undefined?"Available for other purchases: "+dollars(spending.available)+". ":""}{spending.reason}</small>
  {!funded.length&&<small>No verified affordable next blocks after goal reservations.</small>}
  <label className="tcx-search"><span>Include longer-term goals</span><input type="checkbox" checked={longTerm} onChange={e=>setLongTerm(e.target.checked)}/></label>
- {[...funded,...(longTerm?other:[])].slice(0,6).map(r=><div className="tcx-row" key={r.id}><div><strong>{r.name} · {r.benefit}</strong><small>{r.ownedShares.toLocaleString()} held · {r.totalTargetShares.toLocaleString()} total target · {r.remainingShares.toLocaleString()} remaining</small><small>{r.incrementShares.toLocaleString()} shares in next block · {r.days}d cycle · price observed {new Date(r.priceAt).toLocaleTimeString()}</small></div><div className="tcx-row-end"><b>{dollars(r.capital)}</b><small>{spending.available===undefined?"Spendable cash unknown":r.capital>spending.available?dollars(r.capital-spending.available)+" shortfall":"Within reserved budget"}</small><small>{r.annualYield!==undefined?r.annualYield.toFixed(2)+"% est. annual payout on full block":"Payout estimate unknown"}</small></div></div>)}
+ {[...funded,...(longTerm?other:[])].slice(0,6).map(r=><div className="tcx-row" key={r.id}><div><strong>{r.name} · {r.benefit}</strong><small>{r.ownedShares.toLocaleString()} held · {r.totalTargetShares.toLocaleString()} total target · {r.remainingShares.toLocaleString()} remaining</small><small>{r.incrementShares.toLocaleString()} shares in next block · {r.days}d cycle · price observed {new Date(r.priceAt).toLocaleTimeString()}</small></div><div className="tcx-row-end"><b>{dollars(r.capital)}</b><small>{stockBudget(capital,r.id)===undefined?"Spendable cash unknown":r.capital>stockBudget(capital,r.id)!?dollars(r.capital-stockBudget(capital,r.id)!)+" shortfall":"Within reserved budget"}</small><small>{r.annualYield!==undefined?r.annualYield.toFixed(2)+"% est. annual payout on full block":"Payout estimate unknown"}</small></div></div>)}
  <small>Observed prices and item-listing proxies; execution, resale and returns are not guaranteed. Share-price changes and sale fees can reduce returns.</small>
  </details>;
 }
 function TravelComparison({props}:{props:Props}){
- const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now,props.profile.cashFloor),[props.core,props.extra,props.jump,props.queue,props.profile.cashFloor,Math.floor(props.now/60000)]);
+ const plan=useMemo(()=>travelScenarios(props.core,props.extra,props.jump,props.queue,props.now,props.profile.cashFloor,capitalPlan(props.core,props.extra,props.jump,props.profile,props.now).discretionary),[props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/60000)]);
  return <details className="tcx-details"><summary>Compare conditional travel trades</summary>
  <small>{plan.reason} {plan.capacity!==undefined?"· "+plan.capacity+" observed free slots.":""}</small>
  {plan.rows.map(r=><div key={r.destination+":"+r.itemId} className="tcx-row"><div><strong>{r.destination} · {r.name} × {r.quantity}</strong><small>{formatDuration(r.roundTripMinutes*60)} standard flight time (round trip) · {dollars(r.cost)} total cost incl. {dollars(r.flightAllowance)} conservative flight allowance · {dollars(r.buyPrice)} catalogue buy / {dollars(r.listingPrice)} listing proxy each</small><small>Quote observed {new Date(r.quoteAt).toLocaleTimeString()} · assumed 5% selling fee · foreign stock unverified</small>{r.warnings.map(w=><small key={w}>⚠ {w}</small>)}</div><div className="tcx-row-end"><b>{dollars(r.net)} proxy net</b><small>{dollars(r.perHour)}/flight hour</small></div></div>)}

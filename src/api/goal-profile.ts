@@ -8,10 +8,10 @@ export type Stat=typeof STATS[number];
 export interface WatchedItem {id:number;buyBelow?:number}
 export interface GoalProfile {
  revision:number;focus:Focus;training:"balanced"|Stat;cashFloor:number;walletTarget?:number;statTarget?:number;dailyGymEnergy?:number;
- stockGoal?:number;keepIds:number[];watch:WatchedItem[];
+ stockGoal?:number;protectGoals?:boolean;keepIds:number[];watch:WatchedItem[];
 }
 export const MAX_WATCH=8,MAX_KEEP=100;
-export const DEFAULT_PROFILE:GoalProfile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,keepIds:[],watch:[]};
+export const DEFAULT_PROFILE:GoalProfile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,protectGoals:true,keepIds:[],watch:[]};
 const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const integer=(v:unknown,min:number,max:number)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max?v:undefined;
 export function normalizeProfile(raw:unknown):GoalProfile{
@@ -20,7 +20,7 @@ export function normalizeProfile(raw:unknown):GoalProfile{
  const watch=[...new Map((Array.isArray(o.watch)?o.watch.slice(0,100):[]).flatMap(raw=>{const r=object(raw),i=id(r.id);return i===undefined?[]:[[i,{id:i,buyBelow:integer(r.buyBelow,1,1_000_000_000_000)}] as const];})).values()].slice(0,MAX_WATCH);
  return {revision:integer(o.revision,0,Number.MAX_SAFE_INTEGER-1)??0,focus:FOCUSES.includes(o.focus as Focus)?o.focus as Focus:"balanced",training:STATS.includes(o.training as Stat)?o.training as Stat:"balanced",
   cashFloor:cash(o.cashFloor)??0,walletTarget:cash(o.walletTarget)||undefined,statTarget:integer(o.statTarget,1,Number.MAX_SAFE_INTEGER),
-  dailyGymEnergy:integer(o.dailyGymEnergy,1,100_000),stockGoal:id(o.stockGoal),keepIds,watch};
+  dailyGymEnergy:integer(o.dailyGymEnergy,1,100_000),stockGoal:id(o.stockGoal),protectGoals:o.protectGoals!==false,keepIds,watch};
 }
 export function toggleKeep(p:GoalProfile,id:number):GoalProfile{
  return normalizeProfile({...p,keepIds:p.keepIds.includes(id)?p.keepIds.filter(x=>x!==id):[...p.keepIds,id]});

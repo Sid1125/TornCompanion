@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.9
+# Live-account acceptance gate — 1.0.0-rc.10
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -50,3 +50,11 @@ Release only after installed browser and live account checks, fixing any blockin
 - [ ] Add an item from Item Market, check the watchlist and edit/remove a threshold. A recent affordable below-threshold listing should alert at most once until rearmed; unknown/stale/unfunded values are not ready. Do not buy anything for acceptance.
 - [ ] Check previous-day gym coverage and 24h/7d observation windows; missing history must show unavailable, not zero or estimated earnings.
 - [ ] Export preferences, verify no key/account ID/history, preview import, cancel and confirm no changes; optionally import own settings. Basic reads turns off log and historical requests. Confirm reconnection retains this account's own goals. Do not share credentials or private account data in bug reports.
+
+
+## RC10 cash and progress acceptance
+- [ ] Set optional wallet goal above floor and an explicit stock goal; check allocation of observed wallet once. Review jump budget priority, shortfall, unknown quote/stock cost, and disabled goal protection. Ensure no bank amount or inventory estimate is added to cash.
+- [ ] Confirm stock target uses its assigned budget; alternative stock/bank/travel/market and watch alerts use discretionary cash. No units or funds actually transferred.
+- [ ] On Item Market test quote-backed trade review, invalid/excess quantity, hypothetical sale price, standard tax, break-even, downside, and protected owned stock. Compare manual shop availability independently; do not buy/sell solely for acceptance.
+- [ ] Confirm Crimes 2.0 current counters match API and history begins collecting attributed account snapshots. Comparisons should remain unavailable until appropriately spaced observations exist; no v1 reset or missing data interpreted as growth.
+- [ ] Set optional training-stat target. Conditional duration appears only with fresh live stats and positive 7/30-day counter intervals. Check actual dates, disable historical comparisons, restore preferred settings.

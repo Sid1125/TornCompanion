@@ -3,7 +3,7 @@ import {fresh,gymOptions,skillRows} from "./life-planner";
 import {summarizeTraining} from "./training";
 import {STATS,FOCUS_LABELS,type GoalProfile,type Stat} from "./goal-profile";
 import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from "./portfolio-intelligence";
-import {spendingCapacity} from "./travel-planning";
+import {capitalPlan,stockBudget} from "./capital-plan";
 import type {JumpGuide} from "./jump-guide";
 import {utcDay,type ActivityDay} from "./activity";
 const MIN=60_000;
@@ -24,7 +24,7 @@ export interface GoalProgressRow {id:string;label:string;current?:number;target?
 export function goalProgress(core:Sections,extra:Sections,jump:JumpGuide,p:GoalProfile,now:number):GoalProgressRow[]{
  const result:GoalProgressRow[]=[];
  const push=(x:GoalProgressRow)=>result.push({...x,complete:x.current!==undefined&&x.target!==undefined?x.current>=x.target:undefined});
- const spend=spendingCapacity(core,jump,now,p.cashFloor);
+ const plan=capitalPlan(core,extra,jump,p,now),spend=plan.base;
  if(p.walletTarget)push({id:"wallet",label:"Wallet goal",current:spend.wallet,target:p.walletTarget,unit:"cash",detail:"Observed wallet only; locked assets excluded."});
  if(p.statTarget){
   const v=fresh(extra.battlestats,now,30*MIN)?summarizeTraining(body(extra.battlestats),undefined):undefined;
@@ -38,18 +38,19 @@ export function goalProgress(core:Sections,extra:Sections,jump:JumpGuide,p:GoalP
  }
  const stocks=stockPayoutCandidates(extra,core,now),stock=p.stockGoal!==undefined?stocks.find(x=>x.id===p.stockGoal):stocks.find(x=>x.name==="SYM");
  if(stock&&(p.focus==="money"||p.stockGoal!==undefined)){
-  push({id:"stock",label:stock.name+" next benefit",current:stock.ownedShares,target:stock.totalTargetShares,unit:"shares",detail:"Increment "+stock.incrementShares.toLocaleString()+" shares · remaining cost $"+stock.capital.toLocaleString()+(spend.available===undefined?" · available cash unknown":" · shortfall $"+Math.max(0,stock.capital-spend.available).toLocaleString()+" after reserves")});
+  push({id:"stock",label:stock.name+" next benefit",current:stock.ownedShares,target:stock.totalTargetShares,unit:"shares",detail:"Increment "+stock.incrementShares.toLocaleString()+" shares · remaining cost $"+stock.capital.toLocaleString()+(stockBudget(plan,stock.id)===undefined?" · available cash unknown":" · shortfall $"+Math.max(0,stock.capital-stockBudget(plan,stock.id)!).toLocaleString()+" after reserves")});
  }else if(p.stockGoal!==undefined)push({id:"stock",label:"Selected stock goal",unit:"shares",detail:"Recent holdings and benefit catalogue required."});
  return result;
 }
 export function fundingReview(core:Sections,extra:Sections,jump:JumpGuide,p:GoalProfile,now:number){
- const spend=spendingCapacity(core,jump,now,p.cashFloor);
+ const plan=capitalPlan(core,extra,jump,p,now),spend=plan.discretionary;
  const stock=stockPayoutCandidates(extra,core,now).find(x=>p.stockGoal!==undefined?x.id===p.stockGoal:x.name==="SYM");
  const items=ownedInventoryValues(extra,now,p.keepIds,reservedInventoryIds(core,extra)).filter(x=>!x.protected&&(x.shopNet??x.quotedNet??0)>0);
  const shopSubtotal=items.reduce((s,x)=>s+(x.shopNet??0),0); // do not sum a listing proxy as cash
- const goalGap=stock&&spend.available!==undefined?Math.max(0,stock.capital-spend.available):undefined;
- const walletGap=p.walletTarget&&spend.wallet!==undefined?Math.max(0,p.walletTarget-spend.wallet):undefined;
- return {spend,stock,items,shopSubtotal,goalGap,walletGap,focus:FOCUS_LABELS[p.focus]};
+ const stockCash=stock?stockBudget(plan,stock.id):undefined;
+ const goalGap=stock&&stockCash!==undefined?Math.max(0,stock.capital-stockCash):undefined;
+ const walletGap=plan.walletGoalGap;
+ return {plan,spend,stock,stockCash,items,shopSubtotal,goalGap,walletGap,focus:FOCUS_LABELS[p.focus]};
 }
 export function preferredCrime(extra:Sections,now:number){
  if(!fresh(extra.skills,now,60*MIN))return;

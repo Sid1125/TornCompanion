@@ -40,3 +40,14 @@ it("archives only a complete previous day, strips raw events and keeps history a
   expect(await historyList(995,"activity")).toEqual([]);
   await historyClear(994);expect(await historyList(994,"activity")).toEqual([]);
 });
+
+it("stores only allowlisted current crime counters privately, not raw record fields",async()=>{
+ const good=(data:unknown)=>({ok:true as const,data,updatedAt:now,stale:false});
+ await captureHistory(997,{}, {criminalrecord:good({criminalrecord:{version:"v2",total:100,theft:55,unrelated:"SECRET"}})});
+ const records=await historyList(997,"crime");
+ expect(records).toHaveLength(1);
+ expect(records[0]).toMatchObject({version:"v2",counts:{total:100,theft:55}});
+ expect(JSON.stringify(records)).not.toContain("SECRET");
+ expect(await historyList(998,"crime")).toEqual([]);
+ await historyClear(997);expect(await historyList(997,"crime")).toEqual([]);
+});

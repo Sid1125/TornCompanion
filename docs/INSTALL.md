@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.9
+# Install v1.0.0-rc.10
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -27,3 +27,6 @@ This is an unpacked release candidate, not Chrome Web Store distribution. Test w
 
 ## After upgrading to RC9
 Choose a focus on Home or Settings once. All targets, wallet reserves and market thresholds are optional. Goals load only after the account is verified, so the first cold sync may take a moment. Use **Basic reads** to disable optional journal and historical-progress queries or **Detailed insights** to enable them where your key permits. Keep/watch buttons appear inside Items/Item Market and the workspace. Personal preferences can be copied from Settings → Personal goals & spending guard → Transfer preferences; the JSON contains no credentials, account ID or history. Preserve the existing extension directory when upgrading.
+
+## RC10 upgrade
+Your existing wallet target and explicitly selected stock goal now participate in optional conservative cash earmarking, enabled by default. Review **Money → Money & stocks → Cash allocation**. Toggle **Protect wallet and selected stock goals from other spending** under Settings → Personal goals → Optional targets & wallet reserve if you want tracking only. No saved goals means no additional earmarking. Existing Happy Jump cash floor and preferences keep their prior behavior.

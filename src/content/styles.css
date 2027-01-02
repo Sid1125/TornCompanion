@@ -346,3 +346,6 @@
 .tc-goal-row{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--tc-border,#3a4245);min-width:0;overflow-wrap:anywhere}
 .tc-goal-row>small,.tc-focus-picker>small{color:var(--tc-muted,#aab4b8);line-height:1.45}.tc-goal-title{font-size:1.1rem}
 .tc-goal-row .tc-trend{margin:2px 0}.tc-goal-row .tc-trend-bars{height:56px}.tc-focus-buttons .tc-tab-active{border-color:#b2d18b;color:#d8edc4}
+
+/* Capital allocation: proportional wallet-only segments. */
+.tc-capital-bar{display:flex;overflow:hidden;height:10px;border-radius:5px;background:#202932;margin:8px 0;min-width:0}.tc-capital-segment{height:100%;min-width:0}.tc-capital-0{background:#d5a55a}.tc-capital-1{background:#6b91bb}.tc-capital-2{background:#9474bf}.tc-capital-3{background:#6bb998}

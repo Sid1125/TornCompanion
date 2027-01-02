@@ -1,8 +1,10 @@
+import {CrimeProgressPanel,TrainingPathPanel} from "./ProgressPath";
+import {TradeReviewPanel} from "./TradeReview";
 import {RecapPanel} from "./RecapPanel";
 import type {TrainingSnapshot,FinanceSnapshot} from "../../shared/history-client";
 import {DEFAULT_PROFILE,normalizeProfile,toggleKeep,MAX_KEEP,FOCUS_LABELS,type GoalProfile} from "../../api/goal-profile";
 import {FocusPicker,GoalSettings,GoalProgressCards,TrainingDirectionCard,SpendingCard,PersonalWatchlist} from "./GoalPanel";
-import {spendingCapacity} from "../../api/travel-planning";
+import {capitalPlan,stockBudget} from "../../api/capital-plan";
 import {QuickNavigation} from "./QuickNavigation";
 import { ContextualCompanion } from "../ContextualCompanion";
 import type { ContextView } from "../../api/page-context";
@@ -30,7 +32,7 @@ import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
 import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
-import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
 import { body, HAPPY_CATEGORIES, rec, num, staleObservations, type Sections } from "../../api/account-sync";
 import { DEFAULT_SETTINGS, INLINE_MODULES, INLINE_LABELS, inlinePreset, type CompanionSettings } from "../../api/account-settings";
@@ -111,6 +113,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [reminders,setReminders]=useState<Record<string,ReminderRecord>>({});
   const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
   const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
+  const [crimeHistory,setCrimeHistory]=useState<CrimeObservation[]>([]);
   const [activityHistory,setActivityHistory]=useState<ActivityObservation[]>([]);
   const [trainingRecords,setTrainingRecords]=useState<TrainingSnapshot[]>([]),[financeRecords,setFinanceRecords]=useState<FinanceSnapshot[]>([]);
   const [migrationMessage,setMigrationMessage]=useState("");
@@ -275,7 +278,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function refreshHistory(){
     const current=epoch.current;
-    const [j,g,t,f,q,k,a]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory()]);
+    const [j,g,t,f,q,k,a,c]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory(),listCrimeHistory()]);
     if(current!==epoch.current)return;
     if(j.status==="fulfilled")setJumpHistory(j.value);
     if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
@@ -291,6 +294,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(q.status==="fulfilled")setQuoteHistory(q.value);
     if(k.status==="fulfilled")setSkillHistory(k.value);
     if(a.status==="fulfilled")setActivityHistory(a.value);
+    if(c.status==="fulfilled")setCrimeHistory(c.value);
   }
   async function refreshStatus(){
     try{const e=epoch.current,r=await send({type:"COMPANION_GET_STATUS"});if(e!==epoch.current)return;acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
@@ -354,7 +358,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   function resetAccountView(){
     epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
     setProfile(DEFAULT_PROFILE);setProfileReady(false);setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
@@ -660,7 +664,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   async function clearLocalProgress() {
     if (!window.confirm("Delete private history for your currently connected Torn account (including snapshots, skills and quotes)? This cannot be undone.")) return;
-    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setActivityHistory([]);
+    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setActivityHistory([]);
     await chrome.storage.local.remove("activeJump");
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
@@ -797,8 +801,9 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const queue=useMemo(()=>deriveActionQueue(sections??{},extraSections,jumpGuide,clockNow,profile),[sections,extraSections,jumpGuide,profile,Math.floor(clockNow/5000)]);
   const best=primaryAction(queue,jumpGuide);
   const goalProps={profile,ready:profileReady,busy:profileBusy,save:saveProfile,core:sections??{},extra:extraSections,jump:jumpGuide,now:clockNow};
-  const spendable=spendingCapacity(sections??{},jumpGuide,clockNow,profile.cashFloor);
-  const advice=useMemo(()=>moneyAdvice(sections??{},extraSections,clockNow,jumpGuide,profile.cashFloor,queue),[sections,extraSections,intelligenceMinute,jumpGuide,profile.cashFloor,queue]);
+  const capital=capitalPlan(sections??{},extraSections,jumpGuide,profile,clockNow);
+  const symBudget=symStockProgress?.stockId!==undefined?stockBudget(capital,symStockProgress.stockId):capital.discretionary.available;
+  const advice=useMemo(()=>moneyAdvice(sections??{},extraSections,clockNow,jumpGuide,profile.cashFloor,queue,profile),[sections,extraSections,intelligenceMinute,jumpGuide,profile,queue]);
   const alerts=nearAlerts(reminders,clockNow);
   const inventoryValues=useMemo(()=>ownedInventoryValues(extraSections,clockNow,profile.keepIds,reservedInventoryIds(sections??{},extraSections)),[sections,extraSections,intelligenceMinute,profile.keepIds]);
   const neededIds=new Set(jumpGuide.supplies.map(x=>x.id));
@@ -888,7 +893,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               </>}
             </div>
           ) : tab === "planner" ? (
-            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
+            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
           ) : tab === "insights" ? (
             <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
           ) : tab === "jump" ? (
@@ -1066,7 +1071,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
           ) : tab === "training" ? (
             <div className="tc-module">
               <h2>Training & verified progress</h2><div className="tc-cash-card"><small>Observed total battle stats</small><strong>{summarizeTraining(selectionData.battlestats,selectionData.gym).total?.toLocaleString()??"Unavailable"}</strong><small>{fresh(extraSections.battlestats,clockNow,60*60_000)?"Observed · ":"Cached / unavailable · "}{trainingDelta.total!==undefined?(trainingDelta.total>=0?"+":"")+trainingDelta.total.toLocaleString()+" since previous snapshot":"No comparable total snapshot"}</small></div><ActionCard action={queue.find(a=>a.id==="jump"&&a.phase!=="completed")??queue.find(a=>a.id==="energy")??{id:"training",title:"Review gym when ready",reason:"No immediate verified training recommendation.",phase:"next",score:0,view:"training",url:"https://www.torn.com/gym.php"}} open={()=>setTab("jump")}/>
-              <TrainingDirectionCard profile={profile} extra={extraSections} now={clockNow}/><GoalProgressCards {...goalProps}/><InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
+              <TrainingDirectionCard profile={profile} extra={extraSections} now={clockNow}/><TrainingPathPanel extra={extraSections} profile={profile} history={trainingRecords} now={clockNow} enabled={settings.progressSync}/><GoalProgressCards {...goalProps}/><InsightsPanel mode="training" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Battle stat details & history</summary>
               {(() => {
                 const summary = summarizeTraining(selectionData.battlestats, selectionData.gym);
@@ -1092,7 +1097,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
             </div>
           ) : tab === "finance" ? (
             <div className="tc-module">
-              <h2>Money & stocks</h2><div className="tc-cash-card"><small>Cash available now · wallet only</small><strong>{availableWallet===undefined?"Unavailable":"$"+availableWallet.toLocaleString()}</strong><p className="tc-muted">Bank, stock and inventory values are not spendable cash.</p><button className="tc-secondary" onClick={()=>setTab("inventory")}>Review owned inventory →</button></div>
+              <h2>Money & stocks</h2><div className="tc-cash-card"><small>Cash available now · wallet only</small><strong>{availableWallet===undefined?"Unavailable":"$"+availableWallet.toLocaleString()}</strong><p className="tc-muted">Bank, stock and inventory values are not spendable cash.</p><button className="tc-secondary" onClick={()=>setTab("inventory")}>Review owned inventory →</button></div><SpendingCard {...goalProps}/>
               {queue.filter(a=>a.id==="bank"||a.id==="sell-review"||a.id.startsWith("stock:")||a.id==="goal:stock").map(a=><ActionCard key={a.id} action={a} open={()=>go(a.view==="finance"?"advisor":a.view)}/>)}
               <div className="tc-plan-editor">
                 <div className="tc-items-heading"><b>SYM benefit-block tracker</b><small>{fresh(extraSections.stocks,clockNow,15*60_000)&&fresh(extraSections.stockCatalogue,clockNow,15*60_000)?"Fresh observed holdings and price":"Cached or unavailable price / holdings"}</small></div>
@@ -1104,7 +1109,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                     <div><small>Total next target</small><strong>{symStockProgress.nextTargetShares.toLocaleString()}</strong></div><div><small>Shares remaining</small><strong>{symStockProgress.sharesRemaining.toLocaleString()}</strong></div>
                     <div><small>Current share price</small><strong>{symStockProgress.currentSharePrice === undefined ? "Unavailable" : "$" + symStockProgress.currentSharePrice.toLocaleString()}</strong></div>
                     <div><small>Estimated next block cost</small><strong>{symStockProgress.estimatedNextBlockCost === undefined ? "Unavailable" : "$" + symStockProgress.estimatedNextBlockCost.toLocaleString()}</strong></div>
-                    <div><small>Shortfall after reserves</small><strong>{spendable.available===undefined||symStockProgress.estimatedNextBlockCost===undefined?"Unavailable":"$"+Math.max(0,Math.ceil(symStockProgress.estimatedNextBlockCost-spendable.available)).toLocaleString()}</strong></div><div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Unavailable"}</strong></div>
+                    <div><small>Shortfall after reserves</small><strong>{symBudget===undefined||symStockProgress.estimatedNextBlockCost===undefined?"Unavailable":"$"+Math.max(0,Math.ceil(symStockProgress.estimatedNextBlockCost-symBudget)).toLocaleString()}</strong></div><div><small>Benefit</small><strong>{symStockProgress.benefitDescription ?? "Unavailable"}</strong></div>
                     <div><small>Payout frequency</small><strong>{symStockProgress.frequencyDays === undefined?"Unavailable":symStockProgress.frequencyDays+" days"}</strong></div>
                   </div>
                 ) : <p className="tc-muted">A Limited-access key enables automatic SYM holdings sync to calculate your real share count, next increment and current estimated cost.</p>}
@@ -1116,7 +1121,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
                 <div className="tc-data-heading"><span>{calculateGoalProgress(symGoal.current, symGoal.target).percent}% complete</span><span>{calculateGoalProgress(symGoal.current, symGoal.target).remaining.toLocaleString()} remaining</span></div>
                 <button className="tc-primary" onClick={() => void persistSymGoal()}>Save SYM II progress</button></details>
               </div>
-              <SpendingCard {...goalProps}/><GoalProgressCards {...goalProps}/><PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow} profile={profile} jump={jumpGuide}/><PersonalWatchlist {...goalProps} history={quoteHistory}/>
+              <GoalProgressCards {...goalProps}/><PortfolioIntelligencePanel core={sections??{}} extra={extraSections} now={clockNow} profile={profile} jump={jumpGuide}/><PersonalWatchlist {...goalProps} history={quoteHistory}/>
               <details className="tc-advanced"><summary>Stock holdings, payouts and cost basis</summary>{stockBenefits(body(extraSections.stocks),body(extraSections.stockCatalogue)).map(x=><div key={x.id} className="tc-task"><div className="tc-task-main"><strong>{x.name} · {x.shares.toLocaleString()} shares</strong><small>{x.description??"Benefit unknown"} · {fresh(extraSections.stocks,clockNow,15*60_000)?x.passive?"Passive":x.available?"Claim reported available":"Not claimable":"Cached holding"}</small></div><div className="tc-task-side"><strong>{x.net===undefined?"—":"$"+Math.round(x.net).toLocaleString()}</strong><small>Est. sale net (0.1% fee); {x.unrealized===undefined?"basis unknown":"gain/loss $"+Math.round(x.unrealized).toLocaleString()}</small></div></div>)}</details><MarketWatch extra={extraSections} history={quoteHistory} now={clockNow}/>
               <details className="tc-advanced"><summary>Balances, holdings and networth history</summary>
               {(() => {
@@ -1169,7 +1174,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</details></div>
           ) : tab === "advisor" ? (
             <div className="tc-module"><h2>Conditional money scenarios</h2>
-              <p className="tc-muted">Account-backed opportunities. Gross values are not guaranteed sale proceeds or net profit.</p>
+              <p className="tc-muted">Account-backed alternatives share one discretionary balance; estimates cannot be added together.</p><TradeReviewPanel {...goalProps}/>
               {advice.filter(a=>a.priority>=60).slice(0,2).map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}
               {advice.some(a=>a.priority<60)&&<details className="tc-advanced"><summary>More bank, stock, travel &amp; shop scenarios</summary>{advice.filter(a=>a.priority<60).map(a=><div className="tc-advice" key={a.id}><div className="tc-items-heading"><strong>{a.title}</strong>{a.value!==undefined&&<b>${a.value.toLocaleString()}<small className="tc-value-label">{a.valueLabel}</small></b>}</div><small>{a.detail}</small><p className="tc-muted">{a.note}</p><a href={a.url} target="_blank" rel="noreferrer">Review in Torn ↗</a></div>)}</details>}
               {!advice.length&&<p className="tc-muted">{autoLoading?"Loading financial data…":"No verified opportunities available with current data."}</p>}

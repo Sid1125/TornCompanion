@@ -4,13 +4,13 @@ import {summarizeItemCatalogue} from "./item-catalogue";
 import type {MarketPriceSummary} from "./market";
 import type {GoalProfile} from "./goal-profile";
 import type {JumpGuide} from "./jump-guide";
-import {spendingCapacity} from "./travel-planning";
+import {capitalPlan} from "./capital-plan";
 import type {ReminderSignal} from "./reminders";
 const MIN=60000;
 export interface WatchObservation {id:number;name:string;threshold?:number;price?:number;quantity?:number;at?:number;state:"tracking"|"unknown"|"above"|"unfunded"|"ready";detail:string}
 export function watchObservations(core:Sections,extra:Sections,jump:JumpGuide,p:GoalProfile,now:number):WatchObservation[]{
  const catalog=fresh(extra.itemCatalogue,now,48*60*MIN)?summarizeItemCatalogue(body(extra.itemCatalogue)):[];
- const spend=spendingCapacity(core,jump,now,p.cashFloor);
+ const spend=capitalPlan(core,extra,jump,p,now).discretionary;
  return p.watch.map(w=>{
   const name=catalog.find(i=>i.id===w.id)?.name,base={id:w.id,name:name??"Item #"+w.id,threshold:w.buyBelow};
   const q=extra["quote:"+w.id],v=body(q) as MarketPriceSummary|undefined,at=v?.cacheTimestamp===undefined?undefined:v.cacheTimestamp*1000;

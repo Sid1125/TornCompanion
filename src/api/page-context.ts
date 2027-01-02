@@ -1,5 +1,5 @@
 /** Contextual UI routing and read-only projections. No DOM content is inspected here. */
-import {spendingCapacity} from "./travel-planning";
+import {capitalPlan,stockBudget} from "./capital-plan";
 import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
 import type {InlineModule} from "./account-settings";
 import { body, num, rec, type Sections } from "./account-sync";
@@ -121,8 +121,8 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    m.metrics=[metric("Wallet",cash(wallet))];if(sym){
     const gap=wallet!==undefined&&sym.estimatedNextBlockCost!==undefined?Math.max(0,Math.ceil(sym.estimatedNextBlockCost-wallet)):undefined;
     m.metrics.push(metric("SYM shares",n(sym.sharesOwned)+" / "+n(sym.nextTargetShares),n(sym.sharesRemaining)+" remaining",Math.min(100,sym.sharesOwned/sym.nextTargetShares*100)),metric("Extra capital",cash(sym.estimatedNextBlockCost),gap===undefined?"Wallet gap unknown":cash(gap)+" wallet shortfall"));
-    const spend=spendingCapacity(core,jump,now,profile.cashFloor);
-    m.notice=gap!==undefined&&gap>0?"Next SYM block is not affordable from your wallet":"SYM next-block estimate";m.detail="Price snapshot only; market value is not cash or a guaranteed execution price. "+(spend.available===undefined?"Cash after goal reserves unavailable.":"Cash after reserves: "+cash(spend.available)+".");m.tone=gap!==undefined&&gap>0?"warn":"neutral";
+    const plan=capitalPlan(core,extra,jump,profile,now),available=sym.stockId!==undefined?stockBudget(plan,sym.stockId):plan.discretionary.available;
+    m.notice=gap!==undefined&&gap>0?"Next SYM block is not affordable from your wallet":"SYM next-block estimate";m.detail="Price snapshot only; market value is not cash or a guaranteed execution price. "+(available===undefined?"Cash after goal reserves unavailable.":"Cash for this block after reserves: "+cash(available)+".");m.tone=gap!==undefined&&gap>0?"warn":"neutral";
    }else m.notice="Stock holdings or prices unavailable";
    m.rows=stockBenefits(user,catalogue).filter(s=>s.available&&s.passive===false).slice(0,4).map(s=>({id:String(s.id),label:s.name,value:"Benefit available",detail:s.description??"Review manually in Torn"}));track(extra.stockCatalogue);break;
   }

@@ -1,3 +1,6 @@
+import {capitalPlan,stockBudget} from "./capital-plan";
+import type {GoalProfile} from "./goal-profile";
+import {stockPayoutCandidates} from "./portfolio-intelligence";
 import {spendingCapacity,travelScenarios} from "./travel-planning";
 import type {JumpGuide} from "./jump-guide";
 import type {CompanionAction} from "./action-queue";
@@ -77,10 +80,11 @@ export function companyModifiers(job:unknown, points:unknown, catalogue:unknown)
 }
 export interface Advice {id:string; title:string; detail:string; value?:number; valueLabel?:string; note:string; url:string; priority:number;}
 const torn="https://www.torn.com/";
-export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:JumpGuide,cashFloor=0,queue:CompanionAction[]=[]): Advice[] {
+export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:JumpGuide,cashFloor=0,queue:CompanionAction[]=[],profile?:GoalProfile): Advice[] {
   const out:Advice[]=[];
   const m=core.money, bankroll=summarizeFinance(body(m),body(extra.networth),now);
-  const available=jump?spendingCapacity(core,jump,now,cashFloor).available:fresh(m,now,6*60_000)?bankroll.wallet:undefined;
+  const plan=jump&&profile?capitalPlan(core,extra,jump,profile,now):undefined;
+  const available=plan?plan.discretionary.available:jump?spendingCapacity(core,jump,now,cashFloor).available:fresh(m,now,6*60_000)?bankroll.wallet:undefined;
   const bank=rec(rec(rec(body(m))?.money)?.city_bank);
   const bankUntil=num(bank?.until), profit=num(bank?.profit), amount=num(bank?.amount);
   if(fresh(m,now,10*60_000)&&bankUntil!==undefined&&profit!==undefined&&amount!==undefined) {
@@ -100,20 +104,22 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:
   const stock=extra.stocks,market=extra.stockCatalogue;
   const sym=summarizeSymStock(body(stock),body(market));
   if(sym&&sym.estimatedNextBlockCost!==undefined) {
-    const cost=sym.estimatedNextBlockCost;
+    const cost=sym.estimatedNextBlockCost,stockCash=plan&&sym.stockId!==undefined?stockBudget(plan,sym.stockId):available;
+    const scenario=stockPayoutCandidates(extra,core,now).find(s=>s.id===sym.stockId);
     const pack=Array.isArray(rec(body(extra.itemCatalogue))?.items)?(rec(body(extra.itemCatalogue))!.items as unknown[]).map(rec).find(i=>i?.name==="Drug Pack"):undefined;
     const q=pack?body(extra["quote:"+pack.id]) as MarketPriceSummary|undefined:undefined;
     const gross=q?.lowestListingPrice;const priceAge=q?.cacheTimestamp!==undefined?now-q.cacheTimestamp*1000:Infinity;
-    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(available===undefined?"spendable cash unknown":available>=cost?"within cash after goal reserves (before fees)":"cash shortfall $"+Math.ceil(cost-available).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(sym.frequencyDays&&cost>0?" · "+(gross*.95/cost*365/sym.frequencyDays*100).toFixed(2)+"% annualized incremental income (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:fresh(m,now,10*60_000)&&fresh(stock,now,15*60_000)&&fresh(market,now,15*60_000)&&available!==undefined&&available>=cost?55:10});
+    out.push({id:"sym",title:"Next SYM benefit block",detail:sym.sharesRemaining.toLocaleString()+" shares · "+(stockCash===undefined?"spendable cash unknown":stockCash>=cost?"within cash after goal reserves (before fees)":"cash shortfall $"+Math.ceil(cost-stockCash).toLocaleString()),value:Math.ceil(cost),valueLabel:"Capital needed",note:(stock?.ok&&stock.stale||market?.ok&&market.stale?"Stale data. ":"")+"Capital remains exposed to share-price swings. "+(gross!==undefined&&gross>0&&pack&&fresh(extra["quote:"+pack.id],now,30*60_000)&&q?.lowestListingQuantity!==undefined&&q.lowestListingQuantity>0&&priceAge>=0&&priceAge<75*60_000?"One additional Drug Pack per payout cycle: estimated $"+Math.floor(gross*.95).toLocaleString()+" after standard 5% item-market tax"+(scenario?.annualYield!==undefined?" · "+scenario.annualYield.toFixed(2)+"% annualized payout on full additional block (before stock exit fee and price changes).":".")+" Dividend must be claimed; not guaranteed sale.":"Payout quote unavailable or stale."),url:torn+"page.php?sid=stocks",priority:fresh(m,now,10*60_000)&&fresh(stock,now,15*60_000)&&fresh(market,now,15*60_000)&&stockCash!==undefined&&stockCash>=cost?55:10});
   }
   for(const h of summarizeStockPortfolio(body(stock),body(market)).slice(0,3)) if(h.marketValue!==undefined)out.push({id:"stock:"+h.id,title:h.name,detail:h.shares.toLocaleString()+" shares held",value:Math.floor(h.marketValue*.999),valueLabel:"Est. sale proceeds",note:"After 0.1% stock sale fee; before any share-price change. Excludes unrealized gain/loss. Trading is restricted while abroad, jailed or hospitalized.",url:torn+"page.php?sid=stocks",priority:25});
   const travel=rec(rec(body(core.travel))?.travel), dest=travel?.destination;
   const items=rec(body(extra.itemCatalogue))?.items;
+  const inTorn=fresh(core.travel,now,2*60_000)&&travel?.destination==="Torn"&&travel.time_left===0&&fresh(core.basic,now,6*60_000)&&rec(rec(rec(body(core.basic))?.profile)?.status)?.state==="Okay";
   const capacity=rec(rec(rec(body(extra.travelinventory))?.travelinventory)?.capacity), slots=rec(rec(body(extra.travelinventory))?.travelinventory)?.inventory;
   const free=typeof capacity?.base==="number"&&typeof capacity?.special==="number"&&Array.isArray(slots)?Math.max(0,capacity.base+capacity.special-slots.filter(s=>rec(s)?.item!=null).length):undefined;
   if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"travelagency.php",priority:35});
   // Local store spreads are catalogue/market proxies, not executable quotes.
-  if(fresh(extra.itemCatalogue,now,48*3600_000)&&Array.isArray(items)&&available!==undefined&&dest==="Torn")for(const raw of items.map(rec)){
+  if(fresh(extra.itemCatalogue,now,48*3600_000)&&Array.isArray(items)&&available!==undefined&&inTorn)for(const raw of items.map(rec)){
     const id=num(raw?.id),name=raw?.name,val=rec(raw?.value);
     if(!id||typeof name!=="string"||raw?.is_tradable!==true||!Array.isArray(val?.shops))continue;
     const section=extra["quote:"+id],q=body(section) as MarketPriceSummary|undefined,at=q?.cacheTimestamp===undefined?undefined:q.cacheTimestamp*1000;
@@ -125,6 +131,6 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:
       out.push({id:"spread:"+id+":Torn",title:name+" · local shop",detail:"Catalogue buy $"+buy.toLocaleString()+" / listing $"+q!.lowestListingPrice!.toLocaleString(),value:net,valueLabel:"Net proxy / unit",note:"5% sale fee assumption, verified cash after reserves. Store stock and sell-through unknown.",url:torn+"city.php",priority:35});
     }
   }
-  if(jump)for(const r of travelScenarios(core,extra,jump,queue,now,cashFloor).rows)out.push({id:"spread:"+r.itemId+":"+r.destination,title:r.name+" · "+r.destination,detail:r.quantity+" units · "+r.roundTripMinutes+"m standard round trip · $"+Math.floor(r.perHour).toLocaleString()+"/flight hour",value:r.net,valueLabel:"Conditional net proxy",note:"Conservative two-fee allowance and 5% sale fee assumption. Foreign stock, actual travel costs and future resale unverified. "+r.warnings.join(" "),url:torn+"travelagency.php",priority:35});
+  if(jump)for(const r of travelScenarios(core,extra,jump,queue,now,cashFloor,plan?.discretionary).rows)out.push({id:"spread:"+r.itemId+":"+r.destination,title:r.name+" · "+r.destination,detail:r.quantity+" units · "+r.roundTripMinutes+"m standard round trip · $"+Math.floor(r.perHour).toLocaleString()+"/flight hour",value:r.net,valueLabel:"Conditional net proxy",note:"Conservative two-fee allowance and 5% sale fee assumption. Foreign stock, actual travel costs and future resale unverified. "+r.warnings.join(" "),url:torn+"travelagency.php",priority:35});
   return out.sort((a,b)=>b.priority-a.priority);
 }

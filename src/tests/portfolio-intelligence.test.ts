@@ -26,11 +26,12 @@ describe("account-backed portfolio opportunities",()=>{
   expect(parsePayout("Fixture benefit",rows)).toBeUndefined();expect(parsePayout("10x unknown",rows)).toBeUndefined();expect(parsePayout("10% faster education",rows)).toBeUndefined();
  });
  it("computes incremental cash needed, full-block yield separately, unknown payout remains unknown",()=>{
-  const extra={itemCatalogue:good(F["torn/items"]),stockCatalogue:good(F["torn/stocks"]),stocks:good(F["user/stocks"]),"quote:39":good({lowestListingPrice:4200000,cacheTimestamp:now/1000})};
+  const extra={itemCatalogue:good(F["torn/items"]),stockCatalogue:good(F["torn/stocks"]),stocks:good(F["user/stocks"]),"quote:39":good({lowestListingPrice:4200000,lowestListingQuantity:2,cacheTimestamp:now/1000})};
   const s=stockPayoutCandidates(extra,{money:good(F["user/money"])},now);
   expect(s.find(x=>x.name==="SYM")).toMatchObject({remainingShares:1000000,capital:600000000,cycleNet:3990000,walletGap:546750000});
   expect(s.find(x=>x.name==="FCC")).toMatchObject({capital:10000000,cycleNet:1000000,walletGap:0});
   expect(s.find(x=>x.name==="FXH")?.cycleNet).toBeUndefined();
+  expect(stockPayoutCandidates({...extra,"quote:39":good({lowestListingPrice:4200000,cacheTimestamp:now/1000})},{},now).find(x=>x.name==="SYM")?.cycleNet).toBeUndefined();
   expect(stockPayoutCandidates({...extra,stocks:{...extra.stocks,stale:true}}, {},now)).toEqual([]);
  });
 });

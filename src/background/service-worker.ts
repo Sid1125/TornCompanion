@@ -350,7 +350,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const requestEpoch=generation,a=await connection();
       const id=a?await verifiedOwner(a):undefined;
       if(id===undefined||requestEpoch!==generation)return {ok:false,error:"Connect a verified Torn account to access its private history."};
-      const allowed=["jump","sym","training","finance","skill","quote","activity"];
+      const allowed=["jump","sym","training","finance","skill","quote","activity","crime"];
       const kind=message.kind as HistoryKind;
       if(message.action==="clear"){await historyClear(id);return {ok:true};}
       if(!allowed.includes(kind))return {ok:false,error:"Unknown history category."};

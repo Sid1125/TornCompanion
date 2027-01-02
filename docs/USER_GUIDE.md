@@ -1,4 +1,12 @@
-# Intelligent Companion — RC9
+# Intelligent Companion — RC10
+
+## RC10: fund one goal at a time
+
+- Cash allocation starts with the verified wallet, subtracts pending quoted jump costs and the cash floor, then optionally reserves only the additional amount needed for the saved wallet target, and funds the explicitly selected stock block from what remains. An unknown explicit stock cost makes discretionary cash unknown. This is an earmarking model only; no cash actually moves. Disable optional goal protection under Settings → Personal goals → Optional targets & wallet reserve to track targets without reserving them.
+- Stock target funding remains available for that target only. All other bank, stock, travel, item-market and price-alert comparisons share the remaining discretionary budget. Their outcomes are alternatives, not additive. Reported bank investment amount/profit, market inventory and stock holdings are never wallet cash.
+- Open **Trade break-even & risk** within a selected Item Market item or Money → Advanced scenarios. Choose quoted market, catalogue local shop (if documented), or owned items (if observed); quantity defaults to one and resale defaults to the observed lowest listing. Change these only for a what-if comparison. The 5% standard non-anonymous sale tax, break-even and 10% downside are displayed. The quantity limit is market depth and budget, or verified owned quantity; a shop budget limit is not shop availability. Protected owned items are blocked. Owned proceeds are not profit; no known original cost basis.
+- Training & journal has a conditional goal-duration estimate when a personal stat target plus recent positive 7- and 30-day counters are present. The actual dates and pace are shown. No reliable specific-day estimate from only a single window or negative/reset values.
+- Activities includes Crimes 2.0 counter and skill comparisons; additional history accrues only while the existing API sync observes it. Missing comparable records are not zeros or guessed counts.
 
 ## Personalize once, not every day
 

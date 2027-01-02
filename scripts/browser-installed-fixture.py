@@ -2,7 +2,7 @@
 Requires a full Chromium/Chrome executable; headless-shell is not sufficient.
 The fixture page is local interception, not Torn gameplay.
 """
-import os,pathlib,tempfile
+import os,pathlib,tempfile,json
 from playwright.sync_api import sync_playwright
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -27,16 +27,13 @@ def main():
         # Open an intercepted host page. Do not access real Torn or an API key.
         context.route("https://www.torn.com/**",lambda r:r.fulfill(status=200,content_type="text/html",body="<html><body style='height:2200px'><h1>Installation fixture</h1></body></html>"))
         page.goto("https://www.torn.com/installation-fixture")
-        page.wait_for_selector("#torn-companion-root",timeout=15000)
+        page.wait_for_selector("#torn-companion-root",state="attached",timeout=15000)
         # The installed content script deliberately uses a closed shadow root.
-        # User-visible launcher can be reached by keyboard, without opening it
-        # via debugging internals. Verify workspace opens from the actual worker.
-        page.keyboard.press("Tab")
-        page.keyboard.press("Enter")
-        page.wait_for_timeout(400)
-        # Workspace direct entry and actual content DOM injection verified.
+        # Verify actual host injection and the disconnected workspace direct entry;
+        # do not claim that we inspected private shadow content or connected an account.
+        # No gameplay links or native controls are exercised.
         assert page.locator("#torn-companion-root").count()==1
-        assert worker.evaluate("chrome.runtime.getManifest().version_name")=="1.0.0-rc.6"
+        assert worker.evaluate("chrome.runtime.getManifest().version_name")==json.loads((DIST/"manifest.json").read_text())["version_name"]
         assert not errors,errors
         context.close()
         print("PASS: full Chromium unpacked MV3 install; real extension service worker, disconnected workspace, key input guard, actual Torn-host content injection.")

@@ -42,7 +42,7 @@ export function deriveActionQueue(core:Sections,extra:Sections,jump:JumpGuide,no
  if(until&&until>0)add({id:"bank",title:"Bank investment maturity",reason:"Existing capital remains locked until maturity. Confirm collection in Torn.",phase:until*1000>now+86400_000?"upcoming":until*1000>now?"next":available?"now":"next",score:until*1000<=now?95:35,view:"finance",url:T+"bank.php",when:until*1000});
  const wallet=num(m?.wallet),funding=fundingReview(core,extra,jump,profile,now),sale=funding.items;
  if(available&&wallet!==undefined&&sale.length)add({id:"sell-review",title:"Review sellable inventory",reason:sale.length+" unprotected item types with a shop value or fresh listing proxy. Verify demand and keep useful supplies."+(funding.walletGap?" Wallet target shortfall $"+funding.walletGap.toLocaleString()+".":""),phase:profile.focus==="money"&&((funding.goalGap??0)>0||(funding.walletGap??0)>0||wallet<100_000)?"now":"next",score:wallet<100_000?89:55,view:"inventory",url:T+"item.php"});
- if(profile.focus==="money"&&funding.stock&&funding.spend.available!==undefined&&available&&funding.stock.capital<=funding.spend.available&&funding.stock.cycleNet!==undefined){
+ if(profile.focus==="money"&&funding.stock&&funding.stockCash!==undefined&&available&&funding.stock.capital<=funding.stockCash&&funding.stock.cycleNet!==undefined){
   add({id:"goal:stock",title:"Review "+funding.stock.name+" benefit block",reason:"Estimated remaining cost $"+funding.stock.capital.toLocaleString()+" fits cash after reserves. Payout and execution are estimates, not guaranteed; review manually.",phase:"next",score:66,view:"finance",url:T+"page.php?sid=stocks"});
  }
  if(profile.focus==="merits"&&available&&!reserved&&fresh(core.bars,now,95_000)&&energy){

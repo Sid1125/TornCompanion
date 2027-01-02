@@ -28,10 +28,11 @@ try{
    const extras=await send({type:'COMPANION_ACCOUNT_SYNC'});
    const history=await send({type:'COMPANION_HISTORY',action:'list',kind:'training'});
    const activities=await send({type:'COMPANION_HISTORY',action:'list',kind:'activity'});
+   const crime=await send({type:'COMPANION_HISTORY',action:'list',kind:'crime'});
    const status=await send({type:'COMPANION_GET_STATUS'});
    await send({type:'COMPANION_SETTINGS',settings:{...status.settings,activityLogs:false}});
    const disabled=await send({type:'COMPANION_ACCOUNT_SYNC'});
-   postMessage({connect,refresh,again,extras,history,activities,status,disabledActivity:disabled.data?.activityToday,disabledYesterday:disabled.data?.activityYesterday});
+   postMessage({connect,refresh,again,extras,history,activities,crime,status,disabledActivity:disabled.data?.activityToday,disabledYesterday:disabled.data?.activityYesterday});
  }
 }catch(e){postMessage({error:e.name+': '+e.message})}
 """
@@ -90,11 +91,12 @@ def main():
         assert len(requests)<=70,requests
         assert result['extras']['data']['progressCurrent']['ok'] is True,result['extras']['data'].get('progressCurrent')
         assert result['extras']['data']['activityToday']['data']['gymEnergy']==150,result['extras']['data'].get('activityToday')
+        assert result['crime']['ok'] and result['crime']['data'][0]['counts']['total']==335,result['crime']
         assert result['activities']['ok'] and len(result['activities']['data'])==1,result['activities']
         assert result.get('disabledActivity') is None and result.get('disabledYesterday') is None
         assert 'THIS_MUST_NOT_LEAVE_LOG_READER' not in json.dumps(result)
         assert requests.count('user/log')==2,requests
         assert KEY not in json.dumps(result)
         b.close()
-    print('PASS: native Chromium worker fetch, API-key header, connection, account refresh, cached second refresh, planner reads, filtered activity, historical stats, opt-out, reminders and extension worker history.')
+    print('PASS: native Chromium worker fetch, API-key header, connection, account refresh, cached second refresh, planner reads, filtered activity, historical stats, opt-out, reminders and extension worker history including allowlisted crime counters.')
 if __name__=='__main__':main()

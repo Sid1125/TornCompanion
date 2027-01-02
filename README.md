@@ -1,4 +1,4 @@
-# Torn Companion — Intelligent Companion v1.0 RC9
+# Torn Companion — Intelligent Companion v1.0 RC10
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
 
@@ -6,7 +6,16 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.9**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.10**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC10 — Goal paths and cash allocation
+
+- **One wallet, one allocation:** the Money workspace now explains cash reserved for pending jump purchases and the cash floor, the additional wallet target (inclusive of the floor), the funding assigned to an explicitly selected stock block, and remaining discretionary cash. Target protection defaults on and can be disabled in Settings. The default illustrative SYM tracker is not itself an automatic earmark. Happy Jump still has precedence; no money moves.
+- Stock funding uses the selected block's own budget; other bank, stock, travel, market, and watch-price scenarios use discretionary cash. Unverified goal costs stop funding claims rather than silently freeing cash. Locked bank amounts, expected payouts and possible inventory sales are displayed separately, never added to current spending.
+- **Trade review** is available on the Item Market panel and in Money → Advanced scenarios. Existing API quotes or local shop catalogue prices supply costs; the optional quantity and resale assumption show quantity/budget constraints, standard sale tax, break-even, net proceeds and a 10% lower-price stress scenario. Owned inventory has proceeds estimates only (no invented purchase basis); protected items cannot be modeled as liquidation candidates. Shop availability and market execution remain unknown.
+- **Training path:** when both 7- and 30-day actual positive total-stat counter intervals and fresh live stats are available, estimate a conditional duration range to a saved target. Per-stat changes from local observed history remain separate. No gains-per-energy or exact outcome forecast.
+- **Crime progress:** store allowlisted Crimes 2.0 category counters with existing skill observations, then compare near-24h/7d intervals. Reset/missing fields remain unknown; no attempt/success rates or earnings inferred. No additional API request types.
+- Fix stock yield denominator to the full incremental block, and require current listing quantity for item payout proxies. Other existing read-only workflows remain unchanged.
 
 ## What changed in RC9 — Personal account intelligence
 

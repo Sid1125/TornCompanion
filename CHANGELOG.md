@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.10 — Cash allocation, trade review and goal paths
+
+- Wallet-only ordered virtual allocation: hard floor and jump, optional wallet target, explicitly selected stock goal, then discretionary cash. Consistent stock, watch, market, travel and bank funding; unknown costs block spending claims.
+- Quote-backed break-even and standard sale tax scenarios, finite available quantity/budget checks, conditional shop sourcing and price downside stress. No protected inventory sale or invented cost basis.
+- Observed 7/30-day conditional training-goal duration, per-stat intervals, and account-private Crimes 2.0 category history with approximate 24h/7d counter/skill comparisons.
+- Correct legacy next-block yield denominator and reject unverified quantity for item payout price proxies.
+- No additional API endpoints or permissions; version-aware installed fixture and expanded unit, native context, workspace and worker regressions.
+
 ## 1.0.0-rc.9 — Personal goals, protected holdings and observation recap
 
 - Account-scoped goal profiles with optimistic revisions, focus ranking, stat/energy/wallet/stock targets and personal spending reserve.
