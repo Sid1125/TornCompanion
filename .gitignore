@@ -7,3 +7,8 @@ coverage/
 !.env.example
 .DS_Store
 Thumbs.db
+*.tsbuildinfo
+test-results/
+*.zip
+
+__pycache__/

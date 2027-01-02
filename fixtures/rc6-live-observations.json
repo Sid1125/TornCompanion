@@ -1,0 +1,14 @@
+{
+  "description": "Synthetic reproduction of the user's RC5 observations; no real account identifiers or secrets.",
+  "energy": {"current": 1000, "maximum": 100},
+  "happy": {"current": 5025, "maximum": 5025},
+  "cooldowns": {"drug": 0, "booster": 0, "medical": 0},
+  "wallet": 4637,
+  "bankHours": 331,
+  "educationHours": 49,
+  "organizedHours": 97,
+  "soldier": {"id": 999, "name": "Soldier", "description": "Win 2,500 attacks", "category": "attacking", "unlocked": false, "progress": 2498, "requirement": 2500, "remaining": 2, "progressLabel": "2,498 / 2,500"},
+  "candy": [{"id": 9001, "name": "Bag of Bon Bons", "quantity": 349}, {"id": 9002, "name": "Lollipop", "quantity": 8}],
+  "jumpTarget": 30000,
+  "symPrice": 274.55
+}

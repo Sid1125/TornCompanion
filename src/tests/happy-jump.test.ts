@@ -16,7 +16,8 @@ describe("verified happy jump planner", () => {
     const plan = calculateHappyJump({ currentHappy: 1000, targetHappy: 10000, ecstasyEnabled: true, happyMultiplier: 1, items: [{ ...candy, ownedQuantity: 0 }] });
     expect(plan.targetBeforeEcstasy).toBe(5000);
     expect(plan.happyRequiredBeforeEcstasy).toBe(4000);
-    expect(plan.projectedHappyAfterEcstasy).toBe(10000);
+    expect(plan.projectedHappyAfterEcstasy).toBe(7000);
+    expect(plan.feasible).toBe(false);
     expect(plan.warnings.some(w => w.includes("manual"))).toBe(true);
   });
   it("applies only a user-confirmed multiplier and caps the target", () => {
@@ -82,13 +83,27 @@ describe("verified happy jump planner", () => {
   it("does not treat a lowest-price listing as unlimited stock", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 100, ecstasyEnabled: false, happyMultiplier: 1,
       items: [{ ...candy, happyGain: 25, ownedQuantity: 0, unitPrice: 10, marketQuantity: 2 }] });
-    expect(plan.lines[0].quantityToBuy).toBe(4);
+    expect(plan.lines[0].quantityToBuy).toBe(2);
     expect(plan.lines[0].subtotal).toBe(20);
-    expect(plan.lines[0].priceKnown).toBe(false);
+    expect(plan.lines[0].priceKnown).toBe(true);
     expect(plan.feasible).toBe(false);
   });
   it("reports infeasible plans when no eligible items are configured", () => {
     const plan = calculateHappyJump({ currentHappy: 0, targetHappy: 1000, ecstasyEnabled: false, happyMultiplier: 1, items: [] });
     expect(plan.feasible).toBe(false);
   });
+});
+
+describe("cooldown-aware planning",()=>{
+ it("chooses a priced alternative that fits the observed booster window",()=>{
+   const inefficient={...candy,happyGain:50,ownedQuantity:20,unitPrice:5,marketQuantity:100};
+   const efficient={...candy,itemId:2,name:"Efficient",happyGain:500,ownedQuantity:0,unitPrice:1000,marketQuantity:4,cooldownMinutes:60};
+   const plan=calculateHappyJump({currentHappy:0,targetHappy:500,ecstasyEnabled:false,happyMultiplier:1,boosterRoomMinutes:60,items:[inefficient,efficient]});
+   expect(plan.feasible).toBe(true);expect(plan.boosterCooldownMinutes).toBeLessThanOrEqual(60);
+   expect(plan.lines.find(l=>l.itemId===2)?.quantityToBuy).toBe(1);
+ });
+ it("does not falsely mark a priced plan as ready without cooldown room",()=>{
+  const plan=calculateHappyJump({currentHappy:0,targetHappy:100,ecstasyEnabled:false,happyMultiplier:1,boosterRoomMinutes:30,items:[candy]});
+  expect(plan.feasible).toBe(false);expect(plan.warnings.join(" ")).toContain("booster cooldown");
+ });
 });

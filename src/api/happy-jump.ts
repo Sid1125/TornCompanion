@@ -18,6 +18,8 @@ export interface HappyJumpInput {
   otherHappyBonus?: number;
   boosterCooldownReduction?: number;
   cashBudget?: number;
+  /** Conservative observed room; omit if planning a future jump with unknown cooldown. */
+  boosterRoomMinutes?: number;
   additionalCost?: number;
   additionalCostKnown?: boolean;
   items: HappyItemOption[];
@@ -139,20 +141,6 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
       remaining = Math.max(0, remaining - purchasedHappy);
     }
   }
-  // Items without a current market quote are never treated as free.
-  if (remaining > 0) {
-    for (const item of [...items].sort((a, b) => b.happyPerItem - a.happyPerItem)) {
-      if (remaining <= 0) break;
-      const alreadyUsed = quantities.get(item.itemId)?.owned ?? 0;
-      const needed = Math.ceil(remaining / item.happyPerItem);
-      const buy = Math.max(0, needed);
-      if (buy > 0) {
-        unpriced.set(item.itemId, buy);
-        quantities.set(item.itemId, { owned: alreadyUsed, buy: quantities.get(item.itemId)?.buy ?? 0, item });
-        remaining = Math.max(0, remaining - buy * item.happyPerItem);
-      }
-    }
-  }
   for (const { owned, buy, item } of quantities.values()) {
     const unpricedQuantity = unpriced.get(item.itemId) ?? 0;
     const quantityToBuy = buy + unpricedQuantity;
@@ -173,19 +161,61 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
   const additionalCost = safe(input.additionalCost ?? 0);
   const estimatedTotalCost = totalCost + additionalCost;
   const cashBudget = safe(input.cashBudget ?? 0);
-  const budgetConfigured = cashBudget > 0;
+  const budgetConfigured = input.cashBudget!==undefined&&Number.isFinite(input.cashBudget)&&input.cashBudget>=0;
   const withinBudget = !budgetConfigured || estimatedTotalCost <= cashBudget;
   const budgetShortfall = budgetConfigured ? Math.max(0, estimatedTotalCost - cashBudget) : 0;
   const cooldownReduction = Number.isFinite(input.boosterCooldownReduction) ? Math.min(0.25, Math.max(0, input.boosterCooldownReduction ?? 0)) : 0;
   const rawCandyCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category === "candy" ? (items.find(item => item.itemId === line.itemId)?.cooldownMinutes ?? 0) * (line.quantityOwnedUsed + line.quantityToBuy) : 0), 0);
   const rawOtherCooldownMinutes = lines.reduce((sum, line) => sum + (items.find(item => item.itemId === line.itemId)?.category !== "candy" ? (items.find(item => item.itemId === line.itemId)?.cooldownMinutes ?? 0) * (line.quantityOwnedUsed + line.quantityToBuy) : 0), 0);
   const boosterCooldownMinutes = Math.ceil(rawCandyCooldownMinutes * (1 - cooldownReduction)) + rawOtherCooldownMinutes;
+  const room=Number.isFinite(input.boosterRoomMinutes)?Math.max(0,input.boosterRoomMinutes!):undefined;
+  if(room!==undefined&&boosterCooldownMinutes>room){
+    // A cheap/owned-first unconstrained plan may overrun today's booster room.
+    // Search a bounded set of actual-owned and quoted quantities, using
+    // conservative per-item cooldown rounding. Never claim an impossible plan.
+    const cap=Math.floor(room*60), target=Math.ceil(happyRequiredBeforeEcstasy);
+    type Path={prev?:Path;index:number;owned:boolean;qty:number};
+    type State={happy:number;seconds:number;cost:number;count:number;path?:Path};
+    let states=new Map<string,State>([["0:0",{happy:0,seconds:0,cost:0,count:0}]]);
+    let exhausted=false;
+    search:for(let index=0;index<items.length;index++){
+      const item=items[index];
+      if(item.cooldownMinutes===undefined||item.cooldownMinutes<0)continue;
+      const cd=Math.ceil(item.cooldownMinutes*60*(item.category==="candy"?1-cooldownReduction:1));
+      for(const owned of [true,false]){
+        let remaining=Math.min(Math.ceil(target/item.happyPerItem), cd?Math.floor(cap/cd):Infinity, owned?item.ownedQuantity:item.unitPrice>0?item.marketQuantity:0);
+        for(let chunk=1;remaining>0;chunk*=2){
+          const qty=Math.min(chunk,remaining);remaining-=qty;
+          const old=[...states.values()];
+          for(const st of old){
+            if(st.happy>=target||st.seconds+cd*qty>cap)continue;
+            const happy=Math.min(target,st.happy+item.happyPerItem*qty),seconds=st.seconds+cd*qty,cost=st.cost+(owned?0:item.unitPrice*qty),count=st.count+qty,key=seconds+":"+happy;
+            const p=states.get(key);
+            if(!p||cost<p.cost||(cost===p.cost&&count<p.count))states.set(key,{happy,seconds,cost,count,path:{prev:st.path,index,owned,qty}});
+          }
+          if(states.size>30000){exhausted=true;break search;}
+        }
+      }
+    }
+    const best=[...states.values()].filter(x=>x.happy>=target).sort((a,b)=>a.cost-b.cost||a.seconds-b.seconds||a.count-b.count)[0];
+    if(best){
+      const amounts=new Map<number,{owned:number;buy:number}>();
+      for(let path=best.path;path;path=path.prev){
+        const r=amounts.get(path.index)??{owned:0,buy:0};if(path.owned)r.owned+=path.qty;else r.buy+=path.qty;amounts.set(path.index,r);
+      }
+      const alternative=calculateHappyJump({...input,boosterRoomMinutes:undefined,items:items.flatMap((item,index)=>{const v=amounts.get(index);return v?[{...item,ownedQuantity:v.owned,marketQuantity:v.buy}]:[];})});
+      if(alternative.feasible&&alternative.boosterCooldownMinutes<=room)
+        return {...alternative,warnings:[...alternative.warnings,"Alternative supply mix fitted to conservative observed booster room. "+(exhausted?"Search capped; not a proven optimum.":"Check the actual in-game cooldown limit before acting.")]};
+    }
+    warnings.push("Required booster cooldown exceeds conservative observed room. No verified feasible alternative was found"+(exhausted?" within the bounded search.":"."));
+  }
+  const roomOk=room===undefined||boosterCooldownMinutes<=room;
   const hasUnpricedPurchases = lines.some(line => line.quantityToBuy > 0 && !line.priceKnown);
   if (input.ecstasyEnabled) warnings.push("Ecstasy is a manual, optional action. Check drug cooldown, overdose risk and current game conditions yourself.");
   if (multiplier !== 1 || candyExtraMultiplier !== 1) warnings.push("Candy modifiers are user-confirmed. Verify faction, book, event and Grocery Store effects before relying on them.");
   if (otherHappyBonus > 0) warnings.push("Xanax and company bonuses are included separately from item purchases; verify the planned Xanax doses, company star level and available job points.");
   if (hasUnpricedPurchases) warnings.push("Some required items have no market quote. They are not treated as free; fetch a quote before relying on the total.");
-  if (remaining > 0) warnings.push("Available configured items cannot reach the requested target.");
+  if (remaining > 0) warnings.push("Available owned and quoted quantities cannot reach the requested target; missing or unpriced items are excluded.");
   if (targetHappy >= 99999) warnings.push("99,999 is the temporary happiness cap; excess happiness can be lost at the next quarter-hour reset.");
   return {
     targetBeforeEcstasy, happyRequiredBeforeEcstasy, plannedHappyGain,
@@ -193,6 +223,6 @@ export function calculateHappyJump(input: HappyJumpInput): HappyJumpPlan {
     totalCost, estimatedTotalCost, budgetConfigured, withinBudget, budgetShortfall,
     otherHappyBonus, boosterCooldownMinutes,
     lines, warnings: [...warnings, ...(budgetShortfall > 0 ? ["Estimated preparation cost exceeds the configured cash budget."] : [])],
-    feasible: remaining <= 0 && !hasUnpricedPurchases && (input.additionalCostKnown !== false) && withinBudget
+    feasible: remaining <= 0 && !hasUnpricedPurchases && (input.additionalCostKnown !== false) && withinBudget && roomOk
   };
 }

@@ -1,78 +1,175 @@
-# Development Status
+# RC16 product UX and durable shared cache — 2027-01-02
 
-## Implemented
+Continues RC15 `c034b2780d776e257767a0ec02f467ba0f2f5ef6`. See [RC16 cache and product review](RC16_CACHE_AND_PRODUCT_REVIEW.md) for exact architecture, measurements, 18-page fixture matrix, limitations and acceptance gates. Shared private worker snapshots, compact resource/action HUD, guided blocker reasons, inventory ledger, focused workspace sections, native collapsed strips and fail-closed badges implemented; earlier features and roadmap preserved. Same-scenario intercepted requests 100 to 50, restart 50 to zero, cold first action not faster in the single UI benchmark. 220 unit tests and 95 responsive/109 contextual/147 native-layout/65 design/33 badge/16 intelligence-worker checks and browser worker/cache fixtures passed. Typecheck/build/audits passed; ZIP reproducible. Actual unpacked Chrome startup blocked by OS socket restriction and RC16 live acceptance remains outstanding. No final release.
 
-- Manifest V3 + Vite + React + TypeScript extension with a persistent in-game HUD, expandable workspace and page-aware Torn quick links.
-- Session-only API key storage; no Companion backend or analytics.
-- Explicit read-only API v2 overview refresh for profile, bars and cooldowns, with projected live cooldown timers.
-- On-demand, paginated inventory requests for Candy, Booster, Drug and Special categories; item names and numeric quantities are schema-validated before the jump planner treats an inventory as complete.
-- Public Torn item catalogue retrieval via the API v1 `torn -> items` selection in a single request, allowing the planner to resolve item IDs for both owned and unowned items.
-- On-demand public item-market quotes by item ID, with lowest listing price, available quantity and average price summaries. Market requests include the session API key; missing/disabled keys are handled explicitly.
-- Sequential bulk market quote action for all recognised happy-jump candidates.
-- Bounded minimum-cost happy-item purchase optimisation constrained by the quoted quantity at the lowest market listing; shortages beyond that quantity are marked unpriced.
-- Sourced happy item catalogue including candy, Erotic DVD, Feathery Hotel Coupon, Yellow Easter Egg and Xanax.
-- Happy-jump planner with owned-item allocation, candy-only faction/book/event modifiers, optional Grocery Store absorption, Sweet Shop job-point bonuses, Adult Novelties DVD bonus, item-specific cooldowns and candy cooldown reductions.
-- Total preparation budget validation including quoted happy items and separately estimated Xanax cost; over-budget plans are marked infeasible.
-- Xanax energy and happiness contribution counted once across the energy and happiness plans; purchase quantities and costs are shown separately.
-- Bounded minimum-cost purchase optimiser using currently quoted prices and the available quantity at the lowest listing; missing prices or unknown item effects are not treated as free.
-- Energy preparation estimator respecting the 1,000-energy cap, preserving existing over-cap energy and flagging impossible targets above the cap.
-- Happy-jump market optimiser bounded by the quantity available at the lowest quoted listing; excess required quantity remains explicitly unpriced.
-- Saved jump presets, manual preparation checklist and local jump history.
-- SYM benefit-block tracker using user stock holdings and public stock metadata; calculates completed blocks, next incremental share requirement and current estimated cost. The separate 300m cash goal remains a manual budget target.
-- Training dashboard for battle stats, gym and job points, with deltas only across fields present in both local snapshots.
-- Finance dashboard for wallet, city bank, vault, Cayman bank, company balance, points, networth and stock-market value, with networth deltas across snapshots.
-- User-requested local drug and booster cooldown reminders via Chrome alarms/notifications; reminders do not call Torn in the background.
-- Explicit local-data deletion for jump history, SYM goal, training and finance snapshots.
-- Privacy/API-use disclosure, user guide, release checklist, GitHub Actions CI and extension ZIP packaging workflow.
+---
 
-## Verification
+# RC15 native integration release-blocker pass — 2027-01-02
 
-- The v0.5.0 pre-release commit passed TypeScript typecheck, all 61 unit tests, the production Vite build and extension ZIP packaging in GitHub Actions.
-- Inventory, market, stock and dashboard adapters have fixture tests; they have not yet been validated against this user's live Torn responses.
-- CI now generates an ephemeral lockfile, performs a clean npm ci install, reports production dependency audit results, and uploads a preview extension ZIP.
-- A successful build is not proof of live-account compatibility.
+Continues RC14 `03d7add53157147b7c5d96e05e46571dab3a5c1d` on intelligent-companion-preview. The prior live Brave/Torn session was inspected read-only across all 18 supported pages; exact installed prior version was unknown. RC13 and RC14 source share the obsolete routes/strict title selector. Awards remained absent even after reload. See the [native integration audit](NATIVE_INTEGRATION_AUDIT.md) for the page-by-page matrix, current live structural boundaries, and exact reasons. The four reported failures and additional modern routes have been addressed in code; **live P0 acceptance remains open**.
 
-## Not yet verified in a live Torn account
+- Canonical real menu routes and aliases; safe page-specific native roots, focused scope, dynamic navigation/late rendering, idempotent sibling mount, explicit unsupported state, protected native controls and third-party panels. Conservative exact visible row adapters for observed market, awards, gym and stock shapes; full stock company name and ticker aliases from API catalogue. No broad injection, gameplay automation, new endpoint, permissions, credential/storage change or telemetry. Mature RC14 UI and existing roadmap retained.
+- HUD Settings contains tab-local redacted diagnostics: detected page, enabled/disabled, mount and row status, failure reasons and required API observation freshness; disconnected data no longer silently suppresses a safe panel.
+- Typecheck, all 216 Vitest tests in 40 files, production build passed. Chromium 143.0.7499.169 headless-shell browser suites: 147 new real-layout-inspired synthetic checks across all 18 routes at two viewports; all previous 95 responsive, 60 design, 109 context, 27 badges, browser worker and 16 intelligence-worker checks passed. 50 synthetic screenshots. Both full and production npm audits: 0 vulnerabilities reported. Python syntax and Git whitespace checks passed.
+- Reproducible ZIP: 11 files, 385,753 bytes, SHA-256 `c59bb5a0e140f1b8d4b18405a79acac5be0895c3beada00469c1325b86dff5d5`. Repeated assembly byte-identical; ZIP integrity passed.
+- Full Chrome native installation attempt blocked by OS process-singleton socket operation not permitted before registration. Actual user Brave audit was of the previous build; no RC15 installed/live behavior is claimed. Require installation/reload and real-account P0 checklist on all 18 pages with TornTools/CAT. No final merge, tag, publishing or public v1.0. Prior outstanding public release requirements remain open.
 
-- Actual inventory categories, pagination and item quantity fields for the user's key.
-- Public item catalogue response mapping and exact IDs for every happy item.
-- Market listing and average-price fields for live item-market responses.
-- SYM holdings, benefit requirement, stock price and next-block cost against the user's account.
-- Limited/Minimal access requirements for the user's selected API key.
-- Training, finance and cooldown values against the user's actual account.
-- HUD appearance and local notification behaviour on the user's Chrome/Torn setup.
-- Installation of the preview ZIP in a clean Chrome profile.
+---
 
-## Genuine v1.0 release blockers
+# RC14 design implementation and validation — 2027-01-02
 
-1. User must connect their own Torn API key locally and confirm the four happy-jump inventory categories load.
-2. Confirm at least one owned and one unowned happy item resolve to the correct ID and a working market quote.
-3. Confirm the live SYM holdings and next benefit-block calculation, and whether the 300m cash target is still the intended budget.
-4. Confirm any missing API selections/access levels; the extension will not request broader access automatically.
-5. Complete clean-profile ZIP installation and an in-game smoke test.
+Continues RC13 commit `d94351e841fd55c1daf818252c1b5970998bb33d` on intelligent-companion-preview. User-directed visual and interaction refinement; all existing public roadmap gates remain. No change to API selection or credentials, no new dependencies/permissions, telemetry, automated gameplay, merge, tag, or publishing.
 
-## Compliance
+## Implementation
+- Research-based reduction of generic dashboard patterns: repeated cards, accent stripes, decorative captions, oversized equal-priority surfaces and redundant controls. Neutral dark/light/native-match palette, flat ruled registers, legible type, compact controls, semantic status colors, safe in-page badges; no copied artwork or interface.
+- Home presents a six-reading account register, primary decision, phase-filtered action ledger and supporting jump/alerts rail, with equivalent compact mobile/HUD reading order. Detailed account metrics and preferences remain available by disclosure. Financial actions consolidated; owned-inventory rows and Settings grouped by purpose; merit filter controls compact. Existing commands, themes, local data, manual navigation and 18 contexts preserved.
+- See DESIGN_SYSTEM for recommendations, rationale, and research links.
 
-- Official read-only Torn API requests only.
-- No page scraping, CAPTCHA bypass, undocumented endpoints or automated gameplay actions.
-- All API requests are initiated by explicit user actions.
-- Local reminders are based on user-requested snapshots and never poll Torn in the background.
+## Measured validation
+- Typecheck and production build passed. All 211 unit tests in 39 files retained and passed. No dependency changes. Both full and production audits report zero vulnerabilities.
+- Chromium 143.0.7499.169 headless-shell, synthetic account responses and simulated host: 60 design checks (40 retained, 20 new), covering responsive hierarchy and transparent surfaces, settings group accessibility, command keyboard control, theme changes, explicit reflow at 125% zoom-equivalent, HUD overlay geometry and redacted support report. First fixture action appeared in 394–1,132ms across 1920×1080, 1440×900, 1366×768, 768×1024, 360×800; not a live API timing. New named settings regions require scoped locators; initial ambiguous test locator corrected and the full design suite reran successfully.
+- Existing responsive interaction suite passed all 95 checks (three viewport sizes, HUD and workspace). Native context fixture 109 checks across 18 routes; native badge fixture 27 checks; native Chromium worker fixture passed; intelligence worker fixture 16 checks passed.
+- 26 RC13 baseline and 26 RC14 final captures at desktop and narrow viewports; comparison contact sheets and full-size Home comparison. Actual production bundles, synthetic fixtures. No installed/live browser or real TornTools/CAT profile acceptance claim. Prior full Chrome persistent profile registration was blocked by OS process-singleton socket restrictions; not reattempted in this design pass.
+- Reproducibly assembled ZIP: 11 files, 376,896 bytes, SHA-256 `f27a092c95064a11ea3c37f1804b81d3b68b6dd050dd88a435af8d1c299afdc2`. Repeated assembly byte identical; ZIP integrity, Python fixture syntax and git whitespace checks passed.
+- Previous open evidence/real-account limitations stand; live Happy Jump readiness, account sync, compatibility, real zoom/accessibility and user approval are still required. No public v1.0 release.
+
+---
+
+# RC13 implementation and validation — 2027-01-02
+
+Continues RC12 commit `a56adcd55fea64ba8c8cdd1c742281377ea8ac3a` on intelligent-companion-preview. No architecture reset, removed capability, additional manifest permission, telemetry, gameplay action automation, final tag, main merge or publication.
+
+## Product and evidence changes
+- Original graphite/brass design across workspace, compact HUD, native panel/badges, settings and empty/onboarding state; semantic warm-light and native-match variants, original mark and line icons, single action, direct manual navigation, searchable keyboard command dialog with explicit focus cycle/return, short-height reflow and minimal HUD. Five-phase guided jump includes current progress, blocker, forecast and manual link. No game action clicks or automatic game navigation. All 18 route contexts and existing detailed features remain.
+- Checked official Torn OpenAPI 6.29.2 and staff scripting clarification. Historic personalstats limit is ten names per request; separate second bounded selection includes four battle stats, own respect/war/racing/travel and item-market revenue/fee counters. Compare response timestamps; show per-stat energy and whole-day stat changes side by side only with complete matching observed gym energy. No causal gain or cost claim.
+- Crime catalogue exact unique-ID matching, fresh complete enhancer inventory ownership (not prerequisite), separate explicit cash gain/loss coverage, nerve-funded focus-aware historical review, stacked-jump/current-status conflict. Current eligibility, complete net profit and unsupported dynamic records remain unknown.
+- Travel uses current verified free-flight entitlements (WLT, airstrip+pilot, 10★ Lingerie Store), published flight reference and conservative standard fallback, exact observed empty slot markers and scheduled previous/active flight. Projected quote-based spreads retain fees/time/liquidity/downside and wallet reserves; actual fees, foreign stock and realized profits unavailable.
+- Own faction chain report gated by verified key-owner faction and exact scope, retains own counters only. Progress opt-out evicts new caches. Redacted support report exposes safe categories, ages, budget and transport flags, not raw payloads, exact timestamps, key, IDs, names or money. Original RC6 live sync cause remains unverified.
+- Fixed two regressions found during this pass: low-budget optional scheduler starvation of Collectible inventory, and desktop HUD alert below fold. Verified existing assertions stayed intact. Explicit command focus trap fixes keyboard focus escape.
+
+## Measured validation
+- Typecheck, build and 211 Vitest tests across 39 files passed (RC12 202/38). New tests cover bounded stats, exact day-aligned energy, unknown/stale data, own chain scope and owner projection, free-method entitlements, travel slot privacy, unique match, enhancer freshness, explicit cash samples, current-nerve/focus review and diagnostic redaction.
+- Chromium 143 headless-shell: 95 existing responsive actual-bundle checks; 109 contextual placement and interaction checks across all 18 routes; 27 native badge interaction checks. Native Chromium worker fixture passed; extended 16-assertion intelligence worker suite passed including own chain, detail stats, crime unique match, opt-out, budget and private projection. These are real Chromium execution with synthetic account responses and mock browser extension APIs, not installed vendor browser or actual Torn account.
+- Additional 40 actual-bundle design checks across 1920×1080, 1440×900, 1366×768, 768×1024, 360×800. Keyboard command search, arrows/Enter, focus trapping/Escape, light/system and active native-match theme transition, minimal HUD, 125% zoom-equivalent reduced viewport, support report, responsive geometry and simulated CAT clearance. Synthetic first actionable card appeared in 509–1,079 ms during final run (individual: 773, 564, 763, 509, 1079 ms). Not a measured live API latency or human recognition time; true browser zoom, screen reader and genuine third-party compatibility pending.
+- 26 baseline RC12 and 26 RC13 screenshots of actual bundles, including desktop/narrow workspace views, HUD, badge/panel and onboarding, plus 16 additional design captures. Contact sheets and original captures packaged separately; no real account data.
+- Full Chrome for Testing 143.0.7499.169 unpacked persistent profile attempted; OS rejected process-singleton socket with Operation not permitted before registration. No installed/live claim. Real Chrome/Brave/Edge profiles and TornTools/CAT remain untested.
+- Production-only and full npm audits each report 0 vulnerabilities. Python fixture syntax and Git whitespace checks passed. ZIP 11 files, 377,388 bytes; SHA-256 `3ab02af0b1bf2d3e0c0de7d06e42691378744e15e30da0f27a6530e459a2dd74`. Repeated build assembly byte-identical, unzip test passed.
+- [Design system](DESIGN_SYSTEM.md), [compatibility matrix](COMPATIBILITY_MATRIX.md), [real account acceptance plan](REAL_ACCOUNT_TEST_PLAN.md), [install](INSTALL.md), [privacy](PRIVACY_AND_API_USAGE.md).
+
+## Exact remaining limitations and gates
+- No real-account RC6 failure reproduced; obtain redacted report from fresh release if recurring. No causal per-stat training efficiency/cost, complete crime prerequisites/expenses/net profit, trip fee/stock/lot/realized profit, complete war events or current driver class established; missing evidence is explicitly unknown. Public roadmap remains open. Existing metric, goal, history and manual gameplay boundaries preserved.
+- Need real Torn account with appropriate scopes, account switch/migration, actual cooldown/reset window check and portfolio/travel/chain confirmation; true installed browser and actual third-party layout acceptance, browser zoom and assistive technology. Do not perform gameplay solely to test; check manual links/verified updates without spending. Public v1.0 requires live acceptance plus explicit user approval.
+
+---
+
+# RC12 implementation and validation — 2027-01-02
+
+Continues verified RC11 source; no reset, feature removal, new host/manifest permission, backend, telemetry, or automated game action. The public-release roadmap remains open. This is a tested extension preview, not an approved live-account v1.0.
+
+## Changes and decisions
+
+- Checked the current official [OpenAPI](https://www.torn.com/swagger/openapi.json), including exact user crime, public subcrime, race and nested bars.chain schemas. Personal crime requests require an authorized key-owner scope and catalogue-selected ID. Derived lifetime counter projection, exact remaining uniques where known, subcrime cost and historical prioritized review (sample-aware, sufficient nerve, not eligibility or forecast). Locally retained daily observations build actual near-7/30-day deltas; no fabricated earlier baseline, net-profit attribution or noncash value estimate. Expanded two literal crime log groups and the explicit unique marker independently of lifetime statistics.
+- Own recent racing result sample and track record car comparisons, with owner-filtered records; unspecified lap unit, driver class and other driver data are not inferred. Own faction chain review comes from fresh bars and opt-in notification; cached timers do not prove completion/break and never propose an attack target. Chain deadline affects travel.
+- Standard trip comparisons retain cash-floor/jump reserves; 5% fee assumption, break-even, observed listing depth, 10% lower resale-price stress and deadline conflicts are explicit. Actual trip price, stock, sell-through and realized profit remain unavailable. Negative advanced manual estimates are retained; a quoted spread must have a current timestamp and sufficient listing depth.
+- Private account plan migration upgrades existing IndexedDB profile schema without reset; manual preset/checklist, merit notes and money scenarios are private to the verified owner. Legacy adoption is explicit and atomic with the global one-time marker; old shared data cleared after success. Connection lease and revision checks prevent stale-account edits/history reads. Portable exports exclude private manual plans. No new credentials exposed.
+- Preserve prior guided Happy Jump, action-first HUD, 18 contexts, cash allocation, portfolio and trade review, merit scenarios, goal ranking, history and reminders. New evidence lives under Activities and eligible native exact-label rows rather than adding HUD tabs.
+
+## Measured validation
+
+- Typecheck and production MV3 build passed. 202 Vitest tests across 38 files (RC11: 190 / 37), including offline/partial API, stacked energy, personal crime schema/counter reset/uniques, own racing projection, current chain shape, quiet/opt-in, manual plan scope, migration, stale account leases and account switch. All existing tests passed.
+- Chromium 143.0.7499.169 headless-shell production bundles: **95** responsive HUD/workspace checks across 360×800, 768×1024 and 1440×900 (including searchable per-crime comparison and racing details); **109** contextual placement/interaction checks across all 18 routes; **27** native badge checks covering focus loss, duplicates, hidden rows, keyboard, rerender, light/dark host styles. All passed. Simulated CAT/TornTools layout, not actual extensions.
+- Native browser worker fixture passed (header-only private key, native fetch, dedup, history, opt-out and reminders); additional native intelligence worker suite passed 12 named checks including documented crime/subcrime/racing reads, chain, private projection, history, stale account lease, opt-out, request budget and redaction. Synthetic responses; zero real gameplay requests or actions. Full Chrome persistent MV3 profile attempt failed before registration, socket() Operation not permitted in process_singleton_posix.cc; no installed/live acceptance claimed.
+- Production and complete npm audits: 0 reported vulnerabilities. Python fixture syntax check and git whitespace check passed. Reproducible ZIP: 11 files, 362,824 bytes, SHA-256 1485d38a510d8e02bebeab31bf10afb203b905f5fe5655725f6eea4bb65b6893; repeated assembly byte-identical and unzip integrity passed.
+- [Compatibility matrix](COMPATIBILITY_MATRIX.md), [real-account acceptance plan](REAL_ACCOUNT_TEST_PLAN.md), [installation](INSTALL.md), [privacy policy](PRIVACY_AND_API_USAGE.md). No final tag, main merge, store submission or public release.
+
+## Exact remaining limitations
+
+Original RC6 live sync error and blocker were not reproduced from real account responses. Cached-data and specific error paths have regression coverage, but redacted live diagnostics are necessary to establish the original cause. Current crime prerequisites, full expense/net-profit accounting, actual training per-energy gains/cost attribution with compatible evidence, personal trip fees/foreign stock and actual profits, current driver class/racing timing unit, faction war/contribution detail and more holistic personalized opportunity costs remain conditional or unimplemented; no guessed evidence. Real Chrome/Brave/Edge with TornTools/CAT profiles and actual Torn layouts, live account migration and timer acceptance remain pending. Keep the existing roadmap intact for production.
+
+---
+
+# RC11 implementation and validation
+
+RC11 continues RC10 rather than replacing it. The 18 contexts, guided Happy Jump, account sync, action-first HUD, full workspace, portfolio/goal allocation, trade review, history and notifications remain. No new host/manifest permissions or automated gameplay.
+
+## Changes and decisions
+
+- Native badges are a conservative focused-page exact-label adapter over already-synced API projections, limited to visible semantic rows and at most 30 annotations. Compact panels and configurable pinned links are available; unsupported native layouts keep the prior heading panel.
+- Optional crime evidence reads seven evidenced log ID/title pairs through the same documented, scoped log endpoint and governor. Store only outcome and aggregate sample counters, not raw log rows. Current/day-before and past-seven-day view; named subset plus unclassified; missing types and partial pages remain unknown. Default off.
+- Merit scenarios reconcile the available/spent points and current upgrade levels; incremental costs and published effects are alternatives, never automatic use/reset. Gym energy by known stat log type and current-flight duration/method are observational; they are not causal efficiency or future-trip estimates.
+- Education enrollment and notifications use unreserved cash, missing own OC gear and expired contracts are blockers, and an unfunded stacked jump gives a protected-inventory-aware review route. Goal protection and manual action checks remain in place.
+- Core malformed-200 validation retains last good observation as stale. Guided jump preferences are account-local, connection changes serialized, ambiguous legacy settings require confirmation; raw log data excluded from developer inspection. The exact original RC6 live sync error remains un-reproduced.
+
+## Validation
+
+- TypeScript, production MV3 build, 190 Vitest tests across 37 files: passed (RC10 was 175 across 36). Added crime type/scope, sample/coverage, merit cost, badge models, reserve priorities, observed flight, stat logs, malformed core cache and personal OC regressions; existing worker integration now exercises two verified owners and restores account preferences.
+- Chromium 143 headless-shell production bundle: 89 responsive layout checks, 109 existing native-context checks across 18 routes, 27 new native row checks across 360×800, 768×1024, 1440×900 (light/dark host styles), including keyboard intent, focus loss/re-entry, rerender, duplicate suppression, hidden rows and manual-only controls. Native browser worker fixture: passed. All use synthetic fixtures; no gameplay requests/actions.
+- Full Chrome for Testing 143.0.7499.169 actual unpacked launch attempted; blocked before registration by process-singleton socket Operation not permitted. No installed/live browser acceptance claimed. Real TornTools/CAT/Brave/Edge and actual Torn layouts not available.
+- Production-only and full npm dependency audits: zero reported vulnerabilities. Python fixture syntax and git whitespace checks. ZIP 11 files, 348,529 bytes; reproducible repeated assembly, SHA-256 `39af68b12e4d5f2b8159fe3e5ac3dd4657fb4d69277a870d1594009a255257dd`. ZIP integrity verification passed.
+- Complete [compatibility matrix](COMPATIBILITY_MATRIX.md) and [manual acceptance plan](REAL_ACCOUNT_TEST_PLAN.md). No final release tag, main merge or store submission.
+
+## Remaining public-release gates
+
+The public roadmap remains open. Actual per-crime success and economic coverage is intentionally limited to recognized log schema and matching samples. A complete per-crime rank, real training cost/gain attribution, realized travel profits/foreign stock and personal trip pricing, faction chain/war and race-specific evidence require documented schema and consenting live data. Unsupported layouts never imply verified native placement. Account-specific legacy manual presets/notes migration still needs explicit acceptance, and the actual RC6 error details are still missing. Confirm with real profiles before broad distribution. See [roadmap](PUBLIC_RELEASE_ROADMAP.md).
+
+---
+
+# RC10 implementation and validation
+
+RC10 builds on RC9 goals with ordered wallet-only allocation, trade break-even/risk review, conditional training pace and Crimes 2.0 account-private counter comparisons. The RC6 action-first UX and correctness changes remain intact. No new gameplay capability, endpoint or permission was added. The established official Torn API v2 GET-only boundary, permission checks, rate limits, and local key storage are preserved. Earlier release candidates verified candy effects, conservative booster room and company passive perks against game references; RC10 preserves those rules.
+
+## Release gates
+
+- TypeScript and production MV3 build passed; all 175 Vitest tests across 36 files passed; production-only and complete dependency audits reported zero vulnerabilities.
+- Responsive Chromium bundle fixture: all 89 checks passed at 360×800, 768×1024 and 1440×900 in both the HUD and workspace, including keyboard navigation, scroll isolation, simulated third-party overlay clearance, alert-to-guide navigation, searchable quick navigation and offline/disconnected states.
+- Contextual Chromium bundle fixture: 109 placement and interaction checks passed at 360×800, 768×1024 and 1440×900, covering all 18 allowlisted page contexts, title replacement, route changes, market selection, manual quote, auto-sync pause, inventory filter, exact merit search, native stock/travel comparison disclosure, independent module toggle, normal page scroll, keyboard collapse, disabled panel, empty/offline states and zero game requests or native action clicks.
+- Native Chromium worker browser regression verifies private key header, native fetch, connection, refresh, extra selection reads, selected log filtering, historical stats, activity and training records, notifications and disabling the journal. All responses are synthetic schema-aware fixtures; no real API key or user's private responses exercised.
+- Integration tests cover proactive jump readiness, forecast, stale-data and inventory guards, background watch, alert deduplication and cancellation, gym evidence, custom log scope, nanostamp pagination and deduplication, partial coverage, history account isolation and raw log field exclusion, historical-counter matching, stock payout math, and constrained-budget scheduler rotation through recreated AccountSync instances.
+- Synthetic RC6 regression fixture reproduces the reported stacked 1,000/100 energy, 2,498/2,500 Soldier, 349 Bon Bons + 8 Lollipops, $4,637 wallet and large stock shortfall, distant events, missing/stale supplies and partial log coverage. No actual live player data was captured. RC10 remains a release candidate pending live-account acceptance.
+
+- RC8 additional regressions: non-JSON 429 with Retry-After, 503, malformed 200, 401 with contradictory error body, offline transport redaction, permission loss, failed budget persistence, optional read failure, stale preservation, module preference migration, health storage failure during concurrent multi-tab refresh, travel capacity/wallet/reserve/quote age/status and jump conflicts. The exact generic sync failure observed on the user's live account was not reproduced; these are tested concrete failure paths, not proof of the specific root cause.
+
+## RC9 validation and behavior
+
+- Goal profile tests cover account isolation, optimistic revision conflicts, bounded schema normalization and non-secret export/import. Worker integration exercises verified-owner save, read, shared-tab conflict, disconnect/reconnect and threshold alert deduplication.
+- Priority tests cover stacked energy, exact merit prerequisites, protected OC supplies and user keep IDs, wallet guard, unknown progress and fundable quote states. Recap tests cover actual historical intervals, wallet provenance, incomplete activity and stale observations. UI fixtures exercise focus selection, optional reserve save, export and native keep/watch toggles.
+- Price watches share the existing bounded optional quote queue and only alert when the threshold, recent quote quantity, wallet after reserves and current availability are established. Unknown values suppress pending notifications; delivered dedupe state is retained during temporary gaps. Rearm on a verified above-threshold quote. All actions remain manual.
+- The recap is observational, with nearest suitable 24h/7d samples and their actual timestamps. It does not claim historical performance, earnings, investment return or game efficiency. No new API endpoint or permission.
+- The selected focus is a bounded preference-based tie-breaker, not a prediction of optimal gameplay. A more complete opportunity-cost model, full crime outcome/efficiency stats remained unimplemented in RC9; ordered wallet allocation ships in RC10. Quote-based prices are not executable orders.
+
+## RC10 validation and behavior
+
+- Ordered wallet earmarks use the same wallet once, with Happy Jump and hard floor first, optional additional wallet-target reserve second, explicit next-stock-block funding third, and residual disposable cash last. Default illustrative SYM goal is not earmarked unless explicitly selected. Unknown pending jump or selected stock cost suppresses discretionary spending. Disabling optional goal protection restores previous hard-reserve behavior.
+- Stock comparison uses the target-specific allocation; other alternatives share residual cash. Tests cover low wallet, overlapping targets, unknown costs, protected items and threshold alerts. No assumed inventory sales, bank maturity payouts or cash transfers enter the budget.
+- Trade calculations require recent account availability, tradability, quantity-verified listing and spendable cash/owned quantity. Standard 5% sale tax uses conservative rounding; break-even and 10% lower-resale scenario are not predictions. Local shop stock, item quality, buyer demand and actual sale timing remain unknown. Owned proceeds have no estimated purchase basis.
+- The training duration is a conditional range from two retrospective positive total-stat counter windows (near 7 and 30 days, current live stats and recent latest server timestamp). No one-window forecast, no extrapolation past 10 years, no gains-per-energy attribution. Crime counter snapshots retain only known nonnegative integer v2 fields, separated by verified owner. Reset or unavailable category data remain unknown. No crime outcome, nerve efficiency, or income inference.
+- Full installed Chromium 143.0.7499.169 was attempted using the current version-aware script. It could not start because the execution sandbox prohibits Chrome's process-singleton Unix socket. This is an environment blocker, not an assertion that installation was tested successfully. Bundle browser and native Chromium worker fixtures remain independent checks; live account/third-party compatibility still requires acceptance.
+
+## Limitations
+
+- New stock and market affordability checks subtract the personal cash floor plus a verified pending Happy Jump reserve. When the reserve is unknown, available spending is not established. The wallet is not a guarantee of spending capacity beyond other personal obligations; explicit ordered goal earmarking is now implemented; other personal obligations remain unknown.
+- Travel comparisons use the [published standard travel reference](https://wiki.torn.com/wiki/Traveling), doubled standard fee as a conservative allowance, known current free slots and a listing-value proxy less an illustrative 5% sale fee. No foreign stock, personal trip method/fee, waiting time, actual sell-through or net return is established. The travel comparison is not a top-ranked action. Selected travel-item quote candidates share the existing bounded market reads.
+- Native racing, hospital and jail context is limited to recent personal skill/status/cooldown evidence; race class/result, opponent status and medication/bail eligibility are not inferred.
+- The user-level Torn API cap applies across keys and other clients; no cross-extension budget sharing mechanism is implemented. Per-module compatibility presets only change placement. No actual installed TornTools/CAT combination was exercised here.
 
 
-## Integrated expansion modules
+- Native-page integration uses structural heading placement, not game DOM data extraction. The tested HTML is a Torn-shaped fixture, not a capture of the current signed-in Torn interface. Unsupported/changed layouts intentionally show no inline panel. In-page enhancements do not annotate arbitrary native item/seller rows or replace native controls. Real TornTools/CAT layout compatibility remains to be confirmed on the actual account. Collapse individual panels or disable them globally as needed.
+- A selected public item market URL can issue one automatic documented API quote per observed selection (if the catalogue validates it, auto-sync is on, and the cached quote is not recent). It uses the same governor, 15-minute quote TTL and five-call reserve, and may be denied/backed off. No automatic non-API navigation. Listing counts/prices are a snapshot, not guaranteed transactions. A malformed or unknown ID requests nothing automatically.
 
-- Daily Command Center: ranks energy/nerve, cooldowns, SYM cash-goal progress and local reminders from the latest explicit API snapshot. No background Torn polling.
-- Merit Hunter: syncs public honor and merit catalogues, compares unlocked honors by ID, and requests category-level honor progress when selected. Manual effort estimates are clearly labelled.
-- Money-Making Advisor: syncs account finances, stock holdings and public stock definitions, bank rates, travel status and travel-inventory capacity. It compares current bank investment data when supplied and item-market spreads using a live quote plus clearly labelled user inputs.
-- All three modules are advisory; every in-game action remains manually confirmed.
+- The jump forecast assumes manual successful doses with 6–8-hour cooldowns, no overdose or interruption, current account status, and the conservative base booster room. It recomputes after observations; is not a guaranteed time. Quarter-hour reset behavior is documented in Torn community guides. The guide does not assume faction booster extensions, manual candy overrides, job-point use, FHC energy use or temporary bonuses. Existing advanced calculator supports manually confirmed variants.
+- The guide minimizes incremental purchase cash within a bounded search of observed stock and available lowest-price quotes, not economic opportunity cost or all possible Torn listings. It never counts an unpriced or quantity-limited item as funded. Owned items may have resale value. The API's inventory cache can lag (15 minutes), and quotes can lag (up to an hour). A recent observation does not guarantee a purchase or actual in-game readiness. The browser may delay a refresh or alarm during sleep, throttling, backoff or closure. No guarantee of instant notification or automatic jump completion.
+- Readiness requires recent bars, cooldowns, okay status and location. Preparation additionally requires recent complete inventory; training can be advised once target happiness and energy are observed even if supplies have since been consumed. The jump cycle observation is session scoped, survives worker suspension but not browser session termination; completion is only confirmed when enough explicitly classified gym energy is observed after the ready observation and before reset. Recent-log truncation, disabled permissions and same-second events can prevent confirmation. Energy drop is explicitly labelled unverified. Verified correlated gym energy is saved to local account history, with exact gain and spend unknown. No automatic gameplay or history claim of training gains.
+- For the focused watcher, the only additional periodic work is existing documented core reads and Candy/Booster/Drug inventory, item/company catalogue, job and selected item quote reads. Existing TTLs, budget reserve and permission checks apply; selected gym logs can be refreshed for an active/reviewed cycle only when the journal is enabled. No new API permission or endpoint is required.
 
-## Live-data expansion engineering pass (2027-01-01)
+- Calendar-window historical stats are dated API observations; each metric's actual interval is shown. Missing/reset values are not invented. Past merit pace is only an estimate for exact reconciled counters.
+- Dynamic log titles and data vary; only selected, explicitly matched types and numeric observed energy are interpreted. Up to 300 log rows/day per scan; partial scopes and truncated scans are disclosed. No guessed happy or training gain from a drug→gym sequence. Archive aggregates are gathered only on successful scans of a previous day, so offline gaps are possible.
+- Inventory subtotal covers only fresh complete synced personal categories with tradability metadata. Protected collection/consumable items are omitted from sale review. Quotes and catalogues are cached; listing proxies do not prove liquidity or guaranteed sale. Stock yields exclude price movements/exit fees, and unparsed/passive bonuses remain unpriced; additional capital and full-block yield are separate.
+- Budget is local to this extension; all user's other API clients count toward Torn's limit. Cache, continuation, and low-budget rotation help but initial sync is not instantaneous.
+- Private history and RC9 goal profiles are account-scoped; older Happy Jump settings and manual presets remain shared extension-local settings. Journal off prevents additional selected log reads; older summary history remains until cleared.
+- Extension-host fixture simulates Chrome APIs and uses native Chromium worker fetch. Full unpacked Chromium installation was blocked during RC6 validation by the environment’s process-singleton Unix-socket restriction; RC10 uses Chrome Headless Shell bundle/worker fixtures. The optional scripts/browser-installed-fixture.py can be run in a normal browser-capable environment. Actual CAT/TornTools installation geometry and live Torn account behavior remain unverified; the layout test uses simulated overlays. An installed real extension in the user’s profile is still required. No Chrome Web Store submission, main merge or release tag before acceptance.
 
-- Added Torn v2 user/honors and user/merits plus public torn/honors and torn/merits requests. Category-specific user/honors requests are supported for progress details; honor categories are normalized to lowercase enum values.
-- Added a defensive honor adapter and tests for catalogue/unlocked merging. API progress is displayed only when a numeric current/required value is actually present.
-- Added public torn/bank rates and extended finance parsing for an active city-bank investment's principal, amount, rate, time remaining and maturity profit when those fields are present.
-- Added user/travel and user/travelinventory snapshots; travelinventory may require Limited access. Failures are surfaced instead of silently treating unavailable data as empty.
-- Added stock-portfolio matching by stock ID against the public stock catalogue, with unknown prices left unknown.
-- Added live itemmarket spread estimates. Buy cost, quantity, fees and time remain user inputs; quote freshness uses Torn's cache timestamp when available and a lowest listing is not treated as a guaranteed sale.
-- Added/updated unit tests for honors, stock portfolio, finance and endpoint routing. The latest source CI run passed at https://github.com/Sid1125/TornCompanion/actions/runs/53130761565 (20 test files, 73 tests, typecheck, production build and ZIP packaging).
-- Remaining: verify actual response fixtures against the user's key, refine any response-shape mismatches from real Torn data, and run the Chrome/Torn in-game smoke test. No API key or account data was requested or accessed during this implementation pass.
+See [live acceptance](REAL_ACCOUNT_TEST_PLAN.md), [API catalogue](API_DATA_CATALOGUE.md) and [privacy](PRIVACY_AND_API_USAGE.md).
+
+Verified game references: [Torn API usage](https://www.torn.com/api.html), [OpenAPI](https://www.torn.com/swagger/openapi.json), [Drug effects](https://wiki.torn.com/wiki/Drug), [Happy](https://wiki.torn.com/wiki/Happy), [Candy](https://wiki.torn.com/wiki/Candy), [Cooldown](https://wiki.torn.com/wiki/Cooldown), [Grocery Store](https://wiki.torn.com/wiki/Grocery_Store), [community reset timing guide](https://www.torn.com/forums.php?p=threads&t=16396509).
+
+Scripting and URL references: [official scripting policy](https://www.torn.com/forums.php?p=threads&t=16037108), [staff clarification](https://www.torn.com/forums.php?p=threads&t=16534470), [market direct link example](https://www.torn.com/forums.php?p=threads&t=16449600). The page layout convention is inspired by public userscripts; no code or assets copied.

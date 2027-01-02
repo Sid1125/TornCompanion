@@ -1,5 +1,6 @@
 export interface HonorEntry {
   id: number;
+  kind?: "honor"|"medal";
   name: string;
   description?: string;
   category?: string;
@@ -24,7 +25,7 @@ function list(payload: unknown): unknown[] {
   if (Array.isArray(payload)) return payload;
   const root = rec(payload);
   if (!root) return [];
-  for (const key of ["honors", "data", "items", "results"]) {
+  for (const key of ["honors", "medals", "data", "items", "results"]) {
     if (Array.isArray(root[key])) return root[key] as unknown[];
     const nested = rec(root[key]);
     if (nested && Array.isArray(nested.honors)) return nested.honors;
@@ -43,7 +44,7 @@ export function summarizeHonorCatalogue(payload: unknown): HonorEntry[] {
     const current = num(progressObj?.current) ?? num(row.current) ?? num(row.progress);
     const target = num(progressObj?.maximum) ?? num(progressObj?.target) ?? num(progressObj?.required) ?? num(row.requirement) ?? num(row.required);
     const achievedAt = num(row.timestamp) ?? num(row.achieved_at);
-    const unlocked = row.achieved === true || row.unlocked === true || achievedAt !== undefined || row.status === "achieved";
+    const unlocked = row.is_unlocked === true || row.achieved === true || row.unlocked === true || achievedAt !== undefined || row.status === "achieved";
     return [{
       id, name: str(row.name) ?? str(row.title) ?? ("Honor #" + id),
       description: str(row.description), category: categoryOf(row), unlocked, achievedAt,
@@ -55,7 +56,7 @@ export function summarizeHonorCatalogue(payload: unknown): HonorEntry[] {
 }
 export function mergeHonorData(catalogue: unknown, unlocked: unknown): HonorEntry[] {
   const catalog = summarizeHonorCatalogue(catalogue);
-  const earned = new Map(summarizeHonorCatalogue(unlocked).map(item => [item.id,item]));
+  const earned = new Map(summarizeHonorCatalogue(unlocked).filter(item=>item.unlocked).map(item => [item.id,item]));
   if (!catalog.length) return [...earned.values()];
   return catalog.map(item => {
     const match = earned.get(item.id);

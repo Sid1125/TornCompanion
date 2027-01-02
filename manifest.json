@@ -1,15 +1,40 @@
 {
   "manifest_version": 3,
   "name": "Torn Companion",
-  "version": "0.5.0",
-  "description": "A local-first, assisted companion for Torn: planning, tracking and read-only dashboards.",
-  "permissions": ["storage", "alarms", "notifications"],
-  "host_permissions": ["https://api.torn.com/*"],
-  "background": { "service_worker": "src/background/service-worker.ts", "type": "module" },
-  "content_scripts": [{
-    "matches": ["https://www.torn.com/*"],
-    "js": ["src/content/entry.tsx"],
-    "run_at": "document_idle"
-  }],
-  "action": { "default_title": "Torn Companion" }
+  "version": "1.0.16",
+  "description": "Local-first Torn companion: guided Happy Jump, reminders and read-only account intelligence.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://api.torn.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.torn.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Torn Companion",
+    "default_icon": {
+      "128": "icons/icon128.png"
+    }
+  },
+  "version_name": "1.0.0-rc.16",
+  "icons": {
+    "128": "icons/icon128.png"
+  },
+  "options_page": "index.html"
 }

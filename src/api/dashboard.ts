@@ -1,7 +1,7 @@
 export type ApiSection<T = unknown> =
   | { ok: true; data: T }
   | { ok: false; error: string };
-export interface BarMetric { current: number; maximum: number; percent: number; }
+export interface BarMetric { current: number; maximum: number; percent: number; increment?: number; interval?: number; tickTime?: number; fullTime?: number; }
 export interface CooldownMetric { seconds: number; }
 export interface DashboardSnapshot {
   player: { name?: string; level?: number; status?: string };
@@ -23,8 +23,17 @@ function metric(source: unknown, key: string): BarMetric | undefined {
   if (!item) return undefined;
   const current = finiteNumber(item.current);
   const maximum = finiteNumber(item.maximum);
-  if (current === undefined || maximum === undefined || maximum <= 0) return undefined;
-  return { current, maximum, percent: Math.max(0, Math.min(100, Math.round((current / maximum) * 100))) };
+  if (current === undefined || current < 0 || maximum === undefined || maximum <= 0) return undefined;
+  const increment = finiteNumber(item.increment);
+  const interval = finiteNumber(item.interval);
+  return {
+    current, maximum,
+    percent: Math.max(0, Math.min(100, Math.round((current / maximum) * 100))),
+    ...(increment !== undefined && increment > 0 ? { increment } : {}),
+    ...(interval !== undefined && interval > 0 ? { interval } : {}),
+    ...(finiteNumber(item.tick_time) !== undefined ? { tickTime: finiteNumber(item.tick_time) } : {}),
+    ...(finiteNumber(item.full_time) !== undefined ? { fullTime: finiteNumber(item.full_time) } : {})
+  };
 }
 function cooldown(source: unknown, key: string): CooldownMetric | undefined {
   const root = record(source);

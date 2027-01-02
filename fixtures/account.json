@@ -1,0 +1,1748 @@
+{
+  "fixtureTimestamp": 1798805888,
+  "responses": {
+    "key/info": {
+      "info": {
+        "user": {
+          "id": 987654,
+          "faction_id": 5555,
+          "company_id": 555
+        },
+        "access": {
+          "level": 4,
+          "type": "Full Access",
+          "sensitive_data": true,
+          "legacy_permissions": false,
+          "faction": false,
+          "company": false,
+          "log": {
+            "custom_permissions": false,
+            "available": []
+          }
+        },
+        "selections": {
+          "user": [
+            "basic",
+            "bars",
+            "cooldowns",
+            "job",
+            "money",
+            "networth",
+            "stocks",
+            "travel",
+            "refills",
+            "perks",
+            "jobpoints",
+            "gym",
+            "battlestats",
+            "travelinventory",
+            "merits",
+            "honors",
+            "inventory",
+            "education",
+            "missions",
+            "organizedcrime",
+            "virus",
+            "skills",
+            "criminalrecord",
+            "property",
+            "workstats",
+            "medals",
+            "personalstats",
+            "log"
+          ],
+          "company": [],
+          "faction": [],
+          "market": [],
+          "property": [],
+          "torn": [],
+          "racing": [],
+          "forum": [],
+          "key": []
+        }
+      }
+    },
+    "user/basic": {
+      "profile": {
+        "id": 987654,
+        "name": "FixturePlayer",
+        "level": 75,
+        "gender": "Male",
+        "role": "Civilian",
+        "is_banned": false,
+        "status": {
+          "description": "Okay",
+          "state": "Okay",
+          "details": null,
+          "until": null,
+          "color": "green"
+        }
+      }
+    },
+    "user/bars": {
+      "bars": {
+        "energy": {
+          "current": 125,
+          "maximum": 150,
+          "increment": 5,
+          "interval": 600,
+          "tick_time": 240,
+          "full_time": 2640
+        },
+        "nerve": {
+          "current": 54,
+          "maximum": 60,
+          "increment": 1,
+          "interval": 300,
+          "tick_time": 30,
+          "full_time": 1530
+        },
+        "happy": {
+          "current": 5025,
+          "maximum": 5025,
+          "increment": 5,
+          "interval": 900,
+          "tick_time": 40,
+          "full_time": 0
+        },
+        "life": {
+          "current": 5000,
+          "maximum": 5000,
+          "increment": 100,
+          "interval": 300,
+          "tick_time": 30,
+          "full_time": 0
+        },
+        "chain": null
+      }
+    },
+    "user/cooldowns": {
+      "cooldowns": {
+        "drug": 1200,
+        "medical": 0,
+        "booster": 3600
+      }
+    },
+    "user/money": {
+      "money": {
+        "wallet": 53250000,
+        "points": 260,
+        "company": 0,
+        "vault": 25000000,
+        "cayman_bank": 0,
+        "daily_networth": 930000000,
+        "city_bank": {
+          "amount": 50000000,
+          "profit": 4500000,
+          "duration": 14,
+          "interest_rate": 35.0,
+          "until": 1798892288,
+          "invested_at": 1797682688
+        },
+        "faction": null
+      }
+    },
+    "user/networth": {
+      "networth": {
+        "total": 930000000,
+        "timestamp": 1798805888,
+        "assets": {
+          "stock_market": 310000000,
+          "company": 0,
+          "property": 123000000
+        }
+      }
+    },
+    "user/stocks": {
+      "stocks": [
+        {
+          "id": 42,
+          "shares": 500000,
+          "bonus": {
+            "available": false,
+            "increment": 1,
+            "progress": 3,
+            "frequency": 7
+          },
+          "transactions": [
+            {
+              "id": 333,
+              "shares": 500000,
+              "price": 550,
+              "timestamp": 1798719488
+            }
+          ]
+        },
+        {
+          "id": 43,
+          "shares": 20000,
+          "bonus": {
+            "available": true,
+            "increment": 1,
+            "progress": 7,
+            "frequency": 7
+          },
+          "transactions": [
+            {
+              "id": 334,
+              "shares": 20000,
+              "price": 50,
+              "timestamp": 1798719488
+            }
+          ]
+        }
+      ]
+    },
+    "torn/stocks": {
+      "stocks": [
+        {
+          "id": 42,
+          "name": "Symbiotic Ltd.",
+          "acronym": "SYM",
+          "market": {
+            "price": 600,
+            "cap": 99999999999,
+            "shares": 99999999,
+            "investors": 1234
+          },
+          "bonus": {
+            "passive": false,
+            "requirement": 500000,
+            "description": "1x Drug Pack",
+            "frequency": 7
+          }
+        },
+        {
+          "id": 43,
+          "name": "Fixture Holdings",
+          "acronym": "FXH",
+          "market": {
+            "price": 60,
+            "cap": 999999999,
+            "shares": 99999999,
+            "investors": 100
+          },
+          "bonus": {
+            "passive": false,
+            "requirement": 20000,
+            "description": "Fixture benefit",
+            "frequency": 7
+          }
+        },
+        {
+          "id": 44,
+          "name": "Fixture Cash Co",
+          "acronym": "FCC",
+          "market": {
+            "price": 100,
+            "cap": 999999999,
+            "shares": 99999999,
+            "investors": 500
+          },
+          "bonus": {
+            "passive": false,
+            "requirement": 100000,
+            "description": "$1,000,000",
+            "frequency": 31
+          }
+        }
+      ]
+    },
+    "user/job": {
+      "job": {
+        "type": "company",
+        "id": 555,
+        "type_id": 12,
+        "name": "Fixture Sweet Shop",
+        "rating": 8,
+        "position": "Employee",
+        "days_in_company": 100
+      }
+    },
+    "user/jobpoints": {
+      "jobpoints": {
+        "jobs": {
+          "army": 0,
+          "casino": 0,
+          "education": 0,
+          "grocer": 0,
+          "law": 0,
+          "medical": 0
+        },
+        "companies": [
+          {
+            "company": {
+              "id": 12,
+              "name": "Sweet Shop"
+            },
+            "points": 70
+          }
+        ]
+      }
+    },
+    "user/perks": {
+      "perks": {
+        "job": [
+          "Gluttony"
+        ],
+        "faction": [],
+        "education": [],
+        "property": [],
+        "enhancer": [],
+        "book": [],
+        "stock": [],
+        "merit": []
+      }
+    },
+    "torn/companies": {
+      "companies": [
+        {
+          "id": 12,
+          "name": "Sweet Shop",
+          "cost": 1000000,
+          "employees": 10,
+          "positions": [],
+          "stock": [],
+          "specials": [
+            {
+              "id": 1,
+              "name": "Gluttony",
+              "effect": "1,000 happiness",
+              "cost": 10,
+              "rating": 5
+            },
+            {
+              "id": 2,
+              "name": "Voracious",
+              "effect": "4,500 happiness",
+              "cost": 30,
+              "rating": 10
+            }
+          ]
+        }
+      ]
+    },
+    "user/travel": {
+      "travel": {
+        "destination": "Torn",
+        "method": "Airstrip",
+        "departed_at": 1798800888,
+        "arrival_at": 1798804888,
+        "time_left": 0
+      }
+    },
+    "user/travelinventory": {
+      "travelinventory": {
+        "capacity": {
+          "base": 4,
+          "special": 2
+        },
+        "inventory": [
+          {
+            "id": 1,
+            "item": null
+          }
+        ]
+      }
+    },
+    "user/refills": {
+      "refills": {
+        "energy": false,
+        "nerve": true,
+        "token": true,
+        "special_count": 0
+      }
+    },
+    "user/battlestats": {
+      "battlestats": {
+        "strength": 24000,
+        "defense": 21000,
+        "speed": 25000,
+        "dexterity": 24000,
+        "total": 94000
+      }
+    },
+    "user/gym": {
+      "gym": {
+        "id": 9,
+        "name": "Fixture Gym",
+        "unlocked_gyms": [
+          {
+            "id": 9,
+            "name": "Fixture Gym",
+            "available": true
+          },
+          {
+            "id": 10,
+            "name": "Fixture Next Gym",
+            "available": true
+          }
+        ]
+      }
+    },
+    "user/merits": {
+      "merits": {
+        "available": 2,
+        "used": 140,
+        "medals": 75,
+        "honors": 67,
+        "upgrades": []
+      }
+    },
+    "user/honors": {
+      "honors": [
+        {
+          "id": 10,
+          "timestamp": 1798805788
+        }
+      ]
+    },
+    "user/honors?cat=travel": {
+      "honors": [
+        {
+          "id": 11,
+          "name": "Seasoned Traveler",
+          "description": "Complete 100 journeys",
+          "is_unlocked": false,
+          "is_tracked": true,
+          "timestamp": null,
+          "progress": {
+            "current": 92,
+            "target": 100
+          }
+        },
+        {
+          "id": 12,
+          "name": "Hidden",
+          "description": "Unknown progress",
+          "is_unlocked": false,
+          "is_tracked": false,
+          "timestamp": null,
+          "progress": null
+        }
+      ]
+    },
+    "torn/merits": {
+      "merits": []
+    },
+    "torn/bank": {
+      "bank": [
+        {
+          "days": 7,
+          "rate": 25
+        },
+        {
+          "days": 14,
+          "rate": 30
+        },
+        {
+          "days": 30,
+          "rate": 34
+        }
+      ]
+    },
+    "torn/items": {
+      "items": [
+        {
+          "id": 206,
+          "name": "Xanax",
+          "type": "Drug",
+          "value": {
+            "market_price": 840000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 197,
+          "name": "Ecstasy",
+          "type": "Drug",
+          "value": {
+            "market_price": 65000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 366,
+          "name": "Erotic DVD",
+          "type": "Booster",
+          "value": {
+            "market_price": 4400000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 367,
+          "name": "Feathery Hotel Coupon",
+          "type": "Special",
+          "value": {
+            "market_price": 13000000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 35,
+          "name": "Big Box of Chocolate Bars",
+          "type": "Candy",
+          "value": {
+            "market_price": 800,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 36,
+          "name": "Bag of Humbugs",
+          "type": "Candy",
+          "value": {
+            "market_price": 15000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 37,
+          "name": "Bag of Chocolate Truffles",
+          "type": "Candy",
+          "value": {
+            "market_price": 10000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 38,
+          "name": "Birthday Cupcake",
+          "type": "Candy",
+          "value": {
+            "market_price": 75000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 39,
+          "name": "Drug Pack",
+          "type": "Supply Pack",
+          "value": {
+            "market_price": 4200000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 40,
+          "name": "Jaguar Plushie",
+          "type": "Plushie",
+          "value": {
+            "market_price": 50000,
+            "shops": [
+              {
+                "country": "Mexico",
+                "shop": "Souvenir Shop",
+                "buy_price": 10000,
+                "sell_price": 100
+              }
+            ]
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 41,
+          "name": "Kitten Plushie",
+          "type": "Plushie",
+          "value": {
+            "market_price": 10000,
+            "shops": [
+              {
+                "country": "Torn",
+                "shop": "Bits n Bobs",
+                "buy_price": 2000,
+                "sell_price": 500
+              }
+            ]
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 501,
+          "name": "Fixture Flower",
+          "type": "Flower",
+          "value": {
+            "market_price": 10000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 502,
+          "name": "Fixture Plushie",
+          "type": "Plushie",
+          "value": {
+            "market_price": 20000,
+            "shops": []
+          },
+          "is_tradable": true,
+          "is_masked": false
+        },
+        {
+          "id": 503,
+          "name": "Fixture Trade Collectible",
+          "type": "Collectible",
+          "is_tradable": true,
+          "is_masked": false,
+          "value": {
+            "market_price": 1400000,
+            "shops": [
+              {
+                "country": "Torn",
+                "shop": "Fixture Shop",
+                "buy_price": null,
+                "sell_price": 800000
+              }
+            ]
+          }
+        },
+        {
+          "id": 504,
+          "name": "Fixture Nontradeable",
+          "type": "Other",
+          "is_tradable": false,
+          "is_masked": false,
+          "value": {
+            "market_price": 3000000,
+            "shops": []
+          }
+        }
+      ]
+    },
+    "user/inventory?cat=Candy": {
+      "inventory": {
+        "items": [
+          {
+            "id": 35,
+            "name": "Big Box of Chocolate Bars",
+            "amount": 25,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          },
+          {
+            "id": 36,
+            "name": "Bag of Humbugs",
+            "amount": 10,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 2
+      }
+    },
+    "user/inventory?cat=Booster": {
+      "inventory": {
+        "items": [
+          {
+            "id": 366,
+            "name": "Erotic DVD",
+            "amount": 1,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Drug": {
+      "inventory": {
+        "items": [
+          {
+            "id": 206,
+            "name": "Xanax",
+            "amount": 3,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          },
+          {
+            "id": 197,
+            "name": "Ecstasy",
+            "amount": 1,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 2
+      }
+    },
+    "user/inventory?cat=Special": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "market/206/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 206,
+          "name": "Xanax",
+          "type": "Drug",
+          "average_price": 840000
+        },
+        "listings": [
+          {
+            "price": 840000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/197/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 197,
+          "name": "Ecstasy",
+          "type": "Drug",
+          "average_price": 65000
+        },
+        "listings": [
+          {
+            "price": 65000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/366/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 366,
+          "name": "Erotic DVD",
+          "type": "Booster",
+          "average_price": 4400000
+        },
+        "listings": [
+          {
+            "price": 4400000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/367/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 367,
+          "name": "Feathery Hotel Coupon",
+          "type": "Special",
+          "average_price": 13000000
+        },
+        "listings": [
+          {
+            "price": 13000000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/35/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 35,
+          "name": "Big Box of Chocolate Bars",
+          "type": "Candy",
+          "average_price": 800
+        },
+        "listings": [
+          {
+            "price": 800,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/36/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 36,
+          "name": "Bag of Humbugs",
+          "type": "Candy",
+          "average_price": 15000
+        },
+        "listings": [
+          {
+            "price": 15000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/37/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 37,
+          "name": "Bag of Chocolate Truffles",
+          "type": "Candy",
+          "average_price": 10000
+        },
+        "listings": [
+          {
+            "price": 10000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/38/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 38,
+          "name": "Birthday Cupcake",
+          "type": "Candy",
+          "average_price": 75000
+        },
+        "listings": [
+          {
+            "price": 75000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/39/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 39,
+          "name": "Drug Pack",
+          "type": "Supply Pack",
+          "average_price": 4200000
+        },
+        "listings": [
+          {
+            "price": 4200000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/40/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 40,
+          "name": "Jaguar Plushie",
+          "type": "Plushie",
+          "average_price": 50000
+        },
+        "listings": [
+          {
+            "price": 50000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/41/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 41,
+          "name": "Kitten Plushie",
+          "type": "Plushie",
+          "average_price": 10000
+        },
+        "listings": [
+          {
+            "price": 10000,
+            "amount": 200
+          }
+        ],
+        "cache_timestamp": 1798805888,
+        "cache_delay": 3600
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/education": {
+      "education": {
+        "complete": [
+          1,
+          2
+        ],
+        "current": {
+          "id": 3,
+          "until": 1798813088
+        }
+      }
+    },
+    "torn/education": {
+      "education": [
+        {
+          "id": 1,
+          "name": "Sports Science (fixture)",
+          "courses": [
+            {
+              "id": 1,
+              "code": "ED1",
+              "name": "Fundamentals",
+              "description": "Synthetic course",
+              "duration": 3600,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Introductory study",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 1000,
+                "courses": []
+              }
+            },
+            {
+              "id": 2,
+              "code": "ED2",
+              "name": "Improved Conditioning",
+              "description": "Synthetic course",
+              "duration": 7200,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Training foundation",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 2000,
+                "courses": [
+                  1
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "code": "ED3",
+              "name": "Advanced Training",
+              "description": "Synthetic course",
+              "duration": 14400,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Training benefit",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 10000,
+                "courses": [
+                  2
+                ]
+              }
+            },
+            {
+              "id": 4,
+              "code": "ED4",
+              "name": "Recovery Methods",
+              "description": "Synthetic course",
+              "duration": 10800,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Recovery foundation",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 3000,
+                "courses": [
+                  1
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "code": "ED5",
+              "name": "Locked Course",
+              "description": "Synthetic course",
+              "duration": 20000,
+              "rewards": {
+                "working_stats": {
+                  "manual_labor": null,
+                  "intelligence": 10,
+                  "endurance": null
+                },
+                "effect": "Advanced benefit",
+                "honor": null
+              },
+              "prerequisites": {
+                "cost": 4000,
+                "courses": [
+                  3
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "user/missions": {
+      "missions": {
+        "credits": 450,
+        "givers": [
+          {
+            "id": 4,
+            "name": "Fixture Giver",
+            "contracts": [
+              {
+                "title": "Finish Fixture Contract",
+                "difficulty": "Medium",
+                "status": "Accepted",
+                "created_at": 1798802288,
+                "started_at": 1798802888,
+                "expires_at": 1798809488,
+                "completed_at": null,
+                "rewards": {
+                  "money": 100000,
+                  "credits": 20
+                }
+              },
+              {
+                "title": "Available Fixture Contract",
+                "difficulty": "Easy",
+                "status": "Available",
+                "created_at": 1798804088,
+                "started_at": null,
+                "expires_at": null,
+                "completed_at": null,
+                "rewards": null
+              }
+            ]
+          }
+        ],
+        "rewards": []
+      }
+    },
+    "user/organizedcrime": {
+      "organizedCrime": {
+        "id": 10,
+        "previous_crime_id": null,
+        "name": "Fixture Organized Crime",
+        "difficulty": 3,
+        "status": "Planning",
+        "created_at": 1798802288,
+        "planning_at": 1798804088,
+        "ready_at": 1798820288,
+        "expired_at": 1798892288,
+        "executed_at": null,
+        "slots": [
+          {
+            "position": "Driver",
+            "position_info": {
+              "id": "P1",
+              "label": "Driver",
+              "number": 1
+            },
+            "item_requirement": {
+              "id": 206,
+              "is_reusable": false,
+              "is_available": false
+            },
+            "user": {
+              "id": 987654,
+              "name": "FixturePlayer",
+              "outcome": null,
+              "outcome_duration": null,
+              "item_outcome": null,
+              "joined_at": 1798802288,
+              "progress": 80
+            },
+            "checkpoint_pass_rate": 80
+          }
+        ],
+        "rewards": null
+      }
+    },
+    "user/virus": {
+      "virus": {
+        "item": {
+          "id": 154,
+          "name": "Fixture Virus"
+        },
+        "until": 1798816688
+      }
+    },
+    "user/skills": {
+      "skills": [
+        {
+          "slug": "search_for_cash",
+          "name": "Search for Cash",
+          "level": 78.5
+        },
+        {
+          "slug": "shoplifting",
+          "name": "Shoplifting",
+          "level": 42.3
+        },
+        {
+          "slug": "racing",
+          "name": "Racing",
+          "level": 15.2
+        },
+        {
+          "slug": "pickpocketing",
+          "name": "Pickpocketing",
+          "level": 65.9
+        }
+      ]
+    },
+    "user/criminalrecord": {
+      "criminalrecord": {
+        "version": "v2",
+        "vandalism": 100,
+        "theft": 200,
+        "counterfeiting": 20,
+        "fraud": 10,
+        "illicit_services": 0,
+        "cybercrime": 5,
+        "extortion": 0,
+        "illegal_production": 0,
+        "total": 335
+      }
+    },
+    "user/property": {
+      "property": {
+        "id": 135,
+        "owner": {
+          "id": 987654,
+          "name": "FixturePlayer"
+        },
+        "property": {
+          "id": 13,
+          "name": "Private Island"
+        },
+        "happy": 5025,
+        "upkeep": {
+          "property": 100000,
+          "staff": 25000
+        },
+        "market_price": 900000000,
+        "modifications": [
+          "Airstrip"
+        ],
+        "staff": [
+          {
+            "type": "Pilot",
+            "amount": 1
+          }
+        ],
+        "used_by": []
+      }
+    },
+    "user/workstats": {
+      "workstats": {
+        "manual_labor": 25000,
+        "intelligence": 40000,
+        "endurance": 38000,
+        "total": 103000
+      }
+    },
+    "torn/gyms": {
+      "gyms": [
+        {
+          "id": 9,
+          "name": "Fixture Gym",
+          "class": "Middleweight",
+          "energy_cost": 10,
+          "cost": 100000,
+          "modifiers": {
+            "strength": 5.0,
+            "speed": 4.5,
+            "defense": 4.0,
+            "dexterity": 5.1
+          },
+          "note": null
+        },
+        {
+          "id": 10,
+          "name": "Fixture Next Gym",
+          "class": "Middleweight",
+          "energy_cost": 10,
+          "cost": 150000,
+          "modifiers": {
+            "strength": 5.6,
+            "speed": 4.6,
+            "defense": 5.0,
+            "dexterity": 4.2
+          },
+          "note": null
+        }
+      ]
+    },
+    "torn/calendar": {
+      "calendar": {
+        "competitions": [],
+        "events": [
+          {
+            "title": "Fixture Event",
+            "description": "Synthetic event",
+            "start": 1798892288,
+            "end": 1798978688,
+            "earliest_start": 1798892288,
+            "latest_end": 1798978688,
+            "fixed_start_time": true
+          }
+        ]
+      }
+    },
+    "torn/museum": {
+      "museum": [
+        {
+          "name": "Fixture Flower Collection",
+          "points": 10,
+          "items": [
+            501
+          ]
+        },
+        {
+          "name": "Fixture Mixed Collection",
+          "points": 20,
+          "items": [
+            501,
+            502
+          ]
+        }
+      ]
+    },
+    "user/inventory?cat=Flower": {
+      "inventory": {
+        "items": [
+          {
+            "id": 501,
+            "name": "Fixture Flower",
+            "amount": 3,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Plushie": {
+      "inventory": {
+        "items": [
+          {
+            "id": 502,
+            "name": "Fixture Plushie",
+            "amount": 0,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Artifact": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Medical": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Alcohol": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Energy Drink": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/inventory?cat=Supply Pack": {
+      "inventory": {
+        "items": [],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 0
+      }
+    },
+    "user/medals": {
+      "medals": []
+    },
+    "user/medals?cat=general": {
+      "medals": [
+        {
+          "id": 11,
+          "name": "Fixture General Medal",
+          "description": "Complete 100 actions",
+          "is_unlocked": false,
+          "timestamp": null,
+          "progress": {
+            "current": 96,
+            "target": 100
+          }
+        }
+      ]
+    },
+    "user/medals?cat=attacking": {
+      "medals": []
+    },
+    "user/medals?cat=crimes": {
+      "medals": []
+    },
+    "user/medals?cat=commitment": {
+      "medals": []
+    },
+    "user/medals?cat=rank": {
+      "medals": []
+    },
+    "user/medals?cat=level": {
+      "medals": []
+    },
+    "user/medals?cat=networth": {
+      "medals": []
+    },
+    "torn/logtypes": {
+      "logtypes": [
+        {
+          "id": 5301,
+          "title": "Gym train strength"
+        },
+        {
+          "id": 5302,
+          "title": "Gym train speed"
+        },
+        {
+          "id": 5303,
+          "title": "Gym train defense"
+        },
+        {
+          "id": 5304,
+          "title": "Gym train dexterity"
+        },
+        {
+          "id": 5305,
+          "title": "Gym train addict"
+        },
+        {
+          "id": 6501,
+          "title": "Drug use Xanax"
+        },
+        {
+          "id": 6502,
+          "title": "Drug use Ecstasy"
+        },
+        {
+          "id": 6503,
+          "title": "Drug overdose Xanax"
+        },
+        {
+          "id": 8001,
+          "title": "Points refill energy"
+        },
+        {
+          "id": 8002,
+          "title": "Points refill nerve"
+        },
+        {
+          "id": 9900,
+          "title": "Private transfer unrelated"
+        }
+      ]
+    },
+    "user/log": {
+      "log": [
+        {
+          "id": "fixture-event-0",
+          "timestamp": 1798761700,
+          "details": {
+            "id": 6501,
+            "title": "Drug use Xanax",
+            "category": "Drugs"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-1",
+          "timestamp": 1798761720,
+          "details": {
+            "id": 6502,
+            "title": "Drug use Ecstasy",
+            "category": "Drugs"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-2",
+          "timestamp": 1798761780,
+          "details": {
+            "id": 5301,
+            "title": "Gym train strength",
+            "category": "Gym"
+          },
+          "data": {
+            "energy_used": 100,
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-3",
+          "timestamp": 1798761840,
+          "details": {
+            "id": 5302,
+            "title": "Gym train speed",
+            "category": "Gym"
+          },
+          "data": {
+            "energy_used": 50,
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        },
+        {
+          "id": "fixture-event-4",
+          "timestamp": 1798761900,
+          "details": {
+            "id": 8001,
+            "title": "Points refill energy",
+            "category": "Points"
+          },
+          "data": {
+            "unrelated_private_field": "THIS_MUST_NOT_LEAVE_LOG_READER"
+          },
+          "params": {}
+        }
+      ],
+      "_metadata": {
+        "links": {
+          "prev": null,
+          "next": null
+        }
+      }
+    },
+    "user/personalstats": {
+      "personalstats": [
+        {
+          "name": "totalstats",
+          "value": 95000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "networth",
+          "value": 930000000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "criminaloffenses",
+          "value": 12000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "attackswon",
+          "value": 5300,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "xantaken",
+          "value": 400,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "traveltimes",
+          "value": 145,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "awards",
+          "value": 260,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "refills",
+          "value": 180,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "investedprofit",
+          "value": 210000000,
+          "timestamp": 1798761600
+        },
+        {
+          "name": "stocknetprofits",
+          "value": 10000000,
+          "timestamp": 1798761600
+        }
+      ]
+    },
+    "user/inventory?cat=Collectible": {
+      "inventory": {
+        "items": [
+          {
+            "id": 503,
+            "name": "Fixture Trade Collectible",
+            "amount": 3,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "user/inventory?cat=Other": {
+      "inventory": {
+        "items": [
+          {
+            "id": 504,
+            "name": "Fixture Nontradeable",
+            "amount": 1,
+            "equipped": false,
+            "faction_owned": false,
+            "uid": null
+          }
+        ],
+        "timestamp": 1798805888
+      },
+      "_metadata": {
+        "links": {
+          "next": null,
+          "prev": null
+        },
+        "total": 1
+      }
+    },
+    "market/503/itemmarket": {
+      "itemmarket": {
+        "item": {
+          "id": 503,
+          "name": "Fixture Trade Collectible",
+          "type": "Collectible",
+          "average_price": 1400000
+        },
+        "listings": [
+          {
+            "price": 1400000,
+            "amount": 4
+          }
+        ],
+        "cache_timestamp": 1798805888
+      }
+    }
+  }
+}

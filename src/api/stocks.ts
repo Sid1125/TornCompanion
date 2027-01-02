@@ -40,11 +40,12 @@ export function summarizeSymStock(userStocks: unknown, marketStocks: unknown): S
   const id = num(definition.id);
   const user = rows(userStocks).map(rec).filter((v): v is Rec => !!v)
     .find(item => num(item.id) === id || (id === undefined && String(item.acronym ?? "").toUpperCase() === "SYM"));
-  const sharesOwned = num(user?.shares) ?? 0;
+  const sharesOwned = user ? num(user.shares) : 0;
+  if (sharesOwned === undefined || sharesOwned < 0) return undefined;
   const bonus = rec(definition.bonus) ?? rec(definition.benefit);
   const marketData = rec(definition.market);
-  const baseBlockShares = num(bonus?.requirement) ?? 500000;
-  if (baseBlockShares <= 0) return undefined;
+  const baseBlockShares = num(bonus?.requirement);
+  if (baseBlockShares === undefined || baseBlockShares <= 0) return undefined;
   const blocksOwned = Math.max(0, Math.floor(Math.log2(sharesOwned / baseBlockShares + 1)));
   const nextBlockShares = baseBlockShares * (2 ** blocksOwned);
   const nextTargetShares = baseBlockShares * ((2 ** (blocksOwned + 1)) - 1);

@@ -10,10 +10,9 @@ describe("inventory API request", () => {
     expect(url.searchParams.get("cat")).toBe("Candy");
     expect(url.searchParams.get("key")).toBe("abcdefghijklmnop");
   });
-  it("uses the All category for a complete inventory snapshot", () => {
-    const url = new URL(buildUserInventoryUrl("abcdefghijklmnop", "All"));
-    expect(url.pathname).toBe("/v2/user/inventory");
-    expect(url.searchParams.get("cat")).toBe("All");
+  it("rejects All, which is absent from the v2.6.29.2 user inventory category enum", () => {
+    expect(()=>buildUserInventoryUrl("abcdefghijklmnop","All")).toThrow();
+    expect(new URL(buildUserInventoryUrl("abcdefghijklmnop","Book")).searchParams.get("cat")).toBe("Book");
   });
 });
 

@@ -25,7 +25,7 @@ export const VERIFIED_HAPPY_ITEMS: VerifiedHappyItem[] = [
   { name: "Jawbreaker", baseHappy: 150, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
   { name: "Pixie Sticks", baseHappy: 150, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
   { name: "Birthday Cupcake", baseHappy: 250, sourceUrl: WIKI_CANDY, category: "candy", cooldownMinutes: 30 },
-  { name: "Erotic DVD", baseHappy: 2500, sourceUrl: WIKI_HAPPY, category: "booster" },
+  { name: "Erotic DVD", baseHappy: 2500, cooldownMinutes: 360, sourceUrl: WIKI_HAPPY, category: "booster" },
   { name: "Feathery Hotel Coupon", baseHappy: 500, cooldownMinutes: 360, sourceUrl: WIKI_HAPPY, category: "special" },
   { name: "Yellow Easter Egg", baseHappy: 10000, cooldownMinutes: 360, sourceUrl: WIKI_HAPPY, category: "special" },
   { name: "Xanax", baseHappy: 75, energyGain: 250, sourceUrl: "https://wiki.torn.com/wiki/Drug", category: "drug" }
@@ -37,3 +37,6 @@ const lookup = new Map(VERIFIED_HAPPY_ITEMS.map(item => [normalize(item.name), i
 export function findVerifiedHappyItem(name: string): VerifiedHappyItem | undefined {
   return lookup.get(normalize(name));
 }
+
+export const GUIDED_JUMP_CATEGORIES=["Candy","Booster","Drug"] as const;
+export const GUIDED_JUMP_QUOTE_NAMES=["Xanax","Ecstasy","Erotic DVD","Big Box of Chocolate Bars","Bag of Chocolate Truffles","Bag of Humbugs","Birthday Cupcake","Bag of Candy Kisses","Bag of Sherbet","Jawbreaker","Pixie Sticks"] as const;
