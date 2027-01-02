@@ -1,4 +1,12 @@
-# Intelligent Companion — RC11
+# Intelligent Companion — RC12
+
+## RC12: personal evidence in Activities
+
+Use **Activities → Personal crime statistics** for fresh, API-reported attempts, failures/critical failures, nerve, reported money, skill and achieved unique counts. Select ~7/~30 days; comparable local snapshots are required (actual dates and durations shown). Lifetime counters are not a time-window sample, and reported rewards do not establish external expenses. A previously used affordable subcrime is a review suggestion only; check actual prerequisites and availability.
+
+**Faction & racing evidence** shows the own chain timer, recent finished own race results, actual reported skill gains and placement/crash coverage. Track records compare recorded cars, but do not infer driver class or state unverified timing units. No other racer records are stored. Enable optional Chain alert in Settings; check Torn before acting. It does not select opponents or use energy.
+
+Review travel downside and fee break-even on the Travel page. Quote depth describes offer supply, not demand. Manual scenarios are private to the connected account; legacy adoption is optional and one-time.
 
 ## RC11: review without leaving the game
 

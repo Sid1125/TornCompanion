@@ -1,3 +1,29 @@
+# RC12 implementation and validation — 2027-01-02
+
+Continues verified RC11 source; no reset, feature removal, new host/manifest permission, backend, telemetry, or automated game action. The public-release roadmap remains open. This is a tested extension preview, not an approved live-account v1.0.
+
+## Changes and decisions
+
+- Checked the current official [OpenAPI](https://www.torn.com/swagger/openapi.json), including exact user crime, public subcrime, race and nested bars.chain schemas. Personal crime requests require an authorized key-owner scope and catalogue-selected ID. Derived lifetime counter projection, exact remaining uniques where known, subcrime cost and historical prioritized review (sample-aware, sufficient nerve, not eligibility or forecast). Locally retained daily observations build actual near-7/30-day deltas; no fabricated earlier baseline, net-profit attribution or noncash value estimate. Expanded two literal crime log groups and the explicit unique marker independently of lifetime statistics.
+- Own recent racing result sample and track record car comparisons, with owner-filtered records; unspecified lap unit, driver class and other driver data are not inferred. Own faction chain review comes from fresh bars and opt-in notification; cached timers do not prove completion/break and never propose an attack target. Chain deadline affects travel.
+- Standard trip comparisons retain cash-floor/jump reserves; 5% fee assumption, break-even, observed listing depth, 10% lower resale-price stress and deadline conflicts are explicit. Actual trip price, stock, sell-through and realized profit remain unavailable. Negative advanced manual estimates are retained; a quoted spread must have a current timestamp and sufficient listing depth.
+- Private account plan migration upgrades existing IndexedDB profile schema without reset; manual preset/checklist, merit notes and money scenarios are private to the verified owner. Legacy adoption is explicit and atomic with the global one-time marker; old shared data cleared after success. Connection lease and revision checks prevent stale-account edits/history reads. Portable exports exclude private manual plans. No new credentials exposed.
+- Preserve prior guided Happy Jump, action-first HUD, 18 contexts, cash allocation, portfolio and trade review, merit scenarios, goal ranking, history and reminders. New evidence lives under Activities and eligible native exact-label rows rather than adding HUD tabs.
+
+## Measured validation
+
+- Typecheck and production MV3 build passed. 202 Vitest tests across 38 files (RC11: 190 / 37), including offline/partial API, stacked energy, personal crime schema/counter reset/uniques, own racing projection, current chain shape, quiet/opt-in, manual plan scope, migration, stale account leases and account switch. All existing tests passed.
+- Chromium 143.0.7499.169 headless-shell production bundles: **95** responsive HUD/workspace checks across 360×800, 768×1024 and 1440×900 (including searchable per-crime comparison and racing details); **109** contextual placement/interaction checks across all 18 routes; **27** native badge checks covering focus loss, duplicates, hidden rows, keyboard, rerender, light/dark host styles. All passed. Simulated CAT/TornTools layout, not actual extensions.
+- Native browser worker fixture passed (header-only private key, native fetch, dedup, history, opt-out and reminders); additional native intelligence worker suite passed 12 named checks including documented crime/subcrime/racing reads, chain, private projection, history, stale account lease, opt-out, request budget and redaction. Synthetic responses; zero real gameplay requests or actions. Full Chrome persistent MV3 profile attempt failed before registration, socket() Operation not permitted in process_singleton_posix.cc; no installed/live acceptance claimed.
+- Production and complete npm audits: 0 reported vulnerabilities. Python fixture syntax check and git whitespace check passed. Reproducible ZIP: 11 files, 362,824 bytes, SHA-256 1485d38a510d8e02bebeab31bf10afb203b905f5fe5655725f6eea4bb65b6893; repeated assembly byte-identical and unzip integrity passed.
+- [Compatibility matrix](COMPATIBILITY_MATRIX.md), [real-account acceptance plan](REAL_ACCOUNT_TEST_PLAN.md), [installation](INSTALL.md), [privacy policy](PRIVACY_AND_API_USAGE.md). No final tag, main merge, store submission or public release.
+
+## Exact remaining limitations
+
+Original RC6 live sync error and blocker were not reproduced from real account responses. Cached-data and specific error paths have regression coverage, but redacted live diagnostics are necessary to establish the original cause. Current crime prerequisites, full expense/net-profit accounting, actual training per-energy gains/cost attribution with compatible evidence, personal trip fees/foreign stock and actual profits, current driver class/racing timing unit, faction war/contribution detail and more holistic personalized opportunity costs remain conditional or unimplemented; no guessed evidence. Real Chrome/Brave/Edge with TornTools/CAT profiles and actual Torn layouts, live account migration and timer acceptance remain pending. Keep the existing roadmap intact for production.
+
+---
+
 # RC11 implementation and validation
 
 RC11 continues RC10 rather than replacing it. The 18 contexts, guided Happy Jump, account sync, action-first HUD, full workspace, portfolio/goal allocation, trade review, history and notifications remain. No new host/manifest permissions or automated gameplay.

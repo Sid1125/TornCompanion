@@ -6,11 +6,12 @@ import { summarizeTraining, trainingStatsRecord } from "../api/training";
 import { summarizeFinance } from "../api/finance";
 import { fresh, skillRows } from "../api/life-planner";
 import { redact } from "../api/request-governor";
+import {parseCrimeStats,sanitizeCrimeStatObservation} from "../api/crime-stats";
 import {sanitizeCrimeEvidence} from "../api/crime-evidence";
 import {crimeCounters} from "../api/progress-path";
 import { ACTIVITY_KINDS, GYM_STATS, utcDay, type ActivityDay } from "../api/activity";
 import type { JumpHistoryRecord, SymGoalRecord, TrainingSnapshot, FinanceSnapshot } from "./database";
-export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote"|"activity"|"crime"|"crimeEvidence";
+export type HistoryKind="jump"|"sym"|"training"|"finance"|"skill"|"quote"|"activity"|"crime"|"crimeEvidence"|"crimeStats";
 export type HistoryRecord=JumpHistoryRecord|SymGoalRecord|TrainingSnapshot|FinanceSnapshot|{id:string;capturedAt:number;[key:string]:unknown};
 interface Entry {owner:number;kind:HistoryKind;id:string;at:number;record:HistoryRecord}
 interface HistoryDB extends DBSchema { records:{key:[number,HistoryKind,string];value:Entry;indexes:{ownerKind:[number,HistoryKind];owner:number}}}
@@ -57,6 +58,7 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
    const gymByStat=Object.fromEntries(GYM_STATS.flatMap(k=>{const s=rec(rec(r.gymByStat)?.[k]),records=finite(s?.records),knownEnergy=finite(s?.knownEnergy),energySamples=finite(s?.energySamples);return records!==undefined&&knownEnergy!==undefined&&energySamples!==undefined&&[records,knownEnergy,energySamples].every(Number.isSafeInteger)&&records>=energySamples?[[k,{records,knownEnergy,energySamples}]]:[];}));
    return {id:"activity-"+utcDay(dateStart),capturedAt:time,dateStart,day:utcDay(dateStart),observedThrough:through,complete:true,coverage,counts,gymEnergy:energy,unknownGymEnergy:unknown,ecstasyGymSequences:sequences,gymByStat};
  }
+ if(kind==="crimeStats"){const observation=sanitizeCrimeStatObservation(r);return observation?{...observation}:undefined;}
  if(kind==="crimeEvidence"){
    const evidence=sanitizeCrimeEvidence(r);if(!evidence||!evidence.complete||evidence.observedThrough!==evidence.dateStart+86400000-1000)return;
    return {...evidence,id:"crime-evidence-"+evidence.day,capturedAt:time};
@@ -71,7 +73,7 @@ export function sanitizeHistory(kind:HistoryKind,raw:unknown,key=""):HistoryReco
    return {id:i,capturedAt:time,itemId,price,quantity:qty};
  }
 }
-const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000,activity:90,crime:365,crimeEvidence:90};
+const limits:Record<HistoryKind,number>={jump:500,sym:1,training:720,finance:720,skill:365,quote:3000,activity:90,crime:365,crimeEvidence:90,crimeStats:2700};
 function validOwner(owner:number){if(!Number.isSafeInteger(owner)||owner<=0)throw new Error("Verified account required.");}
 export async function historyList(owner:number,kind:HistoryKind):Promise<HistoryRecord[]> {
  validOwner(owner);const d=await db();
@@ -111,6 +113,9 @@ export async function captureHistory(owner:number,core:Sections,extra:Sections) 
  }
  const crime=extra.criminalrecord;
  if(fresh(crime,now,60*60_000)){const counts=crimeCounters(body(crime));if(counts)values.push(historyPut(owner,"crime",{id:"day-"+utcDay(crime.updatedAt),capturedAt:crime.updatedAt,version:"v2",counts}));}
+ for(const [key,section] of Object.entries(extra))if(key.startsWith("crimeStat:")&&fresh(section,now,2*3600_000)){
+   const stats=parseCrimeStats(section.data),observation=stats&&sanitizeCrimeStatObservation({...stats,crimeId:Number(key.slice(10)),capturedAt:section.updatedAt});if(observation)values.push(historyPut(owner,"crimeStats",observation));
+ }
  const evidence=extra.crimeYesterday;
  if(fresh(evidence,now,3*3600_000)){const d=sanitizeCrimeEvidence(evidence.data);if(d&&d.complete&&d.observedThrough===d.dateStart+86400000-1000)values.push(historyPut(owner,"crimeEvidence",{...d,id:"crime-evidence-"+d.day,capturedAt:evidence.updatedAt}));}
  const journal=extra.activityYesterday;

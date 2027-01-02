@@ -13,7 +13,7 @@ export interface CompanionSettings {
 export const DEFAULT_SETTINGS: CompanionSettings = {
   nativeBadges:true,compactMode:false,pinnedLinks:["gym","items","market"],crimeEvidence:false,inlinePages: true, inlineModules:inlinePreset("all"), autoSync: true, notifications: true, backgroundSync: false, jumpMonitoring: true, activityLogs: true, progressSync: true, budget: 55,
   quietEnabled: false, quietStart: "23:00", quietEnd: "07:00", leadMinutes: 5,
-  alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true, education:true, mission:true, organized:true, virus:true, stock:true, status:true, calendar:false, museum:false, refill:false,watch:true }
+  alerts: { energy: true, nerve: true, drug: true, booster: true, medical: true, bank: true, travel: true, sym: true, jump: true, daily: true, education:true, mission:true, organized:true, virus:true, stock:true, status:true, calendar:false, museum:false, refill:false,watch:true,chain:false }
 };
 const validTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export function normalizeSettings(raw: unknown): CompanionSettings {

@@ -1,4 +1,4 @@
-# Public release roadmap / RC11 status
+# Public release roadmap / RC12 status
 
 Goal: action-first local decision assistance inside Torn; every gameplay action remains manual. This is a progress record, not a promise that every roadmap feature has shipped.
 
@@ -29,3 +29,19 @@ A public v1.0 is **not** implied by a tested fixture build. The next work should
 | P3 Public beta | Added reproducible ZIP assembly, unit/worker and focus/route/keyboard fixture coverage | Installed Chromium profile blocked by environment; actual consenting-account acceptance, third-party, cross-browser and publication approval pending |
 
 Do not close the existing roadmap on a synthetic release candidate. Treat remaining evidence gaps and real-profile acceptance as separate explicit gates; no undocumented endpoints or automation to work around them.
+
+
+## RC12 reconciliation — all prior workstreams retained
+
+| Workstream | Implemented and fixture-tested in RC12 | Remaining public-release work |
+|---|---|---|
+| P0 Sync/privacy | Atomic one-time manual-plan adoption; connection leases and revision guards; optional scope/freshness and private projections | Verify original RC6 failure using redacted live diagnostics. Real key/owner switching, upgrade recovery and multi-tab acceptance. |
+| P1 Gym/jump | Existing guided, protected-energy and verified log behavior preserved; manual checklist/presets isolated and quote comparisons guarded | Direct per-stat gain/energy/cost attribution needs compatible authorized training observations; no guessed formula or causality. Live timing and company perk variants. |
+| P1 Items/market | Prior protected quantities, keep/watch, quoted depth, fee and freshness badges retained; advanced spread rejects stale/insufficient depth | True native layouts, realized inventory trading costs and prices, other extensions' overlays. |
+| P1 Money/travel | Travel reserve, chain deadline conflict, break-even, observed listing depth and 10% adverse resale sensitivity | Actual trip fees, eligibility, foreign inventory/stock, actual sales and realized profits unverified. |
+| P1 Activities/merits | Personal per-crime counters, ~7/30-day local deltas, unique progress, bounded subcrime review; recent own racing and track records; opt-in chain status notification | Current crime eligibility and full costs/earnings, exact racing lap-time unit and driver class, own faction war contribution and fuller merit allocation need verified evidence. |
+| P1 QoL | Existing compact, pinned links, onboarding, modules, inbox and 18 contexts retained; crime/race exact-label badges | Actual Torn/TornTools/CAT, theme and cross-browser profiles, unsupported layout review. |
+| P2 Goal intelligence | Historical subcrime review with current nerve and sample-aware score; chain conflict and risk-adjusted travel | More comprehensive goal dependencies, personalized opportunity cost and compatible observed efficiency comparisons, not simulated predictive certainty. |
+| P3 Public beta | Reproducible ZIP, regression/worker/browser checks, release docs; installed Chrome attempt recorded | Consenting live-account acceptance, real profile compatibility, owner approval before tagging/merging/publishing. |
+
+All previously open gates remain recorded above. RC12 extends the roadmap; it does not certify public v1.0 or imply staff approval. No undocumented endpoints or gameplay automation.

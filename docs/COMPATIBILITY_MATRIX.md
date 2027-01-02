@@ -1,4 +1,4 @@
-# RC11 compatibility and acceptance matrix
+# RC12 compatibility and acceptance matrix
 
 No installed or live account validation is claimed by a fixture. All included fixtures use synthetic account data, intercept network responses, and do not perform gameplay actions.
 
@@ -19,6 +19,7 @@ TC_CHROMIUM=/path/to/chrome-headless-shell python scripts/browser-fixture.py
 TC_CHROMIUM=/path/to/chrome-headless-shell python scripts/browser-context-fixture.py
 TC_CHROMIUM=/path/to/chrome-headless-shell python scripts/browser-badges-fixture.py
 TC_CHROMIUM=/path/to/chrome-headless-shell python scripts/browser-worker-fixture.py
+TC_CHROMIUM=/path/to/chrome-headless-shell python scripts/browser-intelligence-worker-fixture.py
 TC_FULL_CHROMIUM=/path/to/full/chrome python scripts/browser-installed-fixture.py
 ```
 

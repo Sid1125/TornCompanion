@@ -12,6 +12,7 @@ const makeStorage=()=> {
 };
 it("integrates worker messages, private key transport, deduped notifications and global shutoff",async()=>{
  const local=makeStorage(),session=makeStorage(),alarms=new Map<string,{name:string;scheduledTime:number}>();
+ local.all.jumpPresets=[{id:"legacy",name:"Legacy private plan",notes:"Do not mix",items:[]}];
  let failHealthWrite=false;const save=session.set;session.set=async data=>{if(failHealthWrite&&"tc:last-sync-health" in data)throw Error(fixtureKey);await save(data);};
  const onMessage=event<(msg:any,sender:any,respond:(value:any)=>void)=>boolean>();
  const onAlarm=event<(alarm:{name:string})=>void>();
@@ -78,10 +79,10 @@ it("integrates worker messages, private key transport, deduped notifications and
   expect(alarms.has("tc-auto:jump")).toBe(true);
   const beforeProfile=await send({type:"COMPANION_PROFILE",action:"get"});
   expect(beforeProfile.profile).toMatchObject({revision:0,focus:"balanced"});
-  const saved=await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{...beforeProfile.profile,focus:"training",keepIds:[206],watch:[{id:206,buyBelow:900000}],jump:{enabled:true,target:12500},apiKey:fixtureKey}});
+  const saved=await send({type:"COMPANION_PROFILE",action:"save",lease:beforeProfile.lease,expectedRevision:0,profile:{...beforeProfile.profile,focus:"training",keepIds:[206],watch:[{id:206,buyBelow:900000}],jump:{enabled:true,target:12500},manual:{presets:[],merits:[],money:[]},apiKey:fixtureKey}});
   expect(saved).toMatchObject({ok:true,profile:{revision:1,focus:"training",keepIds:[206],jump:{target:12500}}});
   expect(JSON.stringify(saved)).not.toContain(fixtureKey);
-  expect(await send({type:"COMPANION_PROFILE",action:"save",expectedRevision:0,profile:{focus:"money"}})).toMatchObject({ok:false,profile:{revision:1,focus:"training"}});
+  expect(await send({type:"COMPANION_PROFILE",action:"save",lease:beforeProfile.lease,expectedRevision:0,profile:{focus:"money"}})).toMatchObject({ok:false,profile:{revision:1,focus:"training"}});
   expect((await send({type:"COMPANION_GET_STATUS"})).profile).toMatchObject({revision:1,focus:"training"});
   // Current watch candidate is a documented quote from the jump watcher.
   expect((await send({type:"COMPANION_GET_STATUS"})).reminders["watch:206"]).toMatchObject({ready:true});
@@ -119,10 +120,18 @@ it("integrates worker messages, private key transport, deduped notifications and
   all["key/info"].info.user.id=987655;
   expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
   expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:0,focus:"balanced",keepIds:[],jump:undefined}});
+  expect(await send({type:"COMPANION_PROFILE",action:"save",lease:beforeProfile.lease,expectedRevision:0,profile:{focus:"money"}})).toMatchObject({ok:false,error:"Account connection changed. Refresh before saving."});
+  expect(await send({type:"COMPANION_HISTORY",action:"clear",lease:beforeProfile.lease})).toMatchObject({ok:false});
+  expect(await send({type:"COMPANION_HISTORY",action:"list",kind:"crime",lease:beforeProfile.lease})).toMatchObject({ok:false});
+  const secondProfile=await send({type:"COMPANION_PROFILE",action:"get"});
+  const adopt=await send({type:"COMPANION_PROFILE",action:"adoptManual",lease:secondProfile.lease,expectedRevision:0});
+  expect(adopt).toMatchObject({ok:true,legacyManualAvailable:false,profile:{manual:{presets:[{id:"legacy",name:"Legacy private plan"}]}}});
+  expect(local.all.jumpPresets).toBeUndefined();
+  expect(await send({type:"COMPANION_PROFILE",action:"adoptManual",lease:secondProfile.lease,expectedRevision:1})).toMatchObject({ok:false});
   await send({type:"COMPANION_CLEAR_KEY"});
   all["key/info"].info.user.id=987654;
   expect(await send({type:"COMPANION_SET_KEY",key:fixtureKey})).toMatchObject({ok:true});
-  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,jump:{target:12500}}});
+  expect(await send({type:"COMPANION_PROFILE",action:"get"})).toMatchObject({ok:true,profile:{revision:1,jump:{target:12500},manual:{presets:[{id:"standard"}]}}});
   await send({type:"COMPANION_CLEAR_KEY"});
  }finally{clock.mockRestore();vi.unstubAllGlobals();}
 });

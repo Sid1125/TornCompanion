@@ -1,5 +1,7 @@
 /** Projection from already synced API facts only. No DOM values enter this
  * model, the worker, log evidence, request scheduling, or notification logic. */
+import {crimeStatRows} from "./crime-stats";
+import {raceRecords} from "./racing-evidence";
 import {contextModel,contextualQuote,contextualGyms,contextualAwards,marketCatalogue,type PageKind,type ContextView} from "./page-context";
 import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from "./portfolio-intelligence";
 import {capitalPlan,stockBudget} from "./capital-plan";
@@ -47,7 +49,10 @@ export function nativeBadgeModel(kind:PageKind,core:Sections,extra:Sections,jump
   if(ep?.currentName&&ep.currentUntil)add("education:current",ep.currentName,"Expected "+new Date(ep.currentUntil).toLocaleString(),"Observed current course. Review completion manually.","planner");
  }else if(kind==="crimes"){
   const crimeSkills=new Set(["search_for_cash","bootlegging","graffiti","shoplifting","pickpocketing","card_skimming","burglary","hustling","disposal","cracking","forgery","scamming"]);
-  for(const s of fresh(extra.skills,now,60*60000)?skillRows(body(extra.skills)):[])if(crimeSkills.has(s.slug))add("skill:"+s.slug,s.name,"Skill "+n(s.level),"Observed API skill; not success probability.","planner");
+  const personal=crimeStatRows(extra,now).filter(r=>r.stats);for(const r of personal)add("crime:"+r.id,r.name,n(r.stats!.total)+" attempts · "+n(r.stats!.success)+" successes · "+n(r.stats!.nerve)+" nerve"+(r.uniquesRemaining===undefined?"":" · "+n(r.uniquesRemaining)+" uniques remaining"),"Lifetime personal counters; not a success forecast.","planner");
+  for(const s of fresh(extra.skills,now,60*60000)?skillRows(body(extra.skills)):[])if(crimeSkills.has(s.slug)&&!personal.some(r=>r.name.toLowerCase()===s.name.toLowerCase()))add("skill:"+s.slug,s.name,"Skill "+n(s.level),"Observed API skill; not success probability.","planner");
+ }else if(kind==="racing"){
+  for(const r of raceRecords(extra,now)??[])if(r.bestCar)add("race:"+r.id,r.name,r.cars+" recorded car"+(r.cars===1?"":"s")+" · best recorded: "+r.bestCar,"Own track record only. API timing unit not verified; no prediction or class inference.","planner");
  }else if(kind==="bank"){
   const b=model.metrics.find(m=>m.label==="Bank investment"),m=model.metrics.find(m=>m.label==="Maturity");
   if(b&&m&&b.value!=="Unavailable"&&m.value!=="Unavailable")add("bank","Investment",b.value+" locked · "+m.value,model.detail??"Observed maturity.","finance");

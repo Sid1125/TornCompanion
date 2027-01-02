@@ -46,3 +46,17 @@ Historical queries request at most ten canonical stat names. Baselines are dates
 | Native row projection | Existing cached selections only | No DOM-triggered reads or new endpoint; exact visible labels only |
 
 References: [official API schema](https://www.torn.com/swagger/openapi.json), [key permissions](https://www.torn.com/api.html), [Torn scripting rules](https://www.torn.com/forums.php?p=threads&t=16037108), [merit reference](https://wiki.torn.com/wiki/Merit). Dynamic selected-log payloads are not a stable typed general schema; unsupported families/fields are unknown rather than inferred. Public evidence for recognized pairs is used only to support the bounded parser, not to request other players' information.
+
+
+### RC12 verified official schemas (2027-01-02)
+
+| Selection | Access/cache | Projection and limitations |
+|---|---|---|
+| torn/crimes | Public / 24h | Crime IDs, names, enhancer identifiers/names and unique totals; ID allowlist. |
+| torn/{crimeId}/subcrimes | Public / 24h | Subcrime ID/name/nerve cost, not current eligibility. |
+| user/{crimeId}/crimes | Minimal, verified key owner / 60m | Total/success/fail/critical_fail and subcrime counters, nerve_spent, skill, rewards.money, distinct unique count; no raw unique IDs or miscellaneous payload. Lifetime reported money is not net profit. |
+| user/races | Minimal, verified key owner / 60m | One bounded recent page; own finished result, reported skill gain, track, start, used car class, placement/crash. No other participants or race/car instance identifiers. |
+| user/racingrecords | Minimal, key owner / 60m | Track and personal lap record comparison by car. Current Swagger integer unit unspecified; no verified duration claim. |
+| user/bars.bars.chain | Existing short TTL / no extra request | Nullable own faction chain, current/max/start/cooldown, timeout seconds. Local expiry cannot establish broken/completed state. |
+
+Source: [official OpenAPI](https://www.torn.com/swagger/openapi.json), schemas UserCrimesResponse, TornCrimesResponse, TornSubcrimesResponse, UserRacingRecordsResponse, UserRacesResponse, RacerDetails, UserBars and FactionOngoingChain. No unverified travel stock/cost, training gains, or faction-war targeting.

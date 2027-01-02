@@ -1,3 +1,5 @@
+import {accountLease,setAccountLease} from "../../shared/account-lease";
+import {DEFAULT_PRESETS,normalizeManualPlans,type ManualPlans,type Preset,type JumpProgress} from "../../api/manual-plans";
 import {CrimeProgressPanel,TrainingPathPanel} from "./ProgressPath";
 import {TradeReviewPanel} from "./TradeReview";
 import {RecapPanel} from "./RecapPanel";
@@ -6,6 +8,8 @@ import {DEFAULT_PROFILE,normalizeProfile,toggleKeep,MAX_KEEP,FOCUS_LABELS,type G
 import {FocusPicker,GoalSettings,GoalProgressCards,TrainingDirectionCard,SpendingCard,PersonalWatchlist} from "./GoalPanel";
 import {capitalPlan,stockBudget} from "../../api/capital-plan";
 import {MeritAllocation} from "./MeritAllocation";
+import {RacingFactionPanel} from "./RacingPanel";
+import {CrimeStatistics} from "./CrimeStatistics";
 import {CrimeEvidencePanel} from "./CrimeEvidence";
 import {QuickNavigation} from "./QuickNavigation";
 import { ContextualCompanion } from "../ContextualCompanion";
@@ -34,7 +38,7 @@ import { prioritiseDailyActions } from "../../api/daily-command";
 import { rankMeritCandidates, type MeritCandidate } from "../../api/merit-hunter";
 import { mergeHonorData, type HonorEntry } from "../../api/honor-hunter";
 import { compareMoneyOpportunities, type MoneyOpportunity, type OpportunityKind } from "../../api/money-advisor";
-import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory,listCrimeEvidence, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
+import { clearLocalRecords, getSymGoal, listFinanceSnapshots, listJumpHistory, listTrainingSnapshots, saveJumpHistory, saveSymGoal, listQuoteHistory, listSkillHistory, listActivityHistory, listCrimeHistory,listCrimeEvidence,listCrimeStats, type CrimeObservation, migrateLegacyHistory, type ActivityObservation, type QuoteObservation, type SkillObservation, type JumpHistoryRecord, type SymGoalRecord } from "../../shared/history-client";
 
 import { body, HAPPY_CATEGORIES, rec, num, staleObservations, type Sections } from "../../api/account-sync";
 import { DEFAULT_SETTINGS, INLINE_MODULES, INLINE_LABELS, inlinePreset, type CompanionSettings } from "../../api/account-settings";
@@ -53,16 +57,10 @@ type ApiReply = {
   error?: string;
   updatedAt?: number;
   data?: { basic: ApiSection; bars: ApiSection; cooldowns: ApiSection } & Sections;
-  settings?: CompanionSettings; profile?:GoalProfile; stale?: boolean;
+  settings?: CompanionSettings; profile?:GoalProfile; stale?: boolean;lease?:string;legacyManualAvailable?:boolean;
   health?:Health;reminders?:Record<string,ReminderRecord>;jumpRun?:JumpRun;
   category?: string;
 };
-type Preset = { id: string; name: string; currentEnergy: number; targetEnergy: number; cashBudget: number; happinessMethod: string; notes: string; items: Array<{ id: string; name: string; quantity: number; unitPrice: number }> };
-type JumpProgress = { presetId: string; checked: string[]; updatedAt: number };
-
-const DEFAULT_PRESETS: Preset[] = [
-  { id: "standard", name: "My first jump plan", currentEnergy: 0, targetEnergy: 1000, cashBudget: 0, happinessMethod: "Configure your method", notes: "Enter your own item quantities and current prices. No item effects are assumed.", items: [] }
-];
 const STEPS = [
   ["prep", "Check energy, cooldowns and available items"],
   ["stack", "Finish energy preparation"],
@@ -73,7 +71,7 @@ const STEPS = [
 ] as const;
 
 function send<T extends ApiReply>(message: object): Promise<T> {
-  return chrome.runtime.sendMessage(message) as Promise<T>;
+  return chrome.runtime.sendMessage({...message,lease:accountLease()}) as Promise<T>;
 }
 
 function pretty(value: unknown) {
@@ -115,6 +113,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [reminders,setReminders]=useState<Record<string,ReminderRecord>>({});
   const [quoteHistory,setQuoteHistory]=useState<QuoteObservation[]>([]);
   const [skillHistory,setSkillHistory]=useState<SkillObservation[]>([]);
+  const [crimeStatsHistory,setCrimeStatsHistory]=useState<import("../../api/crime-stats").CrimeStatObservation[]>([]);
   const [crimeEvidenceHistory,setCrimeEvidenceHistory]=useState<import("../../shared/history-client").CrimeEvidenceObservation[]>([]);
   const [crimeHistory,setCrimeHistory]=useState<CrimeObservation[]>([]);
   const [activityHistory,setActivityHistory]=useState<ActivityObservation[]>([]);
@@ -124,8 +123,19 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   const [profile,setProfile]=useState<GoalProfile>(DEFAULT_PROFILE);
   const [profileReady,setProfileReady]=useState(false),[profileBusy,setProfileBusy]=useState(false);
   const [profileMessage,setProfileMessage]=useState("");
+  const [legacyManualAvailable,setLegacyManualAvailable]=useState(false);
   const profileLock=useRef(false);
   const acceptProfile=(p:GoalProfile|undefined)=>{if(p){setProfile(old=>p.revision>=old.revision?normalizeProfile(p):old);setProfileReady(true);}};
+  function acceptConnection(r:ApiReply){
+    if(!r.ok)return false;
+    if(r.legacyManualAvailable!==undefined)setLegacyManualAvailable(r.legacyManualAvailable);
+    if(r.connected===false){resetAccountView();return false;}
+    if(r.lease){
+      const old=accountLease();if(old&&old!==r.lease){resetAccountView();setAccountLease(r.lease);connectedRef.current=true;setConnected(true);acceptProfile(r.profile);return false;}
+      setAccountLease(r.lease);
+    }
+    return true;
+  }
 
   const [rememberKey,setRememberKey]=useState(false);
   const [extraSections,setExtraSections]=useState<Sections>({});
@@ -241,46 +251,38 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
   useEffect(() => {
     send({ type: "COMPANION_GET_STATUS" }).then(r => {
-      const ready = Boolean(r.connected);
+      if(!r.ok)return;acceptConnection(r);const ready = Boolean(r.connected);
       setConnected(ready); connectedRef.current=ready;
       if (r.settings) setSettings(r.settings);acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);
       if (!ready && workspace) setTab("settings");
     }).catch(() => setConnected(false));
-    chrome.storage.local.get("jumpPresets").then(async result => {
-      if(!Array.isArray(result.jumpPresets))try{const old=await chrome.storage.sync.get("jumpPresets");if(Array.isArray(old.jumpPresets)){result=old;await chrome.storage.local.set({jumpPresets:old.jumpPresets});}}catch{/* legacy migration is optional */}
-      if (Array.isArray(result.jumpPresets) && result.jumpPresets.length) {
-        const normalized: Preset[] = result.jumpPresets.map((raw: unknown) => {
-          const saved = raw && typeof raw === "object" ? raw as Partial<Preset> : {};
-          return {
-            id: typeof saved.id === "string" ? saved.id : crypto.randomUUID(),
-            name: typeof saved.name === "string" ? saved.name : "Saved jump plan",
-            currentEnergy: Number.isFinite(saved.currentEnergy) ? Number(saved.currentEnergy) : 0,
-            targetEnergy: Number.isFinite(saved.targetEnergy) ? Number(saved.targetEnergy) : 1000,
-            cashBudget: Number.isFinite(saved.cashBudget) ? Number(saved.cashBudget) : 0,
-            happinessMethod: typeof saved.happinessMethod === "string" ? saved.happinessMethod : "custom",
-            notes: typeof saved.notes === "string" ? saved.notes : "",
-            items: Array.isArray(saved.items) ? saved.items : []
-          };
-        });
-        setPresets(normalized);
-        setSelectedPreset(normalized[0].id);
-        void chrome.storage.local.set({ jumpPresets: normalized });
-      }
-    });
-    chrome.storage.local.get(["activeJump","meritCandidates","moneyOpportunities","happyPreferences"]).then(result => {
-      if (Array.isArray(result.meritCandidates)) setMeritCandidates(result.meritCandidates);
-      if (Array.isArray(result.moneyOpportunities)) setMoneyOpportunities(result.moneyOpportunities);
-      if(result.happyPreferences)setLegacyJumpPrefs(jumpPreferences(result.happyPreferences));
-      if (result.activeJump) {
-        setProgress(result.activeJump);
-        setSelectedPreset(result.activeJump.presetId);
-      }
-    });
+    chrome.storage.local.get("happyPreferences").then(result=>{if(result.happyPreferences)setLegacyJumpPrefs(jumpPreferences(result.happyPreferences));});
   }, []);
+
+  const manualKey=JSON.stringify(profile.manual??null);
+  useEffect(()=>{
+    const manual=normalizeManualPlans(profile.manual);
+    setPresets(manual.presets);setMeritCandidates(manual.merits);setMoneyOpportunities(manual.money);
+    setProgress(manual.progress??{presetId:manual.presets[0].id,checked:[],updatedAt:Date.now()});
+    setSelectedPreset(old=>manual.progress?.presetId??(manual.presets.some(p=>p.id===old)?old:manual.presets[0].id));
+  },[manualKey]);
+  async function saveManual(patch:Partial<ManualPlans>){
+    const e=epoch.current;const next=normalizeManualPlans({...normalizeManualPlans(profile.manual),...patch});
+    const ok=await saveProfile({...profile,manual:next});
+    if(!ok&&epoch.current===e)setError("Manual plan not saved. Reconnect or review another tab's changes and retry.");
+    return ok&&epoch.current===e;
+  }
+  async function adoptLegacyManual(){
+    if(!profileReady||profileBusy||!legacyManualAvailable||profile.manual||!window.confirm("Adopt older shared manual plans, checklist, merit notes and money scenarios into this verified account? Only do this if they belong to this account."))return;
+    const e=epoch.current;setProfileBusy(true);
+    try{const r=await send({type:"COMPANION_PROFILE",action:"adoptManual",expectedRevision:profile.revision});if(e!==epoch.current)return;if(r.ok&&acceptConnection(r)){acceptProfile(r.profile);setLegacyManualAvailable(false);}else setProfileMessage(r.error??"Could not adopt old plans.");}
+    catch{if(e===epoch.current)setProfileMessage("Legacy plan migration unavailable. Try again.");}
+    finally{setProfileBusy(false);}
+  }
 
   async function refreshHistory(){
     const current=epoch.current;
-    const [j,g,t,f,q,k,a,c,ce]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory(),listCrimeHistory(),listCrimeEvidence()]);
+    const [j,g,t,f,q,k,a,c,ce,cs]=await Promise.allSettled([listJumpHistory(),getSymGoal(),listTrainingSnapshots(),listFinanceSnapshots(),listQuoteHistory(),listSkillHistory(),listActivityHistory(),listCrimeHistory(),listCrimeEvidence(),listCrimeStats()]);
     if(current!==epoch.current)return;
     if(j.status==="fulfilled")setJumpHistory(j.value);
     if(g.status==="fulfilled"&&g.value){setSymGoalState(g.value);setSymCurrentInput(String(g.value.current));setSymTargetInput(String(g.value.target));}
@@ -296,13 +298,13 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     if(q.status==="fulfilled")setQuoteHistory(q.value);
     if(k.status==="fulfilled")setSkillHistory(k.value);
     if(a.status==="fulfilled")setActivityHistory(a.value);
-    if(c.status==="fulfilled")setCrimeHistory(c.value);if(ce.status==="fulfilled")setCrimeEvidenceHistory(ce.value);
+    if(c.status==="fulfilled")setCrimeHistory(c.value);if(ce.status==="fulfilled")setCrimeEvidenceHistory(ce.value);if(cs.status==="fulfilled")setCrimeStatsHistory(cs.value);
   }
   async function refreshStatus(){
-    try{const e=epoch.current,r=await send({type:"COMPANION_GET_STATUS"});if(e!==epoch.current)return;acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
+    try{const e=epoch.current,r=await send({type:"COMPANION_GET_STATUS"});if(e!==epoch.current||!acceptConnection(r))return;acceptProfile(r.profile);if(r.health){setHealth(r.health);healthRef.current=r.health;}if(r.reminders)setReminders(r.reminders);setJumpRun(r.jumpRun);}catch{/* next status tick */}
   }
   async function alertAction(id:string,action:"snooze"|"dismiss"|"resume",minutes?:number){
-    const r=await send({type:"COMPANION_ALERT_ACTION",id,action,minutes});if(r.ok&&r.reminders)setReminders(r.reminders);else if(!r.ok)setError(r.error??"Could not update reminder.");
+    const e=epoch.current,r=await send({type:"COMPANION_ALERT_ACTION",id,action,minutes});if(e!==epoch.current)return;if(r.ok&&r.reminders)setReminders(r.reminders);else if(!r.ok)setError(r.error??"Could not update reminder.");
   }
   async function migrateHistory(){
     if(!connected||!window.confirm("Import old history from this surface into your currently connected Torn account? Unrecognized records will be left intact."))return;
@@ -334,7 +336,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
 
     if(area==="local"&&changes["tc:connection-state"]){const state=changes["tc:connection-state"].newValue;
       if(state?.connected===false)resetAccountView();
-      else if(state?.connected===true){setConnected(true);connectedRef.current=true;}
+      else if(state?.connected===true){setConnected(true);connectedRef.current=true;void refreshStatus();}
     }};chrome.storage.onChanged.addListener(listener);return()=>chrome.storage.onChanged.removeListener(listener);},[]);
   useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
   useEffect(()=>{const p=jumpPreferences(profile.jump);setGuidePrefs(p);setHappyTarget(p.target);setHappyMultiplier(p.multiplier);setEcstasyEnabled(p.ecstasy);setPrefsReady(profileReady);},[profile.jump,profileReady]);
@@ -346,12 +348,12 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     setSettings(next);const r=await send({type:"COMPANION_SETTINGS",settings:next});if(r.settings)setSettings(r.settings);
   }
   async function saveProfile(next:GoalProfile):Promise<boolean>{
-    if(profileLock.current||!connectedRef.current||!profileReady)return false;
+    if(profileLock.current||!connectedRef.current||!profileReady||!accountLease())return false;
     profileLock.current=true;setProfileBusy(true);setProfileMessage("");const e=epoch.current;
     try{
       const r=await send({type:"COMPANION_PROFILE",action:"save",profile:next,expectedRevision:next.revision});
       if(e!==epoch.current)return false;
-      acceptProfile(r.profile);
+      if(r.ok&&!acceptConnection(r))return false;acceptProfile(r.profile);
       if(!r.ok){setProfileMessage(r.error??"Preferences could not be saved.");return false;}
       if(next.watch.some(w=>!profile.watch.some(old=>old.id===w.id))&&settings.autoSync)void syncAccount(true);
       return true;
@@ -359,9 +361,9 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     finally{profileLock.current=false;setProfileBusy(false);}
   }
   function resetAccountView(){
-    epoch.current++; connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
-    setProfile(DEFAULT_PROFILE);setProfileReady(false);setPrefsReady(false);setGuidePrefs(jumpPreferences(undefined));setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
-    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
+    epoch.current++; setAccountLease(undefined); connectedRef.current=false; setConnected(false);setSnapshot(undefined);setSections(undefined);setUpdatedAt(undefined);setCoreFault("");setExtraFault("");
+    setProfile(DEFAULT_PROFILE);setPresets(DEFAULT_PRESETS);setSelectedPreset("standard");setProgress({presetId:"standard",checked:[],updatedAt:Date.now()});setMoneyOpportunities([]);setMeritCandidates([]);setNewName("");setMoneyName("");setMeritName("");setMeritRequirement("");setProfileReady(false);setPrefsReady(false);setGuidePrefs(jumpPreferences(undefined));setProfileMessage("");setJumpRun(undefined);setExtraSections({});setSelectionData({});setSelectionErrors({});setInventoryData(undefined);setHappyData(undefined);
+    setInventoryCoverage([]);setHealth(undefined);healthRef.current=undefined;continuationAt.current=0;setReminders({});setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setCrimeStatsHistory([]);setActivityHistory([]);setTrainingRecords([]);setFinanceRecords([]);setJumpHistory([]);setTrainingTrend([]);setTrainingHistoryCount(0);setTrainingDelta({});setFinanceTrend([]);setFinanceNetworthDelta(undefined);setMarketQuotes({});setHonorRows([]);setHonorUpdatedAt(undefined);setMeritAccountData(undefined);setMeritCatalogueData(undefined);setItemCatalogue([]);setItemCatalogueRaw(undefined);setSymStockProgress(undefined);
     setSymGoalState({id:"sym-ii-benefit",label:"SYM II benefit",current:0,target:300000000,updatedAt:Date.now(),notes:"Manually tracked goal; confirm the exact in-game requirement."});setSymCurrentInput("0");setSymTargetInput("300000000");
   }
   async function syncAccount(automatic=false){
@@ -372,7 +374,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       if(epoch.current!==e)return;
       if(r.connected===false){resetAccountView();return;}
       if(!r.ok||!r.data){if(r.error==="Automatic sync is paused.")return;setExtraFault(r.error??"Optional account sync unavailable; retained previous observations.");setExtraSections(old=>staleObservations(old));return;}
-      acceptProfile(r.profile);const next=r.data as Sections;setExtraSections(next);setExtraFault("");
+      if(!acceptConnection(r))return;acceptProfile(r.profile);const next=r.data as Sections;setExtraSections(next);setExtraFault("");
       const selections=Object.fromEntries(Object.entries(next).filter(([k,v])=>v.ok&&!k.includes(":")).map(([k,v])=>[k,body(v)]));
       setSelectionData(old=>({...Object.fromEntries(Object.entries(old).filter(([k])=>!(k in next))),...selections}));
       setSelectionErrors(Object.fromEntries(Object.entries(next).filter(([,v])=>!v.ok||v.stale).map(([k,v])=>[k,v.ok?v.warning??"Cached data":v.error])));
@@ -398,8 +400,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   }
 
   async function persistProgress(next: JumpProgress) {
-    setProgress(next);
-    await chrome.storage.local.set({ activeJump: next });
+    if(await saveManual({progress:next}))setProgress(next);
   }
 
   function updatePreset(patch: Partial<Preset>) {
@@ -408,8 +409,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   }
 
   async function savePresetEdits(next = presets) {
-    try { await chrome.storage.local.set({ jumpPresets: next }); }
-    catch { setError("Could not save preset. Local storage may be full."); }
+    await saveManual({presets:next});
   }
 
   async function addPlannedItem() {
@@ -434,7 +434,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       return;
     }
     setApiKey("");
-    setConnected(true);
+    acceptConnection(result);acceptProfile(result.profile);connectedRef.current=true;setConnected(true);
     await refresh(); void syncAccount();
   }
 
@@ -462,7 +462,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
         if(result.error==="Automatic sync is paused.")return;setCoreFault(result.error??"Account refresh unavailable; previous observations retained.");setSections(old=>old?staleObservations(old):old);return;
       }
 
-      acceptProfile(result.profile);setSections(result.data);setCoreFault("");
+      if(!acceptConnection(result))return;acceptProfile(result.profile);setSections(result.data);setCoreFault("");
       setSelectionData(old=>({...old,money:body(result.data?.money),travel:body(result.data?.travel)}));
       const basic=body(result.data.basic),bars=body(result.data.bars),cooldowns=body(result.data.cooldowns);
       setUpdatedAt(result.updatedAt);
@@ -552,14 +552,18 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
   async function quoteAndAddTradingOpportunity() {
     const itemId = Number(advisorItemId), buyCost = Number(advisorBuyCost), quantity = Number(advisorQuantity), hours = Number(advisorHours), fees = Number(advisorFees);
     if (!Number.isSafeInteger(itemId) || itemId <= 0 || !Number.isFinite(buyCost) || buyCost < 0 || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(hours) || hours < 0 || !Number.isFinite(fees) || fees < 0) { setError("Enter valid item ID, buy cost, quantity, time and fees."); return; }
-    setMarketLoadingId(itemId); setError("");
+    setMarketLoadingId(itemId); setError("");const e=epoch.current;
     try {
       const result = await send<ApiReply & {data?:MarketPriceSummary}>({type:"COMPANION_MARKET_PRICE",itemId});
-      if (!result.ok || !result.data?.lowestListingPrice) throw new Error(result.error ?? "No current lowest listing quote was returned.");
-      const opportunity: MoneyOpportunity = { id:crypto.randomUUID(),name:"Item #"+itemId+" market spread",kind:moneyKind,principal:buyCost*quantity,grossReturn:(result.data.lowestListingPrice-buyCost)*quantity,fees,hours,risk:"medium",updatedAt:result.data.cacheTimestamp!==undefined?(result.data.cacheTimestamp<1e12?result.data.cacheTimestamp*1000:result.data.cacheTimestamp):(result.updatedAt??Date.now()),source:"torn-api",notes:"Lowest public listing is a sell-price proxy, not a guaranteed sale; listing depth and competition can change." };
+      if(e!==epoch.current)return;
+      if (!result.ok || !result.data?.lowestListingPrice || !result.data.lowestListingQuantity) throw new Error(result.error ?? "No current executable listing-depth proxy was returned.");
+      const quoteAt=(result.data.cacheTimestamp??0)*1000;
+      if(!quoteAt||quoteAt>Date.now()+5000||Date.now()-quoteAt>75*60_000)throw new Error("Listing observation is stale or missing its server timestamp; review a fresh quote.");
+      if(!Number.isSafeInteger(quantity)||quantity>result.data.lowestListingQuantity)throw new Error("Quantity exceeds observed lowest-price listing depth; resale demand is unknown.");
+      const opportunity: MoneyOpportunity = { id:crypto.randomUUID(),name:"Item #"+itemId+" market spread",kind:"trading",principal:buyCost*quantity,grossReturn:(result.data.lowestListingPrice-buyCost)*quantity,fees:Math.max(fees,Math.ceil(result.data.lowestListingPrice*quantity*.05)),hours,risk:"medium",updatedAt:quoteAt,source:"torn-api",notes:"Manual cost and time with a public listing sell-price proxy; at least 5% selling fee assumed. Listing depth is supply, not demand; sale not guaranteed." };
       setMarketQuotes(current=>({...current,[itemId]:result.data!}));
-      setMoneyOpportunities(current=>{const next=[opportunity,...current];void chrome.storage.local.set({moneyOpportunities:next});return next;});
-    } catch(e) { setError(e instanceof Error ? e.message : "Could not calculate market spread."); }
+      await saveManual({money:[opportunity,...moneyOpportunities]});
+    } catch(err) { if(e===epoch.current)setError(err instanceof Error ? err.message : "Could not calculate market spread."); }
     finally { setMarketLoadingId(undefined); }
   }
 
@@ -662,13 +666,13 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       projectedHappy: happyPlan.projectedHappyAfterEcstasy,
       estimatedSpend: happyPlan.totalCost + energyPrep.estimatedCost + (planSummary?.totalCost ?? 0), notes: activePreset.notes
     };
-    try{await saveJumpHistory(record);setJumpHistory(await listJumpHistory());}catch{setError("Could not save private jump history.");}
+    const e=epoch.current;try{await saveJumpHistory(record);if(e!==epoch.current)return;const history=await listJumpHistory();if(e===epoch.current)setJumpHistory(history);}catch{if(e===epoch.current)setError("Could not save private jump history.");}
   }
 
   async function clearLocalProgress() {
     if (!window.confirm("Delete private history for your currently connected Torn account (including snapshots, skills and quotes)? This cannot be undone.")) return;
-    try{await clearLocalRecords();}catch{setError("Connect your account to clear its private history.");return;}setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setActivityHistory([]);
-    await chrome.storage.local.remove("activeJump");
+    const e=epoch.current;try{await clearLocalRecords();}catch{if(e===epoch.current)setError("Connect your account to clear its private history.");return;}if(e!==epoch.current)return;setTrainingTrend([]);setFinanceTrend([]);setQuoteHistory([]);setSkillHistory([]);setCrimeHistory([]);setCrimeEvidenceHistory([]);setCrimeStatsHistory([]);setActivityHistory([]);
+    await saveManual({progress:undefined});if(e!==epoch.current)return;
     setJumpHistory([]);
     setSymGoalState({ id: "sym-ii-benefit", label: "SYM II benefit", current: 0, target: 300000000, updatedAt: Date.now(), notes: "Manually tracked goal; confirm the exact in-game requirement." });
     setSymCurrentInput("0");
@@ -698,7 +702,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
       ...symGoal, current: Math.max(0, Number(symCurrentInput) || 0),
       target: Math.max(0, Number(symTargetInput) || 0), updatedAt: Date.now()
     };
-    try{await saveSymGoal(next);setSymGoalState(next);}catch{setError("Connect your account to save its private goal.");}
+    const e=epoch.current;try{await saveSymGoal(next);if(e===epoch.current)setSymGoalState(next);}catch{if(e===epoch.current)setError("Connect your account to save its private goal.");}
   }
 
   async function savePreset() {
@@ -716,11 +720,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
     setPresets(next);
     setSelectedPreset(preset.id);
     setNewName("");
-    try {
-      await chrome.storage.local.set({ jumpPresets: next });
-    } catch {
-      setError("Could not save preset. Local storage may be full.");
-    }
+    await saveManual({presets:next,progress:{presetId:preset.id,checked:[],updatedAt:Date.now()}});
   }
 
   const activePreset = useMemo(() => presets.find(p => p.id === selectedPreset) ?? presets[0], [presets, selectedPreset]);
@@ -854,6 +854,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {connected&&<button className="tc-secondary" onClick={disconnect}>Disconnect & clear account cache</button>}
               <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noreferrer">Manage API key ↗</a>
               {connected&&<GoalSettings {...goalProps}/>}
+              {connected&&legacyManualAvailable&&!profile.manual&&<button className="tc-secondary" disabled={!profileReady||profileBusy} onClick={()=>void adoptLegacyManual()}>Adopt older shared manual plans into this account</button>}
               {connected&&legacyJumpPrefs&&!profile.jump&&<button className="tc-secondary" disabled={!profileReady||profileBusy} onClick={()=>{if(window.confirm("Adopt your old shared Happy Jump preferences for this verified account?"))void saveProfile({...profile,jump:legacyJumpPrefs});}}>Import older shared jump preferences</button>}
               <label className="tc-step"><input type="checkbox" checked={settings.inlinePages!==false} onChange={e=>void changeSettings({...settings,inlinePages:e.target.checked})}/>Show companion inside supported Torn pages</label>
               <label className="tc-step"><input type="checkbox" checked={settings.compactMode===true} onChange={e=>void changeSettings({...settings,compactMode:e.target.checked})}/>Compact in-page panels (collapsed initially)</label><label className="tc-step"><input type="checkbox" checked={settings.nativeBadges!==false} onChange={e=>void changeSettings({...settings,nativeBadges:e.target.checked})}/>In-row companion badges (actively viewed pages only)</label><details className="tc-advanced"><summary>In-page modules & compatibility</summary><p className="tc-muted">Presets change placement only, not the underlying account sync. Other independent extensions share Torn's user-level request cap; reduce the Companion budget if using several tools.</p><div className="tc-plan-input-grid">{(["all","trainer","money","minimal"] as const).map(p=><button key={p} className="tc-secondary" onClick={()=>void changeSettings({...settings,inlineModules:inlinePreset(p)})}>{p==="all"?"All pages":p==="trainer"?"Trainer":p==="money"?"Trader":"Minimal"}</button>)}</div>
@@ -861,7 +862,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               <label className="tc-step"><input type="checkbox" checked={settings.autoSync} onChange={e=>void changeSettings({...settings,autoSync:e.target.checked})}/>Automatically refresh on active Torn tabs</label>
               <label className="tc-step"><input type="checkbox" checked={settings.backgroundSync} disabled={!settings.autoSync} onChange={e=>void changeSettings({...settings,backgroundSync:e.target.checked})}/>Check account every 5 minutes in background</label>
               <label className="tc-step"><input type="checkbox" checked={settings.jumpMonitoring} disabled={!settings.autoSync||!settings.notifications} onChange={e=>void changeSettings({...settings,jumpMonitoring:e.target.checked})}/>Check Happy Jump even when Torn is closed</label>
-              <div className="tc-action-buttons"><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:false,crimeEvidence:false,progressSync:false})}>Basic reads</button><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:true,progressSync:true})}>Detailed insights</button></div><small>Basic reads skips optional activity-log and historical progress queries. Detailed insights enables both when the key permits.</small>
+              <div className="tc-action-buttons"><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:false,crimeEvidence:false,progressSync:false})}>Basic reads</button><button className="tc-secondary" onClick={()=>void changeSettings({...settings,activityLogs:true,progressSync:true})}>Detailed insights</button></div><small>Basic reads skips optional activity-log and historical progress and personal crime statistics queries. Detailed insights enables both when the key permits.</small>
               <label className="tc-step"><input type="checkbox" checked={settings.activityLogs} onChange={e=>void changeSettings({...settings,activityLogs:e.target.checked})}/>Selected activity journal (Full / Custom key)</label>
               <label className="tc-step"><input type="checkbox" disabled={!settings.activityLogs} checked={settings.crimeEvidence===true} onChange={e=>void changeSettings({...settings,crimeEvidence:e.target.checked})}/>Selected crime outcome evidence (optional Full / Custom log reads)</label>
               <label className="tc-step"><input type="checkbox" checked={settings.progressSync} onChange={e=>void changeSettings({...settings,progressSync:e.target.checked})}/>Historical progress comparisons</label>
@@ -898,7 +899,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               </>}
             </div>
           ) : tab === "planner" ? (
-            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeEvidencePanel history={crimeEvidenceHistory} extra={extraSections} enabled={settings.activityLogs&&settings.crimeEvidence===true} now={clockNow}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel available={capital.discretionary.available} core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
+            <><ActionQueue queue={queue.filter(a=>a.view==="planner")} open={a=>a.url?window.open(a.url,"_blank","noopener,noreferrer"):undefined} now={clockNow}/><CrimeEvidencePanel history={crimeEvidenceHistory} extra={extraSections} enabled={settings.activityLogs&&settings.crimeEvidence===true} now={clockNow}/><RacingFactionPanel core={sections??{}} extra={extraSections} now={clockNow} enabled={settings.progressSync}/><CrimeStatistics extra={extraSections} history={crimeStatsHistory} now={clockNow} nerve={barAt&&clockNow-barAt<=95_000?snapshot?.bars.nerve?.current:undefined} enabled={settings.progressSync}/><CrimeProgressPanel extra={extraSections} history={crimeHistory} skills={skillHistory} now={clockNow}/><PlannerPanel available={capital.discretionary.available} core={sections??{}} extra={extraSections} now={clockNow} quotes={quoteHistory} skills={skillHistory} reminders={reminders} settings={settings} health={health} onAlert={(...args)=>void alertAction(...args)}/></>
           ) : tab === "insights" ? (
             <><RecapPanel training={trainingRecords} finance={financeRecords} activity={activityHistory} skills={skillHistory} settings={settings} now={clockNow}/><InsightsPanel mode="progress" extra={extraSections} settings={settings} history={activityHistory} now={clockNow}/></>
           ) : tab === "jump" ? (
@@ -1175,7 +1176,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               {meritFilter!=="top"&&<button className="tc-secondary" onClick={()=>setMeritLimit(n=>n+30)}>Show 30 more</button>}
 
               <details className="tc-advanced"><summary>Optional manual honor notes</summary>
-              <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;setMeritCandidates(v=>{const next=[...v,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered" as const,unlocked:false}];void chrome.storage.local.set({meritCandidates:next});return next;});setMeritName("");}}>Add honor</button></div>
+              <div className="tc-plan-editor"><input className="tc-input" value={meritName} onChange={e=>setMeritName(e.target.value)} placeholder="Honor name"/><input className="tc-input" value={meritRequirement} onChange={e=>setMeritRequirement(e.target.value)} placeholder="Requirement"/><input className="tc-input" type="number" min="1" value={meritRemaining} onChange={e=>setMeritRemaining(e.target.value)}/><input className="tc-input" type="number" min="0" value={meritEffort} onChange={e=>setMeritEffort(e.target.value)}/><button className="tc-primary" onClick={()=>{if(!meritName.trim())return;void saveManual({merits:[...meritCandidates,{id:crypto.randomUUID(),name:meritName.trim(),requirement:meritRequirement,remaining:Number(meritRemaining),effortMinutes:Number(meritEffort),status:"user-entered",unlocked:false}]}).then(ok=>{if(ok)setMeritName("");});}}>Add honor</button></div>
               {rankMeritCandidates(meritCandidates).map(m=><div className="tc-history-row" key={m.id}><strong>{m.name}</strong><small>{m.requirement} · {m.remaining} remaining · ~{m.effortMinutes} min · {m.confidence} confidence</small></div>)}</details></div>
           ) : tab === "advisor" ? (
             <div className="tc-module"><h2>Conditional money scenarios</h2>
@@ -1186,7 +1187,7 @@ export function CompanionHud({ workspace = false }: {workspace?:boolean}) {
               <details className="tc-advanced"><summary>Optional scenario calculator</summary>
               <div className="tc-plan-editor"><b>Live item-market spread</b><input className="tc-input" type="number" min="1" value={advisorItemId} onChange={e=>setAdvisorItemId(e.target.value)} placeholder="Torn item ID"/><input className="tc-input" type="number" min="0" value={advisorBuyCost} onChange={e=>setAdvisorBuyCost(e.target.value)} placeholder="Your buy cost per item"/><input className="tc-input" type="number" min="1" value={advisorQuantity} onChange={e=>setAdvisorQuantity(e.target.value)} placeholder="Quantity"/><input className="tc-input" type="number" min="0" value={advisorFees} onChange={e=>setAdvisorFees(e.target.value)} placeholder="Total fees"/><input className="tc-input" type="number" min="0" value={advisorHours} onChange={e=>setAdvisorHours(e.target.value)} placeholder="Hours committed"/><button className="tc-primary" onClick={()=>void quoteAndAddTradingOpportunity()} disabled={!connected||marketLoadingId!==undefined}>{marketLoadingId!==undefined?"Quoting…":"Fetch market quote & compare"}</button></div>
               <div className="tc-plan-summary"><div><small>Travel status</small><strong>{typeof travel?.destination==="string"?travel.destination:"Unknown"}</strong></div><div><small>Travel inventory</small><strong>{selectionData.travelinventory===undefined?"Not synced":"Synced · inspect details"}</strong></div><div><small>Stock holdings</small><strong>{selectionData.stocks===undefined?"Not synced":"Synced · inspect details"}</strong></div></div>
-              <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><select className="tc-input" value={moneyKind} onChange={e=>setMoneyKind(e.target.value as OpportunityKind)}><option value="bank">Bank</option><option value="stock">Stocks</option><option value="travel">Travel</option><option value="trading">Item trading</option></select><select className="tc-input" value={moneyRisk} onChange={e=>setMoneyRisk(e.target.value as "low"|"medium"|"high")}><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option></select><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" min="0" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;setMoneyOpportunities(v=>{const next=[...v,{id:crypto.randomUUID(),name:moneyName.trim(),kind:moneyKind,principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:moneyRisk,updatedAt:Date.now(),source:"manual" as const}];void chrome.storage.local.set({moneyOpportunities:next});return next;});setMoneyName("");}}>Compare</button></div>
+              <div className="tc-plan-editor"><input className="tc-input" value={moneyName} onChange={e=>setMoneyName(e.target.value)} placeholder="Opportunity"/><select className="tc-input" value={moneyKind} onChange={e=>setMoneyKind(e.target.value as OpportunityKind)}><option value="bank">Bank</option><option value="stock">Stocks</option><option value="travel">Travel</option><option value="trading">Item trading</option></select><select className="tc-input" value={moneyRisk} onChange={e=>setMoneyRisk(e.target.value as "low"|"medium"|"high")}><option value="low">Low risk</option><option value="medium">Medium risk</option><option value="high">High risk</option></select><input className="tc-input" type="number" min="0" value={moneyPrincipal} onChange={e=>setMoneyPrincipal(e.target.value)} placeholder="Capital"/><input className="tc-input" type="number" value={moneyReturn} onChange={e=>setMoneyReturn(e.target.value)} placeholder="Gross return"/><input className="tc-input" type="number" min="0" value={moneyFees} onChange={e=>setMoneyFees(e.target.value)} placeholder="Fees"/><input className="tc-input" type="number" min="0" value={moneyHours} onChange={e=>setMoneyHours(e.target.value)} placeholder="Hours"/><button className="tc-primary" onClick={()=>{if(!moneyName.trim())return;void saveManual({money:[...moneyOpportunities,{id:crypto.randomUUID(),name:moneyName.trim(),kind:moneyKind,principal:Number(moneyPrincipal),grossReturn:Number(moneyReturn),fees:Number(moneyFees),hours:Number(moneyHours),risk:moneyRisk,updatedAt:Date.now(),source:"manual"}]}).then(ok=>{if(ok)setMoneyName("");});}}>Compare</button></div>
               {compareMoneyOpportunities(moneyOpportunities,clockNow).map(o=><div className="tc-history-row" key={o.id}><strong>{o.name} · {o.kind}</strong><small>Net: {"$"+o.netProfit.toLocaleString()} · ROI {o.roiPercent.toFixed(2)}% · {"$"+o.profitPerHour.toFixed(2)}/hour · {o.freshness} · {o.uncertainty} uncertainty</small></div>)}</details></div>
           ) : null}
           {profileMessage&&<p role="status" className="tc-section-warning">{profileMessage}</p>}{syncFault&&tab!=="settings"&&<p role="status" className="tc-section-warning">{syncFault}</p>}

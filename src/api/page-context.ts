@@ -1,4 +1,7 @@
 /** Contextual UI routing and read-only projections. No DOM content is inspected here. */
+import {raceSummary,raceRecords} from "./racing-evidence";
+import {chainStatus} from "./chain-status";
+import {crimeStatRows} from "./crime-stats";
 import {observedFlight} from "./travel-planning";
 import {capitalPlan,stockBudget} from "./capital-plan";
 import {DEFAULT_PROFILE,type GoalProfile} from "./goal-profile";
@@ -147,12 +150,15 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
    // Do not infer that every user/skills entry (e.g. racing) is a crime.
    const crimeSkills=new Set(["search_for_cash","bootlegging","graffiti","shoplifting","pickpocketing","card_skimming","burglary","hustling","disposal","cracking","forgery","scamming"]);
    m.rows=skillRows(data("skills",60*MIN)).filter(s=>crimeSkills.has(s.slug)).slice(0,4).map(s=>({id:s.slug,label:s.name,value:n(s.level),detail:"API skill level"}));
+   const personal=crimeStatRows(extra,now,bars.nerve?.current).filter(r=>r.stats);
+   if(personal.length)m.rows=personal.slice(0,4).map(r=>({id:"crime:"+r.id,label:r.name,value:n(r.stats!.total)+" attempts",detail:n(r.stats!.success)+" successes · "+n(r.stats!.nerve)+" nerve spent · "+n(r.uniquesRemaining)+" uniques remaining"}));
    const total=num(rec(rec(data("criminalrecord",60*MIN))?.criminalrecord)?.total);
    if(total!==undefined)m.metrics.push(metric("Recorded crimes",n(total),"Lifetime API counter"));
    track(extra.skills);break;
   }
   case "missions":case "faction":{
    m.rows=tasks([kind==="missions"?"mission":"organized"]);m.notice=m.rows.length?"Current "+(kind==="missions"?"mission":"organized crime")+" priorities":"No verified active tasks";
+   if(kind==="faction"){const chain=chainStatus(core,now);m.metrics.push(metric("Chain",chain.state==="active"?n(chain.current)+" / "+n(chain.max):chain.state==="cooldown"?"Cooldown":chain.state==="none"?"No active chain observed":chain.state==="verify"?"Verify status":"Unavailable",chain.state==="active"?"Observed timer: "+time(chain.until,now):chain.state==="cooldown"?time(chain.until,now):undefined));}
    m.detail="Deadlines and requirements are API observations; complete actions in the native Torn controls.";track(extra[kind==="missions"?"missions":"organizedcrime"]);break;
   }
   case "travel":{
@@ -179,7 +185,10 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
   case "racing":{
    const skill=skillRows(data("skills",60*MIN)).find(s=>s.slug==="racing");
    m.notice="Personal racing progression";m.metrics=[metric("Racing skill",n(skill?.level),"API skill, not class or predicted race result")];
-   m.detail="Class, upgrades and active race results are not established by the current selections. Review racing manually.";track(extra.skills);break;
+   const r=raceSummary(extra,now),tracks=raceRecords(extra,now);
+   if(r){m.metrics.push(metric("Own finished races in sample",n(r.sample.length),r.returned+" recent entries · "+r.unknown+" unknown"));m.metrics.push(metric("Observed skill gain",n(r.skillGain),r.skillSamples+" records with gain"));m.metrics.push(metric("Recorded wins / crashes",(r.placementSamples?n(r.wins):"Unavailable")+" / "+(r.crashSamples?n(r.crashes):"Unavailable"),"Known placements: "+r.placementSamples+" · known crash status: "+r.crashSamples));}
+   if(tracks)m.rows=tracks.filter(x=>x.bestCar).slice(0,4).map(x=>({id:"track:"+x.id,label:x.name,value:x.bestCar,detail:x.cars+" cars with personal records; timing unit unverified"}));
+   m.detail="Recent sampled personal results only, not full race history. Car class in a record does not establish current driver class or upgrades.";track(extra.skills);break;
   }
   case "hospital":case "jail":{
    const status=rec(rec(rec(coreData("basic"))?.profile)?.status),until=num(status?.until);

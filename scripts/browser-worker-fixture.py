@@ -26,9 +26,9 @@ try{
    const pre=await send({type:'COMPANION_GET_STATUS'});
    await send({type:'COMPANION_SETTINGS',settings:{...pre.settings,budget:70}});
    const extras=await send({type:'COMPANION_ACCOUNT_SYNC'});
-   const history=await send({type:'COMPANION_HISTORY',action:'list',kind:'training'});
-   const activities=await send({type:'COMPANION_HISTORY',action:'list',kind:'activity'});
-   const crime=await send({type:'COMPANION_HISTORY',action:'list',kind:'crime'});
+   const history=await send({type:'COMPANION_HISTORY',lease:connect.lease,action:'list',kind:'training'});
+   const activities=await send({type:'COMPANION_HISTORY',lease:connect.lease,action:'list',kind:'activity'});
+   const crime=await send({type:'COMPANION_HISTORY',lease:connect.lease,action:'list',kind:'crime'});
    const status=await send({type:'COMPANION_GET_STATUS'});
    await send({type:'COMPANION_SETTINGS',settings:{...status.settings,activityLogs:false}});
    const disabled=await send({type:'COMPANION_ACCOUNT_SYNC'});

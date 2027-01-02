@@ -1,3 +1,5 @@
+import {chainStatus} from "./chain-status";
+import {crimeStatRows,observedSuccessScore} from "./crime-stats";
 import {body,num,rec,type Sections} from "./account-sync";
 import {buildDashboardSnapshot} from "./dashboard";
 import {derivePlannerTasks,fresh,educationPlan} from "./life-planner";
@@ -21,6 +23,7 @@ export function deriveActionQueue(core:Sections,extra:Sections,jump:JumpGuide,no
  const energy=snap.bars.energy,nerve=snap.bars.nerve,stacked=!!energy&&energy.current>energy.maximum;
  const capital=capitalPlan(core,extra,jump,profile,now);
  const direction=trainingDirection(extra,profile,now),crime=preferredCrime(extra,now);
+ const crimeReview=fresh(core.bars,now,95_000)&&nerve?crimeStatRows(extra,now,nerve.current).filter(r=>r.review).sort((a,b)=>observedSuccessScore(b.review!.total,b.review!.success)-observedSuccessScore(a.review!.total,a.review!.success)||b.review!.total-a.review!.total)[0]?.review:undefined;
  const reserved=stacked||jump.stage!=="paused"&&jump.stage!=="complete"&&jump.stage!=="review";
  if(jump.stage!=="paused"&&jump.stage!=="syncing"){
   const phase:Phase=jump.stage==="complete"?"completed":jump.stage==="blocked"?"blocked":jump.stage==="wait"?"next":jump.stage==="review"?"next":"now";
@@ -28,8 +31,10 @@ export function deriveActionQueue(core:Sections,extra:Sections,jump:JumpGuide,no
  }
  if(fresh(core.bars,now,95_000)&&available){
   if(energy&&!reserved&&energy.current>=energy.maximum*.8)add({id:"energy",title:"Train available energy",reason:"Energy is near its natural cap; training manually preserves future regeneration."+(direction&&profile.focus==="training"?" "+direction.stat[0].toUpperCase()+direction.stat.slice(1)+" fits your "+profile.training+" preference.":""),phase:"now",score:85,view:"training",url:T+"gym.php"});
-  if(nerve&&nerve.current>=nerve.maximum*.8)add({id:"nerve",title:"Review crimes",reason:"Nerve is near its natural cap. Choose a crime suitable for your experience."+(crime&&profile.focus==="activities"?" Highest observed crime skill: "+crime.name+" "+crime.level+" (not success odds).":""),phase:"now",score:78,view:"planner",url:T+"page.php?sid=crimes"});
+  if(nerve&&nerve.current>=nerve.maximum*.8)add({id:"nerve",title:"Review crimes",reason:"Nerve is near its natural cap. Choose a crime suitable for your experience."+(crimeReview&&profile.focus==="activities"?" Previously attempted "+crimeReview.name+" ("+crimeReview.nerve+" nerve); check current requirements manually.":crime&&profile.focus==="activities"?" Highest observed crime skill: "+crime.name+" "+crime.level+" (not success odds).":""),phase:"now",score:78,view:"planner",url:T+"page.php?sid=crimes"});
  }
+ const chain=chainStatus(core,now);
+ if(available&&chain.state==="active"&&chain.until-now<=120_000)add({id:"chain",title:"Review faction chain timer",reason:"Fresh own-faction chain timer approaching expiry; verify in Torn."+(reserved?" Do not spend reserved training energy.":""),phase:"now",score:92,view:"planner",url:T+"factions.php?step=your",when:chain.until});
  const tasks=derivePlannerTasks(core,extra,now);
  for(const t of tasks){
   if(t.id==="refill:energy"&&reserved)continue;

@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.11
+# Install v1.0.0-rc.12
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -19,7 +19,7 @@ npm ci
 npm run typecheck
 npm test
 npm run build
-python scripts/release-zip.py TornCompanion-1.0.0-rc.11.zip
+python scripts/release-zip.py TornCompanion-1.0.0-rc.12.zip
 ```
 Select the resulting `dist/` directory. Requires Node 22.12+.
 
@@ -35,3 +35,8 @@ Your existing wallet target and explicitly selected stock goal now participate i
 ## Public-beta setup
 
 Start with Basic reads or only the key permissions listed by key info, then optionally enable Detailed insights and the separate crime evidence switch. A Full Access key is not required for unrelated features. In-page badges work only on supported focused visible rows; if layout is unsupported, use the heading panel or workspace. Use the compact toggle and module presets alongside other extensions; lower the local budget when sharing Torn's API cap. Brave/Edge and real TornTools/CAT profiles still require acceptance. See the compatibility matrix and live test plan.
+
+
+## RC12 upgrade
+
+Preserve the existing unpacked directory and extension ID to retain private history. Older manual plans may appear as **Adopt older shared manual plans into this account** in Settings. Confirm only while connected to the account that owns them. Adoption is one-time and account-private; old shared copies are removed after success. Portable preference export excludes private manual notes/scenarios. Progress sync controls personal crime and racing reads; Basic reads disables them. Faction chain alert is off by default.

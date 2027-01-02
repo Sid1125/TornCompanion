@@ -65,6 +65,24 @@ describe("schema-aware account sync",()=>{
   expect(JSON.stringify([...s.storage])).not.toMatch(/PRIVATE_PAYLOAD|private-id|broken appliance/);
   const before=s.fetcher.mock.calls.length;await s.account.crimeJournal(0,5,()=>false);expect(s.fetcher.mock.calls.length).toBe(before);
  });
+ it("loads only verified personal crime IDs, caches projected counters, and honors opt-out",async()=>{
+  const key=structuredClone(responses["key/info"]) as any;key.info.selections.user.push("crimes");
+  const defs=[{id:1,name:"Search for Cash",uniqueTarget:5}];
+  const s=setup(70,{"key/info":key,"user/1/crimes":{crimes:{nerve_spent:10,skill:5.5,rewards:{money:100,items:["PRIVATE_ITEM"]},attempts:{total:5,success:4,fail:1,critical_fail:0,subcrimes:[]},uniques:[{id:12,rewards:"PRIVATE_REWARD"}],miscellaneous:"PRIVATE_MISC"}},"torn/1/subcrimes":{subcrimes:[{id:11,name:"Search the trash",nerve_cost:2}]}});
+  expect(await s.account.crimeStats(77,defs)).toMatchObject({ok:false});expect(s.fetcher).toHaveBeenCalledTimes(0);
+  const r=await s.account.crimeStats(1,defs);expect(r).toMatchObject({ok:true,data:{summary:{total:5,nerve:10,cashReward:100,uniqueCount:1,skill:5.5}}});
+  expect(JSON.stringify([...s.storage])).not.toMatch(/PRIVATE_ITEM|PRIVATE_REWARD|PRIVATE_MISC/);
+  expect(await s.account.crimeStats(1,defs,true)).toMatchObject({ok:true,data:{subcrimes:[{id:11,nerve_cost:2}]}});
+  const before=s.fetcher.mock.calls.length;await s.account.crimeStats(1,defs,false,()=>false);expect(s.fetcher.mock.calls.length).toBe(before);
+  const limited=setup();expect(await limited.account.crimeStats(1,defs)).toMatchObject({ok:false,errorCode:16});expect(limited.fetcher).toHaveBeenCalledTimes(1);
+ });
+ it("projects own racing results and does not expose other drivers",async()=>{
+  const key=structuredClone(responses["key/info"]) as any;key.info.selections.user.push("races","racingrecords");
+  const s=setup(70,{"key/info":key,"user/races":{races:[{id:1,title:"PRIVATE_TITLE",track_id:7,status:"finished",is_official:true,schedule:{start:fixture.fixtureTimestamp-1200},skill_gain:.25,results:[{driver_id:987654,position:2,car_class:"C",has_crashed:false},{driver_id:123,car_item_name:"OTHER_PRIVATE"}]}],_metadata:{links:{next:null}}},"user/racingrecords":{racingrecords:[{track:{id:7,name:"Track"},records:[{car_id:1,car_name:"Car",lap_time:3210}]}]}});
+  expect(await s.account.user("races")).toMatchObject({ok:true,data:{sample:[{trackId:7,position:2,skillGain:.25,carClass:"C"}]}});
+  expect(await s.account.user("racingrecords")).toMatchObject({ok:true,data:{tracks:[{name:"Track",bestCar:"Car"}]}});
+  expect(JSON.stringify([...s.storage])).not.toMatch(/PRIVATE_TITLE|OTHER_PRIVATE|driver_id/);
+ });
  it("deduplicates concurrent reads and preserves observation time on cache hits",async()=>{
   const s=setup();const [a,b]=await Promise.all([s.account.user("bars"),s.account.user("bars")]);expect(a).toEqual(b);expect(s.fetcher).toHaveBeenCalledTimes(2);
   s.advance(10000);expect(await s.account.user("bars")).toEqual(a);expect(s.fetcher).toHaveBeenCalledTimes(2);

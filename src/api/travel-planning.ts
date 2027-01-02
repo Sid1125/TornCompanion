@@ -1,3 +1,4 @@
+import {chainStatus} from "./chain-status";
 import {body,num,rec,type Sections} from "./account-sync";
 import {fresh} from "./life-planner";
 import {buildDashboardSnapshot,formatDuration} from "./dashboard";
@@ -30,7 +31,8 @@ export function tripConflicts(core:Sections,jump:JumpGuide,queue:CompanionAction
  const warnings:string[]=[];
  const end=now+minutes*MIN;
  const b=core.bars,snap=buildDashboardSnapshot(undefined,fresh(b,now,95_000)?body(b):undefined,undefined);
- const energy=snap.bars.energy;
+ const energy=snap.bars.energy,chain=chainStatus(core,now);
+ if(chain.state==="active"&&chain.until<=end)warnings.push("Own faction chain timer overlaps the trip; check faction commitments.");
  if(energy&&energy.current>energy.maximum)warnings.push("Stacked energy is reserved for training; travel may delay the jump.");
  if(jump.ready)warnings.push("Happy Jump is ready; travel may interrupt the current window.");
  else if(jump.forecast&&jump.forecast.earliest<=end)warnings.push("Your estimated jump window overlaps the trip.");
@@ -51,7 +53,7 @@ export function observedFlight(core:Sections,now:number){
  if(!t||typeof t.destination!=="string"||typeof t.method!=="string"||!["Standard","Airstrip","Business","Business Class","Private","Private Jet"].includes(t.method)||depart===undefined||arrive===undefined||left===undefined||left<=0||depart*1000>now+5000||arrive<=depart||arrive-depart>24*3600||arrive*1000<now)return;
  return {destination:t.destination,method:t.method,minutes:(arrive-depart)/60,departAt:depart*1000,arrivalAt:arrive*1000};
 }
-export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;warnings:string[]}
+export interface TravelScenario {itemId:number;name:string;destination:string;roundTripMinutes:number;flightAllowance:number;quantity:number;buyPrice:number;listingPrice:number;cost:number;net:number;perHour:number;quoteAt:number;quoteQuantity:number;breakEven:number;stressNet:number;stressPerHour:number;warnings:string[]}
 export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,cashFloor=0,spendingOverride?:SpendingCapacity):{rows:TravelScenario[];reason:string;capacity?:number;spending:SpendingCapacity}{
  const spending=spendingOverride??spendingCapacity(core,jump,now,cashFloor),t=fresh(core.travel,now,2*MIN)?rec(rec(body(core.travel))?.travel):undefined,status=fresh(core.basic,now,6*MIN)?rec(rec(rec(body(core.basic))?.profile)?.status):undefined;
  const result=(reason:string,capacity?:number,rows:TravelScenario[]=[])=>({rows,reason,capacity,spending});
@@ -77,9 +79,9 @@ export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queu
    if(quantity<=0)continue;
    const cost=flightAllowance+quantity*buy,net=Math.floor(quantity*price*.95)-cost,roundTripMinutes=ref.minutes*2;
    if(net<=0)continue;
-   rows.push({itemId:id,name:item.name,destination,roundTripMinutes,flightAllowance,quantity,buyPrice:buy,listingPrice:price,cost,net,perHour:net/(roundTripMinutes/60),quoteAt:at,warnings:tripConflicts(core,jump,queue,roundTripMinutes,now)});
+   rows.push({itemId:id,name:item.name,destination,roundTripMinutes,flightAllowance,quantity,buyPrice:buy,listingPrice:price,cost,net,perHour:net/(roundTripMinutes/60),quoteAt:at,quoteQuantity:quote.lowestListingQuantity!,breakEven:Math.ceil(cost/(quantity*.95)),stressNet:Math.floor(quantity*price*.9*.95)-cost,stressPerHour:(Math.floor(quantity*price*.9*.95)-cost)/(roundTripMinutes/60),warnings:tripConflicts(core,jump,queue,roundTripMinutes,now)});
   }
  }
- rows.sort((a,b)=>a.warnings.length-b.warnings.length||b.perHour-a.perHour);
+ rows.sort((a,b)=>a.warnings.length-b.warnings.length||b.stressPerHour-a.stressPerHour||b.perHour-a.perHour);
  return result(rows.length?"Conditional standard-flight comparisons; foreign stock and resale are unverified.":"No wallet-funded positive scenario with recent quoted flower/plushie prices.",capacity,rows.slice(0,6));
 }

@@ -1,4 +1,4 @@
-# Live-account acceptance gate — 1.0.0-rc.11
+# Live-account acceptance gate — 1.0.0-rc.12
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:
 
@@ -69,3 +69,17 @@ Release only after installed browser and live account checks, fixing any blockin
 - [ ] In Merits compare available and spent points with current upgrade levels, the next-level increment and scenario cost. Unknown/inconsistent data disables advice; no merits need be spent.
 - [ ] Reproduce the old sync symptom if possible; share only redacted endpoint, code, timestamp and expected state, not key or full response. Check stale cache, retries, cold start, inactive tab, low budget, no faction/job and small wallet.
 - [ ] Run Chrome, Brave, Edge on separate consenting normal profiles if available (see compatibility matrix). Document exact browser and extension versions and tested/missing scenarios. Do not distribute to store or label v1.0 complete before these gates and explicit approval.
+
+
+## RC12 new live acceptance checks (pending)
+
+- [ ] Upgrade without removing extension directory; connect original account. Manual plans either already private or offered for one-time explicit adoption. Confirm only if they belong to you; another account must not see them.
+- [ ] Open two Torn tabs and workspace; switch/disconnect, then try saving a stale tab's old edit. It must not write into new account or expose another owner's history. Reconnect original account and verify restoration.
+- [ ] With a scoped key permitting crimes, wait through cold-budget rotation. Check lifetime counters; absent permissions, partial response, initial no baseline and actual near-7/30-day intervals. Test zero-nerve, no-faction, no-job and no-race-history accounts. Do not consume resources.
+- [ ] Check own racing records, used car class (not driver class), sample coverage, unknown outcomes. No other drivers; no assumed timing units.
+- [ ] Enable chain alert and check one review notification only (quiet hours, expiry, snooze, disabled sync); no attack needed. Check null/no-faction chain.
+- [ ] Review travel break-even, fee/depth and 10% downside; confirm no assumption of overseas stock or personal charges. Check pending jump, faction/mission deadlines and unreserved wallet.
+- [ ] Validate actual TornTools/CAT side-by-side in Chrome/Brave/Edge, normal/narrow windows, dark/light; all 18 panels and exact-label badges, route/focus cleanup, keyboard and fallback.
+- [ ] For prior RC6 failure, report only redacted endpoint status, freshness, scope, error category/HTTP or API code from Advanced Settings; report precise Happy Jump blocker, never key/raw private data.
+
+Do not publish, tag final, merge main or submit to store until live acceptance and owner approval.

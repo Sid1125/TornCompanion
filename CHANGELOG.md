@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.12 — Personal account evidence, chain/racing and private plans
+
+- Add documented Minimal-access personal crime statistics, public crime/subcrime catalogue and bounded daily snapshot comparisons; retain normalized counters only. Extend two exact log-action groups and the explicit unique marker.
+- Add own recent racing sample and track record projection, worker-side owner filtering, and fresh chain timer review with an opt-in notification. Preserve 18 native contexts and exact-label fallback.
+- Account-scope older manual planning data using private profile DB v2, atomic one-time migration, optimistic revisions and opaque connection leases. Export excludes manual notes/history.
+- Review travel downside, listing depth, break-even, faction deadline conflict; signed manual returns and stale/depth guards on optional quote comparisons.
+- Preserve existing Happy Jump, cash allocation, stock/merit, notifications and history. No new permissions, automated actions, final tag or main merge.
+
 ## 1.0.0-rc.11 — In-flow review, selected crime evidence and account safety
 
 - Exact-label API-only native row projections with visible/focused route adapters, duplicate suppression, rerender cleanup, isolated styling, keyboard review and heading-panel fallback.

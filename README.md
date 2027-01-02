@@ -1,6 +1,6 @@
-# Torn Companion — Intelligent Companion v1.0 RC11
+# Torn Companion — Intelligent Companion v1.0 RC12
 
-RC11 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+RC12 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
 
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive dark interface, designed to answer “what should I do next?” without repeated forms or refreshes.
@@ -9,7 +9,14 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.11**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.12**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC12 — personal evidence and private account plans
+
+- **Crimes 2.0:** authorized personal crime counters and official subcrime catalogue automatically provide lifetime attempts, outcomes, nerve spent, cash rewards, unique progress and prior subcrime review. Local daily snapshots build actual ~7/30-day counter comparisons, without treating cash rewards as net profit or historical success as a forecast. Activities supports search and expandable metrics. Exact-label in-page badges use the same fresh API projection.
+- **Racing and faction:** authorized recent own-race result samples, observed skill gains, reported placements/crashes and track record car comparisons; no other driver details or assumed driver class. The documented own faction chain timer informs travel conflicts and review; optional timer reminder defaults off and revalidates evidence.
+- **Account isolation:** existing manual jump presets/checklist, merit notes and money scenarios now follow the verified account; older shared plans are adopted only once with explicit confirmation. A worker connection lease protects writes and history reads from stale tabs. Manual plans are excluded from preference exports.
+- **Money and travel:** standard-flight comparisons add break-even, quote depth, 10% lower resale-price stress and reserve/deadline conflicts. Advanced quote scenarios reject stale or insufficient depth and assume at least 5% selling fee. No new host permissions, servers or automatic game actions.
 
 ## What changed in RC11 — in-flow assistance and account evidence
 

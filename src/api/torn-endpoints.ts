@@ -31,7 +31,7 @@ export function buildItemMarketUrl(itemId: number, apiKey: string): string {
 }
 
 const USER_SELECTIONS = new Set([
-  "basic", "bars", "cooldowns", "job", "perks", "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory", "education", "missions", "organizedcrime", "virus", "skills", "criminalrecord", "property", "workstats", "medals"
+  "basic", "bars", "cooldowns", "job", "perks", "gym", "battlestats", "jobpoints", "money", "networth", "stocks", "refills", "personalstats", "honors", "merits", "travel", "travelinventory", "education", "missions", "organizedcrime", "virus", "skills", "criminalrecord", "property", "workstats", "medals", "races", "racingrecords"
 ]);
 
 export const MEDAL_CATEGORIES = ["general","attacking","crimes","commitment","rank","level","networth"] as const;
@@ -50,7 +50,7 @@ export function buildUserSelectionUrl(selection: string, apiKey: string, categor
 }
 
 export function buildTornSelectionUrl(selection: string, apiKey: string): string {
-  if (!["stocks", "items", "honors", "merits", "bank", "companies", "education", "museum", "gyms", "calendar", "medals", "logtypes"].includes(selection)) throw new Error("Unsupported Torn selection.");
+  if (!["stocks", "items", "honors", "merits", "bank", "companies", "education", "museum", "gyms", "calendar", "medals", "logtypes", "crimes"].includes(selection)) throw new Error("Unsupported Torn selection.");
   const url = new URL(`${TORN_API_V2}/torn/${selection}`);
   if (apiKey.trim()) url.searchParams.set("key", apiKey);
   if (selection === "items") url.searchParams.set("cat", "All");

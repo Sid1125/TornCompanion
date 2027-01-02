@@ -5,6 +5,8 @@ import { summarizeItemCatalogue } from "./item-catalogue";
 import { VERIFIED_HAPPY_ITEMS, GUIDED_JUMP_CATEGORIES, GUIDED_JUMP_QUOTE_NAMES } from "./happy-items";
 import { ApiFailure, RequestGovernor, failureFrom, type ReadResult } from "./request-governor";
 import { activityPage, normalizeStats, PROGRESS_NAMES, selectLogTypes, summarizeActivity, utcStart, utcDay, type PrivateEvent } from "./activity";
+import {projectRaces,projectRacingRecords} from "./racing-evidence";
+import {crimeCatalogue,parseCrimeStats,subcrimeCatalogue} from "./crime-stats";
 import { crimeScope,crimePage,summarizeCrime } from "./crime-evidence";
 import { liquidationQuoteCandidates, stockPayoutQuoteCandidates } from "./portfolio-intelligence";
 export type Sections = Record<string, ReadResult>;
@@ -13,8 +15,8 @@ export const rec = (v: unknown): Record<string, unknown> | undefined => v && typ
 export const num = (v: unknown): number | undefined => typeof v === "number" && Number.isFinite(v) ? v : undefined;
 const min = 60_000;
 const hours = 60*min;
-const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min,education:5*min,missions:5*min,organizedcrime:5*min,virus:5*min,skills:15*min,criminalrecord:15*min,property:30*min,workstats:30*min,medals:60*min };
-const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours,logtypes:24*hours };
+const ttl: Record<string, number> = { basic:5*min,bars:30_000,cooldowns:30_000,travel:min,money:5*min,networth:30*min,stocks:5*min,job:30*min,jobpoints:15*min,perks:30*min,refills:5*min,battlestats:15*min,gym:15*min,honors:60*min,merits:30*min,travelinventory:5*min,education:5*min,missions:5*min,organizedcrime:5*min,virus:5*min,skills:15*min,criminalrecord:15*min,property:30*min,workstats:30*min,medals:60*min,races:60*min,racingrecords:60*min };
+const publicTtl: Record<string, number> = { stocks:5*min,bank:30*min,items:24*hours,companies:24*hours,honors:24*hours,merits:24*hours,education:24*hours,museum:24*hours,gyms:24*hours,calendar:24*hours,medals:24*hours,logtypes:24*hours,crimes:24*hours };
 export function body(s: ReadResult | undefined): unknown { return s?.ok ? s.data : undefined; }
 /** Preserve a previous observation only for transient/unknown read failures.
  * Permissions and key changes must never revive earlier private data. */
@@ -43,9 +45,9 @@ export class AccountSync {
   constructor(private governor: RequestGovernor, private key: string, private now=Date.now) {}
   restoreSchedule(raw:unknown){
     const r=rec(raw),start=num(r?.groupStart);
-    if(start===undefined||!Number.isInteger(start)||start<0||start>3)return;
+    if(start===undefined||!Number.isInteger(start)||start<0||start>4)return;
     this.groupStart=start;
-    this.groupCursors=new Map(Object.entries(rec(r?.cursors)??{}).filter(([k,v])=>["base","quotes","insights","awards"].includes(k)&&typeof v==="string"&&v.length<=100) as Array<[string,string]>);
+    this.groupCursors=new Map(Object.entries(rec(r?.cursors)??{}).filter(([k,v])=>["base","quotes","insights","awards","crimeStats"].includes(k)&&typeof v==="string"&&v.length<=100) as Array<[string,string]>);
   }
   scheduleState(){return {groupStart:this.groupStart,cursors:Object.fromEntries(this.groupCursors)};}
   async historicalProgress(days:0|7|30,reserve=5):Promise<ReadResult>{
@@ -118,6 +120,23 @@ export class AccountSync {
       return summarizeCrime(events,start,end,complete,scope.permitted,scope.expected,invalid,pages);
     },reserve);
   }
+  /** Only IDs returned in a fresh official crime catalogue; no player IDs. */
+  async crimeStats(crimeId:number,defs:ReturnType<typeof crimeCatalogue>,isSubcrime=false,enabled=()=>true):Promise<ReadResult>{
+    if(!enabled())return {ok:false,error:"Crime progress reads are paused.",failure:{kind:"paused"}};
+    if(!defs?.some(d=>d.id===crimeId))return {ok:false,error:"Crime catalogue identity unavailable.",failure:{kind:"schema"}};
+    const info=await this.permissions();if(!info.ok)return info;
+    const scopes=rec(rec(rec(info.data)?.info)?.selections)?.user;
+    if(info.stale||!Array.isArray(scopes)||!scopes.includes("crimes"))return {ok:false,error:"Personal crime statistics permission unavailable.",errorCode:16};
+    return this.governor.read((isSubcrime?"torn:subcrime:":"user:crime-stat:")+crimeId,isSubcrime?24*hours:60*min,async get=>{
+      if(!enabled())throw new ApiFailure("Crime progress reads are paused.");
+      const raw=await get("https://api.torn.com/v2/"+(isSubcrime?"torn/"+crimeId+"/subcrimes":"user/"+crimeId+"/crimes"));
+      if(!enabled())throw new ApiFailure("Crime progress reads are paused.");
+      if(isSubcrime){if(!subcrimeCatalogue(raw))throw new ApiFailure("Unrecognized subcrime catalogue schema.");return raw;}
+      const p=parseCrimeStats(raw);if(!p)throw new ApiFailure("Unrecognized personal crime statistics schema.");
+      // Keep aggregate counters, never raw unique IDs/rewards or miscellaneous fields.
+      return {summary:p};
+    },5);
+  }
   async permissions() { return this.governor.read("key:info", 30*min, get => get("https://api.torn.com/v2/key/info")); }
   async user(selection: string, category?: string, reserve=0): Promise<ReadResult> {
     const url = buildUserSelectionUrl(selection, this.key,category);
@@ -138,6 +157,13 @@ export class AccountSync {
       // response. Retain last known observation on schema drift with stale flag.
       const expected:Record<string,string>={basic:"profile",bars:"bars",cooldowns:"cooldowns",travel:"travel",money:"money"};
       if(expected[selection]&&!rec(rec(payload)?.[expected[selection]]))throw new ApiFailure("Unrecognized "+selection+" response schema.");
+      if(selection==="races"){
+        const owner=num(rec(rec(rec(permissions.data)?.info)?.user)?.id);
+        const p=owner!==undefined?projectRaces(payload,owner):undefined;if(!p)throw new ApiFailure("Unrecognized personal racing history.");return p;
+      }
+      if(selection==="racingrecords"){
+        const tracks=projectRacingRecords(payload);if(!tracks)throw new ApiFailure("Unrecognized personal racing records.");return {tracks};
+      }
       if(selection==="organizedcrime"){
         const root=rec(payload),crime=rec(root?.organizedCrime);
         if(root?.organizedCrime===null)return {organizedCrime:null};
@@ -295,7 +321,25 @@ export class AccountSync {
     if(options.progressSync!==false)for(const days of [0,7,30] as const)insights.push([days?"progress"+days:"progressCurrent",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Historical progress paused."}):this.historicalProgress(days)]);
     if(options.activityLogs!==false)insights.push(["activityToday",()=>this.journal(0,5,options.activityEnabled)],["activityYesterday",()=>this.journal(1,5,options.activityEnabled)]);
     if(options.activityLogs!==false&&options.crimeEvidence===true)insights.push(["crimeToday",()=>this.crimeJournal(0,5,options.crimeEnabled)],["crimeYesterday",()=>this.crimeJournal(1,5,options.crimeEnabled)]);
+    if(options.progressSync!==false)insights.push(["racing",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Personal racing insight paused."}):this.user("races",undefined,5)],["racingrecords",()=>options.progressEnabled?.()===false?Promise.resolve({ok:false,error:"Personal racing insight paused."}):this.user("racingrecords",undefined,5)]);
+    const crimeJobs=async()=>{
+      if(options.progressSync===false||options.progressEnabled?.()===false)return;
+      const info=await this.permissions(),scope=rec(rec(rec(body(info))?.info)?.selections)?.user;
+      if(!info.ok||info.stale||!Array.isArray(scope)||!scope.includes("crimes")){out.crimeCatalogue={ok:false,error:"Personal crime statistics permission unavailable.",errorCode:16};return;}
+      const cat=out.crimeCatalogue=await safeRead(()=>this.governor.read("torn:crimes",24*hours,async get=>{
+        const data=await get("https://api.torn.com/v2/torn/crimes");if(!crimeCatalogue(data))throw new ApiFailure("Unrecognized crimes catalogue.");return data;
+      },5));
+      const defs=cat.ok&&!cat.stale?crimeCatalogue(cat.data):undefined;if(!defs)return;
+      const enabled=()=>options.progressEnabled?.()!==false;
+      await run("crimeStats",defs.flatMap(d=>[["crimeStat:"+d.id,()=>this.crimeStats(d.id,defs,false,enabled)],["subcrime:"+d.id,()=>this.crimeStats(d.id,defs,true,enabled)]] as const));
+    };
     const groups=[()=>run("base",pairs),quoteJobs,()=>run("insights",insights),()=>run("awards",awards)];
+    // Do not alter the existing fairness schedule for keys without this scope.
+    if(options.progressSync!==false&&options.progressEnabled?.()!==false){
+      const info=await this.permissions(),scope=rec(rec(rec(body(info))?.info)?.selections)?.user;
+      if(info.ok&&!info.stale&&Array.isArray(scope)&&scope.includes("crimes"))groups.push(crimeJobs);
+      else out.crimeCatalogue={ok:false,error:"Personal crime statistics permission unavailable.",errorCode:16};
+    }
     for(let i=0;i<groups.length;i++){
       const index=(i+this.groupStart)%groups.length;
       try{await groups[index]();}catch{out["sync:group:"+index]={ok:false,error:"Optional sync group could not be processed; remaining groups continue.",failure:{kind:"internal"}};deferred=true;}

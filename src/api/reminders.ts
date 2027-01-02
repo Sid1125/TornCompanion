@@ -1,3 +1,4 @@
+import {chainStatus} from "./chain-status";
 import type { ReadResult } from "./request-governor";
 import { body, rec, num, type Sections } from "./account-sync";
 import { buildDashboardSnapshot } from "./dashboard";
@@ -53,6 +54,8 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
   // Timed events alert near their deadlines (not each periodic sync). Ready
   // tasks are category-controlled; optional low-priority museum/calendar off.
   const now=Math.max(Date.now(), bars?.ok?bars.updatedAt:0);
+  const chain=chainStatus(core,now);
+  if(settings.alerts.chain===true&&chain.state==="active"&&chain.until-now<=120_000)out.push({id:"chain",label:"Review own faction chain timer",dueAt:now,event:"chain:"+chain.id+":"+chain.start,ready:true,url:torn+"factions.php?step=your"});
   const tasks=derivePlannerTasks(core,extra,now).filter(t=>t.id!=="refill:energy"||["paused","complete","review"].includes(jump.stage));
   const daily=tasks.find(t=>t.category==="refill");
   if(daily&&settings.alerts.daily!==false&&settings.alerts.refill===false)out.push({id:"daily",label:daily.title,event:daily.event,dueAt:daily.observedAt,ready:true,url:daily.url});

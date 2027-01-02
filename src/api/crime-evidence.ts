@@ -10,8 +10,8 @@ const TYPES={
  9030:["crime success money paid","success"],9150:["crime fail (new)","failure"],9155:["crime critical fail jail","critical"],9158:["crime critical fail injury","critical"]
 } as const;
 export type CrimeOutcome="success"|"failure"|"critical";
-export type CrimeGroup="Disposal"|"Burglary"|"Other / unclassified";
-export const CRIME_GROUPS:CrimeGroup[]=["Disposal","Burglary","Other / unclassified"];
+export type CrimeGroup="Disposal"|"Burglary"|"Graffiti"|"Search for Cash"|"Other / unclassified";
+export const CRIME_GROUPS:CrimeGroup[]=["Disposal","Burglary","Graffiti","Search for Cash","Other / unclassified"];
 export interface CrimeType {id:number;title:string;outcome:CrimeOutcome}
 export function crimeScope(catalogue:unknown,keyInfo:unknown){
  const info=obj(obj(keyInfo)?.info),users=obj(info?.selections)?.user,perm=obj(obj(info?.access)?.log),rows=obj(catalogue)?.logtypes;
@@ -29,6 +29,8 @@ function group(action:unknown):CrimeGroup{
  // Only evidenced generic actions; text after the prefix is not retained.
  if(/^(?:burying|dissolving|abandoning|sinking) (?:a|an|some) (?:broken appliance|documents|old furniture|industrial waste|general waste|firearm)$/i.test(action))return "Disposal";
  if(/^(?:casing|burgling) (?:a|an) funeral parlor$/i.test(action))return "Burglary";
+ if(/^spraying graffiti in the North Side$/i.test(action))return "Graffiti";
+ if(/^searching the trash$/i.test(action))return "Search for Cash";
  return "Other / unclassified";
 }
 export interface CrimeEvent{sourceId:string;outcome:CrimeOutcome;group:CrimeGroup;nerve?:number;cash?:number;unique?:boolean}
@@ -45,9 +47,8 @@ export function crimePage(raw:unknown,types:CrimeType[],from:number,to:number){
   // independently; item gains and external prep/consumables are not income.
   const gain=integer(data.money_gained),loss=integer(data.money_lost),explicit=(gain!==undefined||loss!==undefined)&&(!Object.hasOwn(data,"money_gained")||gain!==undefined)&&(!Object.hasOwn(data,"money_lost")||loss!==undefined);
   const cash=explicit?(gain??0)-(loss??0):undefined;
-  // Only the Boolean shape is unambiguous; existing examples use empty strings
-  // for non-unique, other string values remain unknown until verified.
-  const unique=typeof data.unique==="boolean"?data.unique:data.unique===""?false:undefined;
+  // Known Boolean and observed literal markers only; other strings unknown.
+  const unique=typeof data.unique==="boolean"?data.unique:data.unique===""?false:data.unique==="(unique)"?true:undefined;
   return [{sourceId,outcome:type.outcome,group:group(data.crime_action),nerve,cash,unique}];
  });
  return {events,invalid,more:typeof links.prev==="string"&&links.prev.length>0||rows.length>=100,cursor:typeof m?.nanostamp==="string"&&/^\d{1,30}$/.test(m.nanostamp)?m.nanostamp:undefined};

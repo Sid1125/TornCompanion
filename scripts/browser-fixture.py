@@ -35,24 +35,29 @@ js=r"""
  const kinds=['gym','xanax','ecstasy','energyRefill','nerveRefill'];
  const journal=(offset)=>{const start=utcStart-offset*86400000,observedThrough=Math.min(start+86399000,Date.now());return {day:new Date(start).toISOString().slice(0,10),dateStart:start,observedThrough,complete:true,coverage:kinds.map(kind=>({kind,available:true})),counts:{gym:2,xanax:1,ecstasy:1,energyRefill:1,nerveRefill:0},gymEnergy:150,unknownGymEnergy:0,ecstasyGymSequences:1,pages:1,events:[{at:start+60000,kind:'gym',energy:150}]}};
  const stats=(days)=>({personalstats:fixtures['user/personalstats'].personalstats.map(r=>({...r,value:r.value-(days?10:0),timestamp:utcStart/1000-days*86400}))});
+ extra.racing=success({sample:[{trackId:7,start:Date.now()-3600000,official:true,position:2,carClass:"C",crashed:false,skillGain:.125}],returned:1,finished:1,unknown:0,more:false});
+ extra.racingrecords=success({tracks:[{id:7,name:"Withdrawal",cars:2,bestCar:"Fixture Car",bestRaw:3100}]});
+ extra.crimeCatalogue=success({crimes:[{id:1,name:'Search for Cash',unique_outcomes_count:10}]});
+ extra['crimeStat:1']=success({summary:{total:200,success:180,fail:20,critical:3,nerve:400,cashReward:220000,uniqueCount:3,skill:50,subcrimes:[{id:11,total:180,success:170,fail:10}]}});
+ extra['subcrime:1']=success({subcrimes:[{id:11,name:'Search the trash',nerve_cost:2}]});
  extra.activityToday=success(journal(0));extra.activityYesterday=success(journal(1));extra.progressCurrent=success(stats(0));extra.progress7=success(stats(7));extra.progress30=success(stats(30));
 
  const storage={get:async keys=>keys==null?store:Object.fromEntries((Array.isArray(keys)?keys:[keys]).filter(k=>k in store).map(k=>[k,store[k]])),set:async values=>{const changes={};for(const[k,v]of Object.entries(values)){changes[k]={oldValue:store[k],newValue:v};store[k]=v;}listeners.forEach(l=>l(changes,'local'));},remove:async keys=>{for(const k of Array.isArray(keys)?keys:[keys])delete store[k];}};
  globalThis.chrome={runtime:{sendMessage:async m=>{
    calls.push(m.type);
    switch(m.type){
-    case 'COMPANION_GET_STATUS':return {ok:true,connected,settings,profile:connected?profile:undefined,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};
-    case 'COMPANION_REFRESH':return {ok:true,data:core,updatedAt:core.bars.updatedAt};
-    case 'COMPANION_ACCOUNT_SYNC':return {ok:true,connected,data:extra};
+    case 'COMPANION_GET_STATUS':return {ok:true,connected,lease:"fixture-lease",settings,profile:connected?profile:undefined,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};
+    case 'COMPANION_REFRESH':return {ok:true,lease:"fixture-lease",data:core,updatedAt:core.bars.updatedAt};
+    case 'COMPANION_ACCOUNT_SYNC':return {ok:true,connected,lease:"fixture-lease",data:extra};
     case 'COMPANION_INVENTORY':return inv(m.category);
     case 'COMPANION_TORN_SELECTION':return success(fixtures['torn/'+m.selection]);
     case 'COMPANION_MARKET_PRICE':return quote(fixtures['market/'+m.itemId+'/itemmarket']);
     case 'COMPANION_HISTORY':return {ok:true,data:m.kind==='activity'?[1,2,3].map(i=>({...journal(i),id:'activity-'+i,capturedAt:Date.now()})):m.kind==='crime'?[{id:'crime-7',capturedAt:Date.now()-7*86400000,version:'v2',counts:{total:300,theft:180,vandalism:90}}]:[]};
     case 'COMPANION_ALERT_ACTION':if(activeAlerts[m.id])activeAlerts[m.id]={...activeAlerts[m.id],snoozeUntil:Date.now()+15*60000};return {ok:true,reminders:activeAlerts};
-    case 'COMPANION_PROFILE':if(m.action==='save'&&m.expectedRevision===profile.revision){profile={...m.profile,revision:profile.revision+1};return {ok:true,profile};}return {ok:m.action==='get',profile};
+    case 'COMPANION_PROFILE':if(m.action==='save'&&m.expectedRevision===profile.revision){profile={...m.profile,revision:profile.revision+1};return {ok:true,profile,lease:"fixture-lease"};}return {ok:m.action==='get',profile};
     case 'COMPANION_SETTINGS':settings=m.settings;return {ok:true,settings};
     case 'COMPANION_CLEAR_KEY':connected=false;return {ok:true};
-    case 'COMPANION_SET_KEY':connected=true;return {ok:true};
+    case 'COMPANION_SET_KEY':connected=true;return {ok:true,lease:"fixture-lease"};
     default:return {ok:true};
    }
  }},storage:{local:storage,sync:storage,onChanged:{addListener:l=>listeners.push(l),removeListener:l=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1);}}}};
@@ -172,6 +177,18 @@ def main():
                             page.get_by_text('Break-even per unit',exact=True).wait_for()
                             checks+=1
                         if group=='Activities':
+                            page.get_by_text('Personal crime statistics',exact=True).wait_for()
+                            page.get_by_text('Faction & racing evidence',exact=True).wait_for()
+                            page.get_by_role('button',name='Approx. 30 days',exact=True).click()
+                            page.get_by_role('textbox',name='Find crime').fill('Search for Cash')
+                            page.get_by_text('Search for Cash · 200 lifetime attempts',exact=True).click()
+                            page.get_by_text('Comparable baseline unavailable',exact=False).wait_for()
+                            page.get_by_text('Reported cash per nerve',exact=True).wait_for()
+                            check_layout(page,f'{mode} per-crime metrics {w}');checks+=1
+                            page.get_by_role('textbox',name='Find crime').fill('')
+                            page.get_by_text('Recent own results and used car classes',exact=True).click()
+                            page.get_by_text('car class C',exact=False).wait_for()
+                            check_layout(page,f'{mode} racing metrics {w}');checks+=1
                             page.get_by_text('Crime progress',exact=True).wait_for()
                             page.get_by_text('Category counters & skill changes',exact=True).click()
                             page.get_by_text('theft',exact=True).wait_for()
