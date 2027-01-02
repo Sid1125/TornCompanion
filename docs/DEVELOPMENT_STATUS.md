@@ -1,3 +1,15 @@
+# RC15 native integration release-blocker pass — 2027-01-02
+
+Continues RC14 `03d7add53157147b7c5d96e05e46571dab3a5c1d` on intelligent-companion-preview. The prior live Brave/Torn session was inspected read-only across all 18 supported pages; exact installed prior version was unknown. RC13 and RC14 source share the obsolete routes/strict title selector. Awards remained absent even after reload. See the [native integration audit](NATIVE_INTEGRATION_AUDIT.md) for the page-by-page matrix, current live structural boundaries, and exact reasons. The four reported failures and additional modern routes have been addressed in code; **live P0 acceptance remains open**.
+
+- Canonical real menu routes and aliases; safe page-specific native roots, focused scope, dynamic navigation/late rendering, idempotent sibling mount, explicit unsupported state, protected native controls and third-party panels. Conservative exact visible row adapters for observed market, awards, gym and stock shapes; full stock company name and ticker aliases from API catalogue. No broad injection, gameplay automation, new endpoint, permissions, credential/storage change or telemetry. Mature RC14 UI and existing roadmap retained.
+- HUD Settings contains tab-local redacted diagnostics: detected page, enabled/disabled, mount and row status, failure reasons and required API observation freshness; disconnected data no longer silently suppresses a safe panel.
+- Typecheck, all 216 Vitest tests in 40 files, production build passed. Chromium 143.0.7499.169 headless-shell browser suites: 147 new real-layout-inspired synthetic checks across all 18 routes at two viewports; all previous 95 responsive, 60 design, 109 context, 27 badges, browser worker and 16 intelligence-worker checks passed. 50 synthetic screenshots. Both full and production npm audits: 0 vulnerabilities reported. Python syntax and Git whitespace checks passed.
+- Reproducible ZIP: 11 files, 385,753 bytes, SHA-256 `c59bb5a0e140f1b8d4b18405a79acac5be0895c3beada00469c1325b86dff5d5`. Repeated assembly byte-identical; ZIP integrity passed.
+- Full Chrome native installation attempt blocked by OS process-singleton socket operation not permitted before registration. Actual user Brave audit was of the previous build; no RC15 installed/live behavior is claimed. Require installation/reload and real-account P0 checklist on all 18 pages with TornTools/CAT. No final merge, tag, publishing or public v1.0. Prior outstanding public release requirements remain open.
+
+---
+
 # RC14 design implementation and validation — 2027-01-02
 
 Continues RC13 commit `d94351e841fd55c1daf818252c1b5970998bb33d` on intelligent-companion-preview. User-directed visual and interaction refinement; all existing public roadmap gates remain. No change to API selection or credentials, no new dependencies/permissions, telemetry, automated gameplay, merge, tag, or publishing.

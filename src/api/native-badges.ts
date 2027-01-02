@@ -13,7 +13,7 @@ import type {JumpGuide} from "./jump-guide";
 import type {CompanionAction} from "./action-queue";
 const n=(x:number)=>x.toLocaleString("en-US",{maximumFractionDigits:2});
 const cash=(x:number)=>"$"+n(Math.round(x));
-export interface NativeBadge {id:string;label:string;text:string;detail:string;view:ContextView;itemId?:number;warn?:boolean}
+export interface NativeBadge {id:string;label:string;text:string;detail:string;view:ContextView;itemId?:number;warn?:boolean;description?:string;aliases?:string[]}
 export function nativeBadgeModel(kind:PageKind,core:Sections,extra:Sections,jump:JumpGuide,queue:CompanionAction[],now:number,profile:GoalProfile):NativeBadge[]{
  const plan=capitalPlan(core,extra,jump,profile,now),model=contextModel(kind,core,extra,jump,queue,now,profile);
  const out:NativeBadge[]=[];
@@ -39,10 +39,16 @@ export function nativeBadgeModel(kind:PageKind,core:Sections,extra:Sections,jump
  }else if(kind==="stocks"){
   for(const s of stockPayoutCandidates(extra,core,now)){
    const budget=stockBudget(plan,s.id),gap=budget===undefined?undefined:Math.max(0,s.capital-budget);
-   add("stock:"+s.id,s.name,n(s.ownedShares)+" held · "+n(s.remainingShares)+" remaining · "+cash(s.capital)+" cost · "+(gap===undefined?"cash unknown":gap?cash(gap)+" short":"funded"),n(s.incrementShares)+" incremental block; "+n(s.totalTargetShares)+" total target. "+(s.annualYield===undefined?"Payout value unknown":s.annualYield.toFixed(2)+"% annual payout proxy on full block")+". Excludes share movements, trading fees and sale risk.","finance",{warn:gap!==undefined&&gap>0});
+   // Torn's native stock column displays the full catalogue name, while
+   // the analyst workspace intentionally uses a ticker. Both must match only
+   // exact API identities, never a third-party injected acronym.
+   const definitions=rec(body(extra.stockCatalogue))?.stocks;
+   const stock=Array.isArray(definitions)?definitions.map(rec).find(r=>r?.id===s.id):undefined;
+   const name=typeof stock?.name==="string"?stock.name:s.name;
+   add("stock:"+s.id,name,n(s.ownedShares)+" held · "+n(s.remainingShares)+" remaining · "+cash(s.capital)+" cost · "+(gap===undefined?"cash unknown":gap?cash(gap)+" short":"funded"),n(s.incrementShares)+" incremental block; "+n(s.totalTargetShares)+" total target. "+(s.annualYield===undefined?"Payout value unknown":s.annualYield.toFixed(2)+"% annual payout proxy on full block")+". Excludes share movements, trading fees and sale risk.","finance",{warn:gap!==undefined&&gap>0,aliases:name!==s.name?[s.name]:undefined});
   }
  }else if(kind==="awards"){
-  for(const a of contextualAwards(extra,now))add("award:"+a.kind+":"+a.id,a.name,n(a.remaining)+" remaining · "+a.percent+"%",a.progressLabel+" · "+a.effort,"merits");
+  for(const a of contextualAwards(extra,now))add("award:"+a.kind+":"+a.id,a.name,n(a.remaining)+" remaining · "+a.percent+"%",a.progressLabel+" · "+a.effort,"merits",{description:a.description});
  }else if(kind==="education"){
   const ep=fresh(extra.education,now,30*60000)&&fresh(extra.educationCatalogue,now,48*3600000)?educationPlan(body(extra.education),body(extra.educationCatalogue)):undefined;
   for(const c of ep?.idle?ep.eligible:[]){const avail=plan.discretionary.available;add("course:"+c.id,c.name,"Prerequisites met · "+cash(c.cost)+(avail===undefined?" · cash unknown":avail<c.cost?" · "+cash(c.cost-avail)+" short":" · within reserve budget"),"Base cost; verify enrollment in Torn.","planner",{warn:avail===undefined||avail<c.cost});}

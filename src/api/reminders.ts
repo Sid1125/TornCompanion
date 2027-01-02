@@ -35,7 +35,7 @@ export function deriveSignals(core: Sections, extra: Sections, settings: Compani
   const travel=core.travel;
   if(travel?.ok&&!travel.stale) {
     const t=rec(rec(travel.data)?.travel), arrival=num(t?.arrival_at), left=num(t?.time_left);
-    if(arrival!==undefined&&arrival>0&&left!==undefined&&left>=0) out.push({id:"travel",label:t?.destination==="Torn"?"Return to Torn":"Arrival in "+String(t?.destination??"destination"),dueAt:arrival*1000,event:"travel:"+arrival,ready:left===0,url:torn+"travelagency.php"});
+    if(arrival!==undefined&&arrival>0&&left!==undefined&&left>=0) out.push({id:"travel",label:t?.destination==="Torn"?"Return to Torn":"Arrival in "+String(t?.destination??"destination"),dueAt:arrival*1000,event:"travel:"+arrival,ready:left===0,url:torn+"page.php?sid=travel"});
   }
   const stock=extra.stocks, market=extra.stockCatalogue;
   if(stock?.ok&&!stock.stale&&market?.ok&&!market.stale) {

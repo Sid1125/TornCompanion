@@ -1,0 +1,23 @@
+{
+  "provenance": "Manually inspected rendered DOM structure through a connected foreground Brave tab on the user's actual Torn session, 2027-01-02. Structural selectors only; no account values, DOM text, screen captures, IDs of players/items, raw markup, or private keys. Fixtures recreate minimal boundaries with synthetic content and are not a live acceptance result.",
+  "pages": [
+    {"kind":"home","path":"index.php","label":"Account priorities","adapter":"legacy-heading","root":".content.m-top10","baseline":"panel present"},
+    {"kind":"gym","path":"gym.php","label":"Training companion","adapter":"legacy-heading","root":"#gymroot","baseline":"panel absent at first sample; potentially delayed"},
+    {"kind":"items","path":"item.php","label":"Inventory companion","adapter":"legacy-heading","root":".main-items-cont-wrap","baseline":"panel present"},
+    {"kind":"market","path":"page.php?sid=ItemMarket","label":"Market companion","adapter":"native-root","root":"#item-market-root","baseline":"panel absent; no legacy title"},
+    {"kind":"bank","path":"bank.php","label":"Investment companion","adapter":"legacy-heading","root":".invest-wrap","baseline":"panel present"},
+    {"kind":"stocks","path":"page.php?sid=stocks","label":"Stock companion","adapter":"native-root","root":"#stockmarketroot","baseline":"panel absent; no legacy title"},
+    {"kind":"awards","path":"page.php?sid=awards","label":"Merit companion","adapter":"native-root","root":"#awards-root","baseline":"panel absent also after refresh; route missing and no legacy title"},
+    {"kind":"education","path":"page.php?sid=education","label":"Education companion","adapter":"native-root","root":"#education-root","baseline":"panel absent; route missing and no legacy title"},
+    {"kind":"crimes","path":"page.php?sid=crimes","label":"Crime companion","adapter":"native-root","root":"#react-root","baseline":"panel absent; no legacy title"},
+    {"kind":"missions","path":"page.php?sid=missions","label":"Mission companion","adapter":"legacy-heading","root":"#missionsMainContainer","baseline":"panel absent; route missing"},
+    {"kind":"faction","path":"factions.php?step=your","label":"Faction companion","adapter":"legacy-heading","root":"#factions","baseline":"panel present"},
+    {"kind":"travel","path":"page.php?sid=travel","label":"Travel companion","adapter":"native-root","root":"#travel-root","baseline":"panel absent; route missing and no legacy title"},
+    {"kind":"museum","path":"museum.php","label":"Collection companion","adapter":"legacy-heading","root":null,"baseline":"panel present; museum access restricted on this account"},
+    {"kind":"points","path":"page.php?sid=points","label":"Refill companion","adapter":"native-root","root":"#points-building-root","baseline":"panel absent; route missing and no legacy title"},
+    {"kind":"company","path":"companies.php","label":"Employment companion","adapter":"legacy-heading","root":".company-wrap","baseline":"panel absent; jobs.php redirected to companies.php; both missing from router"},
+    {"kind":"racing","path":"page.php?sid=racing","label":"Racing companion","adapter":"native-root","root":"#racingMainContainer","baseline":"panel absent; no legacy title"},
+    {"kind":"hospital","path":"hospitalview.php","label":"Hospital companion","adapter":"legacy-heading","root":".userlist-wrapper.hospital-list-wrapper","baseline":"panel absent at first sample; potentially delayed"},
+    {"kind":"jail","path":"jailview.php","label":"Jail companion","adapter":"legacy-heading","root":".userlist-wrapper","baseline":"panel absent at first sample; potentially delayed"}
+  ]
+}

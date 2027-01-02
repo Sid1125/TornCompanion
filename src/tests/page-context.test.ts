@@ -1,9 +1,11 @@
 import {describe,it,expect} from "vitest";
 import fixture from "../../fixtures/account.json";
 import live from "../../fixtures/rc6-live-observations.json";
-import {contextModel,contextualAwards,contextualGyms,contextualQuote,pageKind,marketItemId,marketItemUrl,marketCatalogue,PAGE_LABELS} from "../api/page-context";
+import {contextModel,contextualAwards,contextualGyms,contextualQuote,pageKind,marketItemId,marketItemUrl,marketCatalogue,PAGE_LABELS,PAGE_PATHS} from "../api/page-context";
 import {deriveJumpGuide} from "../api/jump-guide";
 import {deriveActionQueue} from "../api/action-queue";
+import {nativeBadgeModel} from "../api/native-badges";
+import {DEFAULT_PROFILE} from "../api/goal-profile";
 import {normalizeSettings} from "../api/account-settings";
 import type {Sections} from "../api/account-sync";
 const now=Date.UTC(2027,0,1,12,1),F=fixture.responses as Record<string,any>;
@@ -30,6 +32,17 @@ describe("Native-page context",()=>{
   expect(paths.map(p=>pageKind("https://www.torn.com/"+p))).toEqual(Object.keys(PAGE_LABELS));
   expect(pageKind("https://www.torn.com/loader.php?sid=gym")).toBe("gym");
   for(const u of ["https://torn.com/gym.php","https://www.torn.com/forums.php?sid=stocks","https://www.torn.com/factions.php?step=profile","https://www.torn.com/page.php?sid=stockspoof","https://www.torn.com/loader.php?sid=attack","https://www.torn.com/notgym.php","https://www.torn.com.evil.test/gym.php","invalid"])expect(pageKind(u)).toBeUndefined();
+ });
+ it("recognizes observed modern routes plus legacy links without widening unrelated routes",()=>{
+  for(const [kind,path] of Object.entries(PAGE_PATHS))expect(pageKind("https://www.torn.com/"+path)).toBe(kind);
+  for(const path of ["jobs.php","companies.php","joblist.php","job.php"])expect(pageKind("https://www.torn.com/"+path)).toBe("company");
+  for(const path of ["awards","education","missions","travel","points","ItemMarket"])expect(pageKind("https://www.torn.com/page.php?sid="+path)).toBeDefined();
+  for(const path of ["page.php?sid=awards&sid=crimes","page.php?sid=companies","loader.php?sid=awards","factions.php?step=your&step=profile","page.php?sid=travelspoof"])expect(pageKind("https://www.torn.com/"+path)).toBeUndefined();
+ });
+ it("matches the actual stock name as well as its API ticker without reading TornTools",()=>{
+  const {core,extra}=base(),jump=deriveJumpGuide(core,extra,{target:live.jumpTarget},now);
+  const rows=nativeBadgeModel("stocks",core,extra,jump,[],now,DEFAULT_PROFILE);
+  expect(rows.find(r=>r.id==="stock:43")).toMatchObject({label:"Fixture Holdings",aliases:["FXH"]});
  });
  it("extracts only validated public Market route IDs and creates click-only links",()=>{
   const url=marketItemUrl(206)!;

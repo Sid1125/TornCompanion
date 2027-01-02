@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.15 — Native page integration P0
+
+- Use current observed Torn menu URLs and preserve legacy aliases; Awards, Travel, Jobs/Company, Education, Missions and Points routes corrected.
+- Use verified page-specific app boundaries with constrained legacy headings, active-page gating, delayed mounting, route cleanup and orphan/ambiguity diagnostics.
+- Exact local market, award, stat and stock row adapters; stock API full names and tickers, no third-party text extraction. Explicit missing/stale data and tab-local native diagnostics.
+- Add real-structure-inspired synthetic browser tests and the live baseline matrix. Real updated-extension acceptance remains a release blocker; no additional permissions or game actions.
+
 ## 1.0.0-rc.14 — Restrained decision workspace
 
 - Flat account register, action ledger, contextual support rail, streamlined HUD and neutral theme; remove repeated card shells and decorative accents.

@@ -1,4 +1,4 @@
-# Install v1.0.0-rc.14
+# Install v1.0.0-rc.15
 
 ## Ready-to-load ZIP
 1. Extract the ZIP into a permanent folder. Confirm `manifest.json` is directly inside it.
@@ -43,3 +43,5 @@ Preserve the existing unpacked directory and extension ID to retain private hist
 
 
 After reloading, choose graphite dark, warm light or native-match in Settings. The workspace command search is Ctrl/Cmd+K; the HUD's minimal mode is optional. If prior sync failure recurs, prepare the redacted sync support report from advanced Settings rather than sharing API keys or browser logs.
+
+For RC15 native-page troubleshooting, open the **HUD Settings inside that Torn tab → Native page diagnostics**. The workspace deliberately does not read another tab's DOM. Refer to [the native integration audit](NATIVE_INTEGRATION_AUDIT.md) for the exact live acceptance checklist.

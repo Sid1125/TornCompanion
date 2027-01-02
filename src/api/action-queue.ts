@@ -71,7 +71,7 @@ export function deriveActionQueue(core:Sections,extra:Sections,jump:JumpGuide,no
  if(profile.focus==="merits"&&available&&!reserved&&fresh(core.bars,now,95_000)&&energy){
   const verified=Object.fromEntries(Object.entries(extra).filter(([k,v])=>/^(honor:|medal:)/.test(k)&&fresh(v,now,2*3600_000)));
   const row=rankTrackedHonors([...detailedHonors(verified),...detailedMedals(verified)],{},now,"effort").find(h=>h.minimumEnergy!==undefined&&h.minimumEnergy<=energy.current&&h.minimumEnergy<=150);
-  if(row)add({id:"goal:merit",title:"Review "+row.name,reason:row.remaining.toLocaleString()+" remaining · "+row.effort+". Confirm eligibility and success risk; no target selected.",phase:"next",score:75,view:"merits",url:T+"awards.php"});
+  if(row)add({id:"goal:merit",title:"Review "+row.name,reason:row.remaining.toLocaleString()+" remaining · "+row.effort+". Confirm eligibility and success risk; no target selected.",phase:"next",score:75,view:"merits",url:T+"page.php?sid=awards"});
  }
  const ref=extra.refills,used=fresh(ref,now,15*60_000)?rec(rec(body(ref))?.refills):undefined;
  for(const k of ["energy","nerve"])if(used?.[k]===true)add({id:"used:"+k,title:k[0].toUpperCase()+k.slice(1)+" refill used today",reason:"Verified current refill status.",phase:"completed",score:1,view:"planner"});

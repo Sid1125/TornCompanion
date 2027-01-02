@@ -12,58 +12,72 @@ import {ownedInventoryValues,reservedInventoryIds,stockPayoutCandidates} from ".
 import type {JumpGuide} from "../api/jump-guide";
 import type {CompanionAction} from "../api/action-queue";
 import {nativeBadgeModel} from "../api/native-badges";
-import {mountNativeBadges} from "./native-badges";
+import {mountNativeBadges,type BadgeStatus} from "./native-badges";
+import {nativePlacement,activePage,type MountDiagnostic,type Placement} from "./native-layout";
+import {INLINE_MODULES} from "../api/account-settings";
+import {contextFreshness,coverageSummary,type NativeDiagnostic} from "../api/native-health";
 import css from "./contextual.css?inline";
 import {Mark} from "./hud/Design";
 import type {CompanionTheme} from "../api/account-settings";
 
 const HOST_ID="torn-companion-inline";
-type Mount={kind:PageKind;root:HTMLElement;host:HTMLElement;anchor:Element;itemId?:number};
-/** We locate a structural insertion point only. Never read page text, IDs,
- * balances, game element attributes, internal state, requests or websockets.
- * No fallback into arbitrary containers or native action controls. */
+type Mount={kind:PageKind;root:HTMLElement;host:HTMLElement;placement:Placement;itemId?:number};
+/** Mount lifecycle and diagnostics are tab-local; no DOM-derived information
+ * is stored, sent to the worker or used for account requests. */
 export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind,boolean>>){
- const [mount,setMount]=useState<Mount>();
+ const [mount,setMount]=useState<Mount>(),[status,setStatus]=useState<MountDiagnostic>({reason:"waiting-shell"});
+ const mask=INLINE_MODULES.map(k=>modules?.[k]!==false?"1":"0").join("");
  useEffect(()=>{
-  if(!enabled){setMount(undefined);return;}
-  let current:Mount|undefined, timer:number|undefined, stopped=false;
+  let current:Mount|undefined,last:{kind:PageKind;anchor:HTMLElement}|undefined,timer:number|undefined,stopped=false;
+  function report(next:MountDiagnostic){setStatus(prev=>prev.kind===next.kind&&prev.reason===next.reason&&prev.adapter===next.adapter?prev:next);}
   function remove(){if(current){current.host.remove();current=undefined;setMount(undefined);}}
   function update(){
-   timer=undefined;if(stopped||document.visibilityState!=="visible"||!document.hasFocus())return;
-   const kind=pageKind(location.href),itemId=marketItemId(location.href);
-   if(!kind||modules?.[kind]===false){remove();return;}
-   // Existing DOM is only used for placement. The host is an ordinary block
-   // sibling of the page title, not a descendant of Torn's form or controls.
-   const candidates=document.querySelectorAll("#mainContainer .content-title, .content-wrapper .content-title, main .content-title, [role=main] .content-title");
-   const anchor=Array.from(candidates).find(el=>el.getClientRects().length>0&&!el.closest("form,button,a,[role=dialog]"));
-   if(!anchor||!anchor.parentElement){remove();return;}
-   if(current?.anchor===anchor&&current.kind===kind&&current.host.isConnected&&current.host.parentElement===anchor.parentElement){
+   timer=undefined;if(stopped)return;
+   const kind=pageKind(location.href);
+   if(!enabled){remove();report({kind,reason:"disabled"});return;}
+   if(!kind){remove();report({reason:"unsupported-route"});return;}
+   if(mask[INLINE_MODULES.indexOf(kind)]==="0"){remove();report({kind,reason:"module-disabled"});return;}
+   if(!activePage()){remove();report({kind,reason:"inactive"});return;}
+   const {placement,reason}=nativePlacement(kind),itemId=marketItemId(location.href);
+   if(!placement){remove();report({kind,reason});return;}
+   const {anchor,position,scope,adapter}=placement;
+   // pushState may precede a framework render: do not reuse the previous
+   // module's still-visible heading as evidence of the new page.
+   if(last&&last.kind!==kind&&last.anchor===anchor){remove();report({kind,reason:"waiting-anchor"});return;}
+   if(current?.kind===kind&&current.placement.anchor===anchor&&current.placement.scope===scope&&current.placement.position===position&&current.host.isConnected&&current.host.parentElement===anchor.parentElement&&!!(anchor.compareDocumentPosition(current.host)&(position==="afterend"?Node.DOCUMENT_POSITION_FOLLOWING:Node.DOCUMENT_POSITION_PRECEDING))){
     if(current.itemId!==itemId){current={...current,itemId};setMount(current);}
-    return;
+    report({kind,reason:"mounted",adapter});return;
    }
    remove();
-   // Fail closed if a previous host exists (e.g. a duplicate content script).
-   if(document.getElementById(HOST_ID))return;
+   // Do not touch foreign/orphan hosts; expose the reason rather than double
+   // injecting. A full tab refresh clears an orphan from an extension reload.
+   if(document.getElementById(HOST_ID)){report({kind,reason:"duplicate-host"});return;}
    const host=document.createElement("div");host.id=HOST_ID;
    host.style.cssText="display:block;min-width:0;max-width:100%;box-sizing:border-box;margin:8px 0 12px;position:relative;";
    const shadow=host.attachShadow({mode:"closed"}),style=document.createElement("style"),root=document.createElement("div");
-   style.textContent=css;shadow.append(style,root);anchor.insertAdjacentElement("afterend",host);
-   current={kind,host,root,anchor,itemId};setMount(current);
+   style.textContent=css;shadow.append(style,root);
+   // The host is a sibling of the verified title or app root.
+   anchor.insertAdjacentElement(position,host);
+   if(!host.isConnected){host.remove();report({kind,reason:"waiting-anchor"});return;}
+   current={kind,host,root,placement,itemId};last={kind,anchor};setMount(current);report({kind,reason:"mounted",adapter});
   }
-  function schedule(){if(timer===undefined&&!stopped&&document.visibilityState==="visible"&&document.hasFocus())timer=window.setTimeout(update,150);}
-  // Handle React page replacement and AJAX navigation without hooking Torn's
-  // history functions or intercepting events. Poll only the local URL/anchor.
-  const observer=new MutationObserver(schedule);
-  observer.observe(document.documentElement,{childList:true,subtree:true});
-  const tick=window.setInterval(schedule,1000);
-  window.addEventListener("popstate",schedule);window.addEventListener("hashchange",schedule);window.addEventListener("focus",schedule);
-  document.addEventListener("visibilitychange",schedule);schedule();
-  return ()=>{stopped=true;if(timer!==undefined)clearTimeout(timer);clearInterval(tick);observer.disconnect();window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);window.removeEventListener("focus",schedule);document.removeEventListener("visibilitychange",schedule);remove();};
- },[enabled,modules]);
- return mount;
+  function schedule(){if(timer===undefined&&!stopped)timer=window.setTimeout(update,120);}
+  function pause(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}if(!activePage()){const kind=pageKind(location.href);remove();report({kind,reason:!enabled?"disabled":!kind?"unsupported-route":mask[INLINE_MODULES.indexOf(kind)]==="0"?"module-disabled":"inactive"});}else schedule();}
+  const observer=new MutationObserver(records=>{
+    if(activePage()&&records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>!(node instanceof Element&&node.hasAttribute("data-tc-native-badge")))))schedule();
+  });
+  // Structural reads only on the foreground page. The poll observes the local
+  // URL and allows pushState/delayed rendering without replacing Torn history.
+  if(enabled)observer.observe(document.documentElement,{childList:true,subtree:true});
+  const tick=window.setInterval(()=>{if(activePage())schedule();},1000);
+  window.addEventListener("popstate",schedule);window.addEventListener("hashchange",schedule);window.addEventListener("focus",schedule);window.addEventListener("blur",pause);
+  document.addEventListener("visibilitychange",pause);schedule();
+  return ()=>{stopped=true;if(timer!==undefined)clearTimeout(timer);clearInterval(tick);observer.disconnect();window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);window.removeEventListener("focus",schedule);window.removeEventListener("blur",pause);document.removeEventListener("visibilitychange",pause);remove();};
+ },[enabled,mask]);
+ return {mount,status};
 }
 interface Props{
- enabled:boolean;theme?:CompanionTheme;nativeBadges?:boolean;compact?:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
+ enabled:boolean;onDiagnostic?:(status:NativeDiagnostic)=>void;theme?:CompanionTheme;nativeBadges?:boolean;compact?:boolean;modules?:Partial<Record<PageKind,boolean>>;connected:boolean;loading:boolean;core:Sections;extra:Sections;jump:JumpGuide;queue:CompanionAction[];now:number;
  profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:(p:GoalProfile)=>Promise<boolean>;
  open:(view:ContextView)=>void;quote:(id:number,automatic?:boolean)=>Promise<boolean>;quoteLoading?:number;autoSync:boolean;
 }
@@ -88,7 +102,7 @@ function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,aut
  // Catalogue validation prevents arbitrary IDs. No background navigation.
  const routeItem=catalogue.find(i=>i.id===routeItemId);
  useEffect(()=>{
-  if(!autoSync||kind!=="market"||!routeItem||chosen!==routeItemId||q||quoteLoading!==undefined||attempted.current===routeItem.id||document.visibilityState!=="visible")return;
+  if(!autoSync||kind!=="market"||!routeItem||chosen!==routeItemId||q||quoteLoading!==undefined||attempted.current===routeItem.id||!activePage())return;
   attempted.current=routeItem.id;
   void quote(routeItem.id,true);
  },[autoSync,kind,routeItem?.id,chosen,routeItemId,q?.at,quoteLoading,minute]);
@@ -163,6 +177,7 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
  useEffect(()=>setCollapsed(props.compact===true),[props.compact]);
  const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now,props.profile),[kind,props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/5000)]);
  const selectedMarket=kind==="market"&&routeItemId!==undefined;
+ const coverage=contextFreshness(kind,props.core,props.extra,props.now);
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
  const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
  const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync} profile={props.profile} profileReady={props.profileReady} profileBusy={props.profileBusy} saveProfile={props.saveProfile}/>;
@@ -170,6 +185,7 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
    <header className="tcx-header"><div><Mark/><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
    {!collapsed&&<div id="tcx-body" className="tcx-body">
     {!props.connected?<div className="tcx-notice"><div><strong>Connect your Torn account</strong><small>Read-only account guidance. Key entry stays in the extension workspace.</small></div><button type="button" className="tcx-primary" onClick={()=>props.open("settings")}>Connect securely</button></div>:<>
+    {coverage.some(r=>r.state!=="fresh")&&<small role="status" className="tcx-coverage">{props.loading?"Syncing account. ":""}{coverageSummary(coverage)}. Unavailable observations are not assumed; check sync or open Details.</small>}
     {!selectedMarket&&<div className={"tcx-notice tcx-"+(model.tone??"neutral")}><div><strong>{model.notice??(props.loading?"Checking account…":"No verified observation yet")}</strong>{model.detail&&<small>{model.detail}</small>}</div>{model.action&&<button type="button" className="tcx-primary" onClick={()=>props.open(model.action!.view??model.view)}>{model.action.label} →</button>}</div>}
     {model.metrics.length>0&&<div className="tcx-metrics">{model.metrics.filter(m=>!selectedMarket||m.label==="Wallet").map(m=><div key={m.label} className="tcx-metric"><small>{m.label}</small><strong>{m.value}</strong>{m.detail&&<small>{m.detail}</small>}{m.percent!==undefined&&<div className="tcx-meter" role="progressbar" aria-label={m.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.percent)}><i style={{width:Math.max(0,Math.min(100,m.percent))+"%"}}/></div>}</div>)}</div>}
     {visibleRows.length>0&&<div className="tcx-rows">{visibleRows.map(row=><Row row={row} key={row.id} open={props.open}/>)}</div>}
@@ -184,13 +200,20 @@ function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:
  </section>;
 }
 export function ContextualCompanion(props:Props){
- const mount=useContextMount(props.enabled,props.modules);
+ const {mount,status}=useContextMount(props.enabled,props.modules);
  const current=useRef(props);current.current=props;
+ const automaticAttempts=useRef(new Map<number,number>());
+ const requestQuote=async(id:number,automatic?:boolean)=>{if(automatic){if(!activePage())return false;const at=automaticAttempts.current.get(id);if(at!==undefined&&Date.now()-at<10*60_000)return false;automaticAttempts.current.set(id,Date.now());if(automaticAttempts.current.size>100)automaticAttempts.current.delete(automaticAttempts.current.keys().next().value!);}return current.current.quote(id,automatic);};
  const projection=useRef<{input:unknown[];rows:ReturnType<typeof nativeBadgeModel>}|undefined>(undefined);
- const kind=mount?.kind;
+ const [badge,setBadge]=useState<{kind?:PageKind;state:BadgeStatus}>({state:"waiting-panel"});
+ const kind=mount?.kind,scope=mount?.placement.scope;
  useEffect(()=>{
-   if(!kind||!props.connected||props.nativeBadges===false)return;
-   return mountNativeBadges(kind,()=>{const p=current.current;if(!p.connected)return [];const input=[kind,p.core,p.extra,p.profile,p.jump.title,p.jump.stage,p.jump.energy,p.jump.supplies.map(s=>s.id+":"+s.needed).join(","),Math.floor(p.now/60000),p.queue.map(a=>a.id+":"+a.phase+":"+a.title).join("|")];if(!projection.current||input.some((v,i)=>v!==projection.current!.input[i]))projection.current={input,rows:nativeBadgeModel(kind,p.core,p.extra,p.jump,p.queue,p.now,p.profile)};return projection.current.rows;},v=>current.current.open(v),()=>current.current.theme??"dark");
- },[kind,props.connected,props.nativeBadges]);
- return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={props} routeItemId={mount.itemId}/>,mount.root):null;
+   const publish=(state:BadgeStatus)=>setBadge(previous=>previous.kind===kind&&previous.state===state?previous:{kind,state});
+   if(!kind||!scope){publish("waiting-panel");return;}
+   if(props.nativeBadges===false){publish("disabled");return;}
+   if(!props.connected){publish("disconnected");return;}
+   return mountNativeBadges(kind,scope,()=>{const p=current.current;if(!p.connected)return [];const input=[kind,p.core,p.extra,p.profile,p.jump.title,p.jump.stage,p.jump.energy,p.jump.supplies.map(s=>s.id+":"+s.needed).join(","),Math.floor(p.now/60000),p.queue.map(a=>a.id+":"+a.phase+":"+a.title).join("|")];if(!projection.current||input.some((v,i)=>v!==projection.current!.input[i]))projection.current={input,rows:nativeBadgeModel(kind,p.core,p.extra,p.jump,p.queue,p.now,p.profile)};return projection.current.rows;},v=>current.current.open(v),()=>current.current.theme??"dark",publish);
+ },[kind,scope,props.connected,props.nativeBadges]);
+ useEffect(()=>{props.onDiagnostic?.({...status,badges:badge.kind===status.kind?badge.state:"waiting-panel"});},[status,badge,props.onDiagnostic]);
+ return mount?createPortal(<Panel key={mount.kind} kind={mount.kind} props={{...props,quote:requestQuote}} routeItemId={mount.itemId}/>,mount.root):null;
 }

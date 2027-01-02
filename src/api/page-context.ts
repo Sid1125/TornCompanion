@@ -21,20 +21,17 @@ import type { MarketPriceSummary } from "./market";
 const MIN=60_000,HOUR=60*MIN,T="https://www.torn.com/";
 export type PageKind=InlineModule;
 export type ContextView="home"|"jump"|"training"|"inventory"|"finance"|"merits"|"planner"|"settings";
-const paths:Record<string,PageKind>={"/index.php":"home","/gym.php":"gym","/item.php":"items","/bank.php":"bank","/awards.php":"awards","/education.php":"education","/mission.php":"missions","/travelagency.php":"travel","/museum.php":"museum","/points.php":"points","/job.php":"company","/hospitalview.php":"hospital","/jailview.php":"jail"};
+/** Canonical menu links observed on Torn (legacy routes remain accepted). */
+export const PAGE_PATHS:Record<PageKind,string>={home:"index.php",gym:"gym.php",items:"item.php",market:"page.php?sid=ItemMarket",bank:"bank.php",stocks:"page.php?sid=stocks",awards:"page.php?sid=awards",education:"page.php?sid=education",crimes:"page.php?sid=crimes",missions:"page.php?sid=missions",faction:"factions.php?step=your&type=1",travel:"page.php?sid=travel",museum:"museum.php",points:"page.php?sid=points",company:"jobs.php",racing:"page.php?sid=racing",hospital:"hospitalview.php",jail:"jailview.php"};
+const paths:Record<string,PageKind>={"/index.php":"home","/gym.php":"gym","/item.php":"items","/bank.php":"bank","/awards.php":"awards","/education.php":"education","/mission.php":"missions","/travelagency.php":"travel","/museum.php":"museum","/points.php":"points","/job.php":"company","/jobs.php":"company","/companies.php":"company","/joblist.php":"company","/hospitalview.php":"hospital","/jailview.php":"jail"};
+const modern:Record<string,PageKind>={gym:"gym",racing:"racing",itemmarket:"market",stocks:"stocks",crimes:"crimes",awards:"awards",education:"education",missions:"missions",travel:"travel",points:"points"};
 export function pageKind(url:string):PageKind|undefined{
  try{
   const u=new URL(url);if(u.origin!=="https://www.torn.com")return;
   const p=u.pathname.toLowerCase(),sid=u.searchParams.get("sid")?.toLowerCase();
-  if(p==="/page.php"||p==="/loader.php"){
-   if(sid==="gym")return "gym";
-   if(sid==="racing")return "racing";
-   if(p==="/page.php"&&sid==="itemmarket")return "market";
-   if(p==="/page.php"&&sid==="stocks")return "stocks";
-   if(p==="/page.php"&&sid==="crimes")return "crimes";
-   return;
-  }
-  if(p==="/factions.php")return u.searchParams.get("step")==="your"?"faction":undefined;
+  if(p==="/page.php")return sid&&u.searchParams.getAll("sid").length===1&&Object.hasOwn(modern,sid)?modern[sid]:undefined;
+  if(p==="/loader.php")return u.searchParams.getAll("sid").length===1&&(sid==="gym"||sid==="racing")?sid:undefined;
+  if(p==="/factions.php")return u.searchParams.getAll("step").length===1&&u.searchParams.get("step")==="your"?"faction":undefined;
   return Object.hasOwn(paths,p)?paths[p]:undefined;
  }catch{return;}
 }

@@ -116,7 +116,7 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:
   const items=rec(body(extra.itemCatalogue))?.items;
   const inTorn=fresh(core.travel,now,2*60_000)&&travel?.destination==="Torn"&&travel.time_left===0&&fresh(core.basic,now,6*60_000)&&rec(rec(rec(body(core.basic))?.profile)?.status)?.state==="Okay";
   const {free}=travelCapacity(extra,now);
-  if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"travelagency.php",priority:35});
+  if(typeof dest==="string")out.push({id:"travel",title:dest==="Torn"?"Explore overseas trading":"Travel: "+dest,detail:free===undefined?"Carry capacity unavailable":free+" observed free inventory slots",note:"Foreign shop availability is not exposed by these reads. No assumed stock or flight cost.",url:torn+"page.php?sid=travel",priority:35});
   // Local store spreads are catalogue/market proxies, not executable quotes.
   if(fresh(extra.itemCatalogue,now,48*3600_000)&&Array.isArray(items)&&available!==undefined&&inTorn)for(const raw of items.map(rec)){
     const id=num(raw?.id),name=raw?.name,val=rec(raw?.value);
@@ -130,6 +130,6 @@ export function moneyAdvice(core:Sections, extra:Sections, now=Date.now(),jump?:
       out.push({id:"spread:"+id+":Torn",title:name+" · local shop",detail:"Catalogue buy $"+buy.toLocaleString()+" / listing $"+q!.lowestListingPrice!.toLocaleString(),value:net,valueLabel:"Net proxy / unit",note:"5% sale fee assumption, verified cash after reserves. Store stock and sell-through unknown.",url:torn+"city.php",priority:35});
     }
   }
-  if(jump)for(const r of travelScenarios(core,extra,jump,queue,now,cashFloor,plan?.discretionary).rows)out.push({id:"spread:"+r.itemId+":"+r.destination,title:r.name+" · "+r.destination,detail:r.quantity+" units · "+r.roundTripMinutes+"m "+r.method+" round trip · $"+Math.floor(r.perHour).toLocaleString()+"/flight hour",value:r.net,valueLabel:"Conditional net proxy",note:r.methodEvidence+" Published flight allowance and 5% sale fee assumption. Foreign stock, actual travel costs and future resale unverified. "+r.warnings.join(" "),url:torn+"travelagency.php",priority:35});
+  if(jump)for(const r of travelScenarios(core,extra,jump,queue,now,cashFloor,plan?.discretionary).rows)out.push({id:"spread:"+r.itemId+":"+r.destination,title:r.name+" · "+r.destination,detail:r.quantity+" units · "+r.roundTripMinutes+"m "+r.method+" round trip · $"+Math.floor(r.perHour).toLocaleString()+"/flight hour",value:r.net,valueLabel:"Conditional net proxy",note:r.methodEvidence+" Published flight allowance and 5% sale fee assumption. Foreign stock, actual travel costs and future resale unverified. "+r.warnings.join(" "),url:torn+"page.php?sid=travel",priority:35});
   return out.sort((a,b)=>b.priority-a.priority);
 }

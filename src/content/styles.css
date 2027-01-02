@@ -348,3 +348,9 @@
 .tc-filter-toolbar .tc-input{min-width:0;width:100%}
 .tc-home-support .tc-jump-guide{border-bottom:0}
 @media(max-width:640px){.tc-setting-section>.tc-label,.tc-filter-toolbar{grid-template-columns:1fr;gap:6px}.tc-setting-section{padding-top:14px}}
+
+/* Tab-local native adapter diagnostic: a plain register, no raw page data. */
+.tc-native-diagnostics{display:grid;gap:0;min-width:0;margin:8px 0}
+.tc-native-diagnostics>div{display:grid;grid-template-columns:minmax(80px,.8fr) minmax(0,1.2fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--tc-line);font-size:12px;overflow-wrap:anywhere}
+.tc-native-diagnostics>div>span{color:var(--tc-muted)}
+.tc-native-diagnostics>h4{margin:12px 0 2px;font-size:13px}

@@ -91,7 +91,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
    const arrival=num(travel.arrival_at),until=num(rec(rec(rec(body(core.basic))?.profile)?.status)?.until);
    const at=Math.max(arrival??0,until??0)*1000;
    if(at>now)g.nextCheckAt=at+5000;
-   return finish("blocked","Happy Jump on hold","Player status: "+status+" · "+travel.destination+". Return to Torn and become available before preparing or training.",T+"travelagency.php");
+   return finish("blocked","Happy Jump on hold","Player status: "+status+" · "+travel.destination+". Return to Torn and become available before preparing or training.",T+"page.php?sid=travel");
  }
  if(!sameQuarter&&h.current>h.maximum)return finish("syncing","Checking happiness after reset","A fresh happiness observation is needed after the quarter-hour reset.");
  if(finalHappy){

@@ -1,6 +1,6 @@
-# Torn Companion — Intelligent Companion v1.0 RC14
+# Torn Companion — Intelligent Companion v1.0 RC15
 
-RC14 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+RC15 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
 
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive neutral, compact desktop-tool interface with light and native-match settings, designed to answer “what should I do next?” without repeated forms or refreshes.
@@ -9,7 +9,13 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
-This is **1.0.0-rc.14**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+This is **1.0.0-rc.15**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What changed in RC15 — release-blocking native integration repair
+
+- Audited all 18 page structures in a real connected Brave/Torn profile with structural evidence only. RC13/RC14 source misses modern Awards, Travel, Education, Missions, Points and Jobs/Company routes; other React pages had no legacy title. Fixed the router and manual links, preserved old aliases.
+- Verified page-specific root boundaries, safe sibling insertion outside React/native controls, delayed rendering, route transitions and local status. In Settings inside Torn, **Native page diagnostics** explains enabled status, mount/adapter, badge fallback and API observation freshness without exposing account values.
+- Added focused exact visible row adapters for observed layout patterns; stock name and ticker identity from the official API. Unknown layouts/data fail closed and leave an explicit panel/diagnostic. Live RC15 installed acceptance remains a P0 gate, not implied by fixture execution. See [native integration audit](docs/NATIVE_INTEGRATION_AUDIT.md).
 
 ## What changed in RC14 — mature interface design
 

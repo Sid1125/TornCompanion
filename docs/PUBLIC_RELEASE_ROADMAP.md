@@ -1,4 +1,4 @@
-# Public release roadmap / RC14 status
+# Public release roadmap / RC15 status
 
 Goal: action-first local decision assistance inside Torn; every gameplay action remains manual. This is a progress record, not a promise that every roadmap feature has shipped.
 
@@ -64,3 +64,7 @@ No roadmap item is removed or treated as fully complete solely because fixture c
 ## RC14 reconciliation
 
 User-directed design pass: flat information hierarchy, evidence-preserving action and settings organization, native style consistency. This does not close, narrow or supersede any RC13 evidence, live compatibility, reliability or public-release gate. See DESIGN_SYSTEM and DEVELOPMENT_STATUS for measured checks.
+
+## RC15 reconciliation — P0 native integration release blocker
+
+Real Brave/Torn page structure inspection confirmed routing and heading assumptions in RC13/RC14 were wrong. Implemented verified native-root/legacy adapters, corrected current manual destinations, scoped badge matching and tab-local diagnostic reasons. All 18 contexts are retained; real RC15 installed direct/reload/navigation, exact-fit row badge, theme and TornTools/CAT coexistence acceptance are still mandatory before public v1.0. This P0 does not close any previous evidence, sync, privacy or roadmap gate. See [native integration audit](NATIVE_INTEGRATION_AUDIT.md).
