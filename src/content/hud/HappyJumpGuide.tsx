@@ -1,4 +1,5 @@
 import React from "react";
+import {JumpNext} from "./Glance";
 import { formatDuration } from "../../api/dashboard";
 import type { JumpGuide, JumpPreferences } from "../../api/jump-guide";
 
@@ -8,10 +9,9 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
  const forecast=guide.forecast;
  const remaining=guide.resetAt===undefined?undefined:Math.max(0,Math.ceil((guide.resetAt-now)/1000));
  const ready=guide.ready;
- const nextLabel=guide.stage==="buy"?"Open item market":guide.stage==="train"?"Open gym":guide.stage==="stack"?"Open items · Xanax":guide.stage==="ecstasy"?"Open items · Ecstasy":guide.stage==="prepare"?"Open items":guide.stage==="complete"||guide.stage==="review"?"Open gym":undefined;
  return <section className={"tc-jump-guide"+(compact?" tc-jump-compact":"")+(ready?" tc-jump-guide-ready":"")+(guide.stage==="blocked"?" tc-jump-guide-blocked":"")} aria-label="Guided Happy Jump">
    <div className="tc-jg-heading">{compact?<h2 className="tc-jg-kicker">Happy Jump</h2>:<span className="tc-jg-kicker">Current step</span>}<span className="tc-jg-status">{ready?"Ready":guide.stage==="paused"?"Paused":guide.stage==="syncing"?"Checking":guide.stage==="blocked"?"On hold":guide.stage==="train"?"Training":guide.stage==="complete"||guide.stage==="review"?"Review":"Preparing"}</span></div>
-   <h3>{guide.title}</h3><p className="tc-jg-detail">{guide.detail}</p>
+   <JumpNext guide={guide} now={now} open={open} full={!compact}/><details className="tc-advanced"><summary>Why this step?</summary><p className="tc-jg-detail">{guide.detail}</p></details>
    {guide.energy!==undefined&&guide.happy!==undefined&&<div className="tc-jg-metrics">
      <div><small>Stacked energy</small><strong>{guide.energy.toLocaleString()} <small>/ {guide.energyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter"><i style={{width:Math.min(100,guide.energy/guide.energyTarget*100)+"%"}}/></div></div>
      <div><small>Happiness</small><strong>{guide.happy.toLocaleString()} <small>/ {guide.happyTarget.toLocaleString()}</small></strong><div className="tc-jg-meter tc-jg-happy"><i style={{width:Math.min(100,guide.happy/guide.happyTarget*100)+"%"}}/></div></div>
@@ -20,7 +20,7 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
    {!ready&&!forecast&&guide.stage==="blocked"&&<small className="tc-muted">Next viable window not verified{guide.nextCheckAt?" · reassess on next supply sync":""}.</small>}
    {!ready&&forecast&&<div className="tc-jg-forecast"><small>Estimated viable jump start</small><strong>{when(Math.max(forecast.earliest,now))}{forecast.latest-forecast.earliest>=MINUTE?" – "+when(Math.max(forecast.latest,now)):""}</strong>{!compact&&<small>Conditional on successful manual preparation and fresh checks.</small>}</div>}
    {!compact&&<div className="tc-jump-timing"><small>Drug: {guide.drugSeconds===undefined?"unknown":formatDuration(guide.drugSeconds)} · Booster: {guide.boosterSeconds===undefined?"unknown":formatDuration(guide.boosterSeconds)}</small></div>}
-   {!compact&&guide.blocker&&<div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Blocking evidence — not a purchase plan</strong></div>
+   {!compact&&guide.blocker&&<details className="tc-advanced"><summary>Blocking evidence</summary><div className="tc-jg-supplies"><div className="tc-jg-supply-title"><strong>Blocking evidence — not a purchase plan</strong></div>
      {guide.blocker.budget!==undefined&&<small>Available budget {money(guide.blocker.budget)}{guide.wallet!==undefined?" · wallet "+money(guide.wallet):""}</small>}
      {guide.blocker.quotedTotal!==undefined&&<small>Quoted total {money(guide.blocker.quotedTotal)}{guide.blocker.shortfall!==undefined?" · shortfall "+money(guide.blocker.shortfall):""}</small>}
      {guide.blocker.requiredHappy!==undefined&&<small>Additional happy required {guide.blocker.requiredHappy.toLocaleString()} · verified gain {guide.blocker.verifiedGain?.toLocaleString()??"Unavailable"}</small>}
@@ -28,12 +28,12 @@ export function HappyJumpGuide({guide,prefs,now,compact=false,open,change,next,m
      {guide.blocker.unknownQuotes&&guide.blocker.unknownQuotes.length>0&&<details className="tc-advanced"><summary>Unverified candidate prices ({guide.blocker.unknownQuotes.length})</summary><small>{guide.blocker.unknownQuotes.join(", ")}. Not included as available purchases.</small></details>}
      {guide.blocker.categories?.length&&<small>Unavailable / stale categories: {guide.blocker.categories.join(", ")}</small>}
      <small>Verify current Torn availability before changing your plan. The guide does not advance from blocked evidence.</small>
-   </div>}
+   </div></details>}
    {guide.alternative&&!compact&&<div className="tc-jg-alternative"><strong>Lower target available: {guide.alternative.target.toLocaleString()} happy</strong><small>{money(guide.alternative.cost)} estimated purchases · {guide.alternative.minutes}m booster · {guide.alternative.ecstasy?"with Ecstasy":"without Ecstasy"}. Requires fresh checks before execution.</small>{!compact&&<button className="tc-secondary" onClick={()=>change({...prefs,target:guide.alternative!.target,ecstasy:guide.alternative!.ecstasy})}>Use lower target</button>}</div>}
    {compact&&guide.alternative&&<small className="tc-muted">Lower target available: {guide.alternative.target.toLocaleString()} happy · {money(guide.alternative.cost)} estimated.</small>}
    <div className="tc-jg-buttons">
-      {!compact&&guide.url&&(nextLabel||guide.stage==="blocked")&&<a className="tc-jg-action" href={guide.url} target="_blank" rel="noreferrer">{nextLabel??"Review blocker in Torn"} ↗</a>}
-      {compact&&<button className="tc-primary" onClick={open}>View guided jump →</button>}
+
+
       {!compact&&(guide.stage==="complete"||guide.stage==="review")&&<button className="tc-secondary" onClick={next}>Start next cycle</button>}
    </div>
    {!compact&&<>

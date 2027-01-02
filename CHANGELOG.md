@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.16 — Cache-first decision companion
+
+- Centralize active refresh scheduling, restore account-scoped remembered snapshots and endpoint cache; retain session-only observations through MV3 suspension. Keep rolling rate-budget/backoff metadata through browser restart.
+- Cache-only subscription, accurate freshness, separated queue/permission status, redacted request counters and durable denial cooldowns.
+- Compact resource HUD, clear guided jump blockers, sortable inventory, SYM progress, stat balance, activity filters and chronological inbox. Preserve prior intelligence behind detail views.
+- All 18 native modules default to compact, opt-in expansion; require unchanged row/control geometry for exact-label badges. Global gym jump strip instead of unrelated stat warning.
+- Synthetic Chromium benchmarks and actual interaction tests; real installed/live acceptance remains required. No new gameplay actions, permissions, published release or merge.
+
 ## 1.0.0-rc.15 — Native page integration P0
 
 - Use current observed Torn menu URLs and preserve legacy aliases; Awards, Travel, Jobs/Company, Education, Missions and Points routes corrected.

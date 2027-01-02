@@ -21,8 +21,8 @@ export function nativeBadgeModel(kind:PageKind,core:Sections,extra:Sections,jump
  if(kind==="gym"){
   const direction=trainingDirection(extra,profile,now),gym=contextualGyms(extra,now).find(g=>g.current);
   // Exact stat heading only; no marking/clicking native buttons.
-  if(direction){const k=direction.stat,label=k[0].toUpperCase()+k.slice(1),stacked=jump.energy!==undefined&&jump.energy>=jump.energyTarget;
-   add("training:"+k,label,(stacked?jump.title: "Suggested stat")+" · "+n(direction.observed)+(gym?.stats[k]!==undefined?" · "+n(gym.stats[k])+" modifier":""),jump.detail+" "+direction.reason,"jump",{warn:stacked&&!jump.ready});
+  if(direction&&!(jump.energy!==undefined&&jump.energy>=jump.energyTarget)){const k=direction.stat,label=k[0].toUpperCase()+k.slice(1);
+   add("training:"+k,label,"Suggested",direction.reason+(gym?.stats[k]!==undefined?" · "+n(gym.stats[k])+" modifier":""),"training");
   }
  }else if(kind==="items"||kind==="market"){
   const owned=ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra));
@@ -34,7 +34,7 @@ export function nativeBadgeModel(kind:PageKind,core:Sections,extra:Sections,jump
    if(kind==="market"&&q&&plan.discretionary.available!==undefined)pieces.push("budget "+n(Math.min(q.quantity,Math.floor(plan.discretionary.available/q.price)))+" max");
    if(q&&kind==="market")pieces.push("5% fee break-even "+cash(Math.ceil(q.price/.95)));
    if(o?.quotedNet!==undefined&&!o.protected)pieces.push(cash(o.quotedNet)+" net listing proxy");
-   add("item:"+i.id,i.name,pieces.filter(Boolean).join(" · "),(o?.reason??"Owned amount unknown")+". "+plan.discretionary.reason+" Listing snapshot, not guaranteed sale or buy.","inventory",{itemId:i.id,warn:!!o?.protected});
+   add("item:"+i.id,i.name,o?(o.protected?"🔒 ":"")+"×"+n(o.quantity):s&&s.needed>0?"Need "+n(s.needed):"Quote",pieces.filter(Boolean).join(" · ")+". "+(o?.reason??"Owned amount unknown")+". "+plan.discretionary.reason+" Listing snapshot, not guaranteed sale or buy.","inventory",{itemId:i.id,warn:!!o?.protected});
   }
  }else if(kind==="stocks"){
   for(const s of stockPayoutCandidates(extra,core,now)){

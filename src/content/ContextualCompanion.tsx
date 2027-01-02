@@ -1,3 +1,4 @@
+import {jumpHeadline} from "./hud/Glance";
 import {toggleKeep,toggleWatch,MAX_KEEP,MAX_WATCH,type GoalProfile} from "../api/goal-profile";
 import {TradeReview} from "./hud/TradeReview";
 import {trainingDirection} from "../api/goal-intelligence";
@@ -53,7 +54,7 @@ export function useContextMount(enabled:boolean,modules?:Partial<Record<PageKind
    // injecting. A full tab refresh clears an orphan from an extension reload.
    if(document.getElementById(HOST_ID)){report({kind,reason:"duplicate-host"});return;}
    const host=document.createElement("div");host.id=HOST_ID;
-   host.style.cssText="display:block;min-width:0;max-width:100%;box-sizing:border-box;margin:8px 0 12px;position:relative;";
+   host.style.cssText="display:block;min-width:0;max-width:100%;box-sizing:border-box;margin:2px 0 4px;position:relative;";
    const shadow=host.attachShadow({mode:"closed"}),style=document.createElement("style"),root=document.createElement("div");
    style.textContent=css;shadow.append(style,root);
    // The host is a sibling of the verified title or app root.
@@ -87,8 +88,7 @@ function Row({row,open}:{row:ContextRow;open:Props["open"]}){
 const dollars=(x:number|undefined)=>x===undefined?"Unavailable":"$"+Math.round(x).toLocaleString("en-US");
 function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,autoSync,profile,profileReady,profileBusy,saveProfile}:{kind:"items"|"market";extra:Sections;core:Sections;now:number;jump:JumpGuide;quote:Props["quote"];quoteLoading?:number;routeItemId?:number;autoSync:boolean;profile:GoalProfile;profileReady:boolean;profileBusy:boolean;saveProfile:Props["saveProfile"]}){
  const [search,setSearch]=useState(""),[chosen,setChosen]=useState<number|undefined>(routeItemId),[message,setMessage]=useState("");
- const attempted=useRef<number|undefined>(undefined);
- useEffect(()=>{setChosen(routeItemId);setSearch("");setMessage("");attempted.current=undefined;},[routeItemId]);
+ useEffect(()=>{setChosen(routeItemId);setSearch("");setMessage("");},[routeItemId]);
  const minute=Math.floor(now/60_000);
  const inv=useMemo(()=>ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra)),[core,extra,minute,profile.keepIds]);
  const catalogue=useMemo(()=>marketCatalogue(extra,now),[extra,minute]);
@@ -101,11 +101,7 @@ function ItemLookup({kind,extra,core,now,jump,quote,quoteLoading,routeItemId,aut
  // One governed automatic quote attempt for the item the user opened.
  // Catalogue validation prevents arbitrary IDs. No background navigation.
  const routeItem=catalogue.find(i=>i.id===routeItemId);
- useEffect(()=>{
-  if(!autoSync||kind!=="market"||!routeItem||chosen!==routeItemId||q||quoteLoading!==undefined||attempted.current===routeItem.id||!activePage())return;
-  attempted.current=routeItem.id;
-  void quote(routeItem.id,true);
- },[autoSync,kind,routeItem?.id,chosen,routeItemId,q?.at,quoteLoading,minute]);
+
  const featured=jump.supplies.filter(s=>s.id!==undefined).slice(0,4).map(s=>({id:s.id!,name:s.name}));
  const defaults=[...featured,...inv.filter(i=>!i.protected).slice(0,4)].filter((item,index,all)=>all.findIndex(i=>i.id===item.id)===index).slice(0,5);
  const options=kind==="market"&&!search.trim()?defaults:matches.slice(0,8);
@@ -173,16 +169,31 @@ function TravelComparison({props}:{props:Props}){
  <small>Do not assume items will be available or sell. Personal travel method, perks, waiting time and current charges may differ. <a href={TRAVEL_REFERENCE} target="_blank" rel="noopener noreferrer">Published travel reference ↗</a></small></details>;
 }
 function Panel({kind,props,routeItemId}:{kind:PageKind;props:Props;routeItemId?:number}){
- const [collapsed,setCollapsed]=useState(props.compact===true);
- useEffect(()=>setCollapsed(props.compact===true),[props.compact]);
+ const [collapsed,setCollapsed]=useState(true);
+ useEffect(()=>{let live=true;void chrome.storage.local.get("tc:inline-expanded").then(v=>{if(live&&!props.compact)setCollapsed(v["tc:inline-expanded"]?.[kind]!==true);}).catch(()=>undefined);return()=>{live=false;};},[kind,props.compact]);
+ const toggle=()=>{const next=!collapsed;setCollapsed(next);void chrome.storage.local.get("tc:inline-expanded").then(v=>chrome.storage.local.set({"tc:inline-expanded":{...v["tc:inline-expanded"],[kind]:!next}})).catch(()=>undefined);};
  const model=useMemo(()=>contextModel(kind,props.core,props.extra,props.jump,props.queue,props.now,props.profile),[kind,props.core,props.extra,props.jump,props.queue,props.profile,Math.floor(props.now/5000)]);
  const selectedMarket=kind==="market"&&routeItemId!==undefined;
  const coverage=contextFreshness(kind,props.core,props.extra,props.now);
  const visibleRows=kind==="gym"?model.rows.filter(r=>r.id!=="gym"):selectedMarket?[]:model.rows.slice(0,2);
  const remaining=kind==="gym"||selectedMarket?[]:model.rows.slice(2);
  const lookup=<ItemLookup kind={kind==="items"?"items":"market"} extra={props.extra} core={props.core} now={props.now} jump={props.jump} quote={props.quote} quoteLoading={props.quoteLoading} routeItemId={routeItemId} autoSync={props.autoSync} profile={props.profile} profileReady={props.profileReady} profileBusy={props.profileBusy} saveProfile={props.saveProfile}/>;
- return <section className="tcx-panel" data-kind={kind} data-theme={props.theme??"dark"} aria-label={model.title}>
-   <header className="tcx-header"><div><Mark/><strong>{model.title}</strong><span className="tcx-source">Companion · API</span></div><div><button type="button" onClick={()=>props.open(model.view)}>Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button></div></header>
+ const value=(label:string)=>model.metrics.find(m=>m.label===label)?.value;
+ const row=model.rows[0];
+ const condensed=kind==="gym"?(props.jump.energy!==undefined&&props.jump.energy>=props.jump.energyTarget?"Stacked · ":"")+jumpHeadline(props.jump).title
+  :kind==="market"?selectedMarket?"Selected item · review quote":"Owned quantities & price review"
+  :kind==="awards"&&row?row.label+" · "+(row.value??"review")
+  :kind==="bank"&&value("Maturity")&&value("Maturity")!=="Unavailable"?"Bank maturity · "+value("Maturity")
+  :kind==="travel"&&value("Destination")&&value("Destination")!=="Unavailable"?value("Destination")+" · "+value("Arrival")
+  :kind==="racing"&&row?row.label+" · personal record"
+  :kind==="education"&&value("Current course")&&value("Current course")!=="Unavailable"?value("Current course")+" · "+(model.metrics.find(m=>m.label==="Current course")?.detail??"check course")
+  :kind==="company"&&value("Job points")&&value("Job points")!=="Unavailable"?value("Job points")+" job points · review perks"
+  :kind==="points"?model.notice??"Review refills"
+  :kind==="missions"||kind==="faction"?row?row.label+(row.value?" · "+row.value:""):model.notice??model.title
+  :kind==="hospital"||kind==="jail"?value("Personal status")+" · "+value("Expected release")
+  :model.notice??row?.label??model.title;
+ return <section className={"tcx-panel"+(collapsed?" tcx-inline-only":"")} data-kind={kind} data-theme={props.theme??"dark"} aria-label={model.title}>
+   <header className="tcx-header"><div><Mark/><strong title={collapsed?condensed:model.title}>{collapsed?(props.connected?condensed:"Connect Companion"):model.title}</strong>{!collapsed&&<span className="tcx-source">Companion · API</span>}</div><div>{collapsed&&kind==="gym"&&props.jump.url&&<a className="tcx-inline-action" href={props.jump.url} target="_blank" rel="noopener noreferrer">Review ↗</a>}<button type="button" onClick={()=>props.open(props.connected?model.view:"settings")} title="Open workspace">Details ↗</button><button type="button" aria-expanded={!collapsed} aria-controls="tcx-body" onClick={toggle}>{collapsed?"Expand":"Collapse"}</button></div></header>
    {!collapsed&&<div id="tcx-body" className="tcx-body">
     {!props.connected?<div className="tcx-notice"><div><strong>Connect your Torn account</strong><small>Read-only account guidance. Key entry stays in the extension workspace.</small></div><button type="button" className="tcx-primary" onClick={()=>props.open("settings")}>Connect securely</button></div>:<>
     {coverage.some(r=>r.state!=="fresh")&&<small role="status" className="tcx-coverage">{props.loading?"Syncing account. ":""}{coverageSummary(coverage)}. Unavailable observations are not assumed; check sync or open Details.</small>}
@@ -203,10 +214,16 @@ export function ContextualCompanion(props:Props){
  const {mount,status}=useContextMount(props.enabled,props.modules);
  const current=useRef(props);current.current=props;
  const automaticAttempts=useRef(new Map<number,number>());
- const requestQuote=async(id:number,automatic?:boolean)=>{if(automatic){if(!activePage())return false;const at=automaticAttempts.current.get(id);if(at!==undefined&&Date.now()-at<10*60_000)return false;automaticAttempts.current.set(id,Date.now());if(automaticAttempts.current.size>100)automaticAttempts.current.delete(automaticAttempts.current.keys().next().value!);}return current.current.quote(id,automatic);};
+ const requestQuote=async(id:number,automatic?:boolean)=>{if(automatic){if(!current.current.autoSync||current.current.quoteLoading!==undefined||!activePage())return false;const at=automaticAttempts.current.get(id);if(at!==undefined&&Date.now()-at<10*60_000)return false;automaticAttempts.current.set(id,Date.now());if(automaticAttempts.current.size>100)automaticAttempts.current.delete(automaticAttempts.current.keys().next().value!);}return current.current.quote(id,automatic);};
  const projection=useRef<{input:unknown[];rows:ReturnType<typeof nativeBadgeModel>}|undefined>(undefined);
  const [badge,setBadge]=useState<{kind?:PageKind;state:BadgeStatus}>({state:"waiting-panel"});
  const kind=mount?.kind,scope=mount?.placement.scope;
+ useEffect(()=>{
+   if(kind!=="market"||!props.connected||!props.autoSync||props.quoteLoading!==undefined||!mount?.itemId||!activePage())return;
+   const id=mount.itemId;if(!marketCatalogue(props.extra,props.now).some(i=>i.id===id)||contextualQuote(props.extra["quote:"+id],props.now))return;
+   void requestQuote(id,true);
+ },[kind,mount?.itemId,props.connected,props.autoSync,props.quoteLoading,props.extra,Math.floor(props.now/60000)]);
+
  useEffect(()=>{
    const publish=(state:BadgeStatus)=>setBadge(previous=>previous.kind===kind&&previous.state===state?previous:{kind,state});
    if(!kind||!scope){publish("waiting-panel");return;}

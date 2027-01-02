@@ -1,3 +1,14 @@
+# RC16 P0 cache and product acceptance (perform in normal installed browser)
+
+- [ ] Upgrade existing unpacked folder, Reload extension, reload Torn tabs; keep extension ID. Confirm one cache-only sync status icon and observed time.
+- [ ] With a remembered key, open HUD, workspace and three Torn tabs; note request budget/counters. Click workspace categories 20 times, close/reopen HUD, reload and restart browser. Fresh cached values appear immediately with unchanged observation times; only expired/missing selections should fetch. Check session-only connection does not persist after exit.
+- [ ] Offline/online, low budget and reduced scopes: valid cached values remain marked cached; deferred local queue is not a Torn rate limit; permission-denied endpoints do not storm. Compare upstream quote time against actual listings, never treat a stale listing as executable.
+- [ ] Stacked energy: verify no refill recommendation. With unavailable/unfunded supplies, compare actual blocker, budget and booster limit; inspect any suggested alternative. Do not consume items or train to test merely the interface.
+- [ ] All 18 native routes: home, gym, items, market, bank, stocks, awards, education, crimes, missions, faction, travel, museum, points, company, racing, hospital, jail. Direct load, reload, in-site navigation, resize, focus loss, light/dark, expand/collapse persistence, native control geometry and TornTools/CAT overlap. Unsafe layouts may intentionally omit row badges. Record module/mount/badge status from Settings without sending private data or API keys.
+- [ ] Test Chrome/Brave/Edge, real 125% zoom and keyboard focus. Verify narrow workspace, sort/search persistence, notification snooze/dismiss, and no Torn scroll leakage.
+
+Earlier live gates below remain mandatory.
+
 # Live-account acceptance gate — 1.0.0-rc.12
 
 Local fixtures are synthetic and do not establish that all permissions/response variations work on a particular account. Never share or copy an API key into a test report. Install the release in your normal Chrome profile and run:

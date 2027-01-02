@@ -287,7 +287,7 @@ export class AccountSync {
       let resume:string|undefined;
       for(const [key,read] of [...jobs.slice(start),...jobs.slice(0,start)]){
         const result=await safeRead(read);out[key]=result;
-        if(!resume&&(!result.ok&&result.errorCode===5||result.ok&&result.stale&&/budget|deferred|cooling down/i.test(result.warning??""))){resume=key;deferred=true;}
+        if(!resume&&["budget","rate-limit","offline","service"].includes(failureFrom(result)?.kind??"")){resume=key;deferred=true;}
       }
       if(resume)this.groupCursors.set(group,resume);else this.groupCursors.delete(group);
     };

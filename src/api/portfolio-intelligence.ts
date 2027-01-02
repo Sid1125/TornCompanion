@@ -28,7 +28,7 @@ export function ownedInventoryValues(extra:Sections,now=Date.now(),keepIds:reado
  const catalog=new Map((fresh(extra.itemCatalogue,now,48*3600_000)?catalogueRows(extra):[]).flatMap(r=>typeof r?.id==="number"?[[r.id,r]] as const:[])), museum=fresh(extra.museumCatalogue,now,48*3600_000)?museumIds(extra):undefined;
  const inventory=new Map<number,{name:string;category:string;quantity:number}>();
  for(const [key,section] of Object.entries(extra)){
-   if(!key.startsWith("inventory:")||!fresh(section,now,30*60_000)||rec(section.data)?.schemaRecognised!==true||rec(section.data)?.truncated===true)continue;
+   if(!key.startsWith("inventory:")||!fresh(section,now,15*60_000)||rec(section.data)?.schemaRecognised!==true||rec(section.data)?.truncated===true)continue;
    for(const row of summarizeInventory(section.data)){
      if(!row.id||row.quantity===undefined||!Number.isSafeInteger(row.quantity)||row.quantity<=0)continue;
      const prior=inventory.get(row.id),category=key.slice(10);
@@ -39,7 +39,7 @@ export function ownedInventoryValues(extra:Sections,now=Date.now(),keepIds:reado
    const c=catalog.get(id);const tradable=c?.is_tradable===true&&c?.is_masked!==true;
    const val=rec(c?.value), price=num(val?.market_price),q=extra["quote:"+id],quote=body(q) as MarketPriceSummary|undefined;
    const quoteTime=quote?.cacheTimestamp!==undefined?quote.cacheTimestamp*1000:undefined;
-   const validQuote=fresh(q,now,30*60_000)&&quoteTime!==undefined&&quoteTime<=now&&now-quoteTime<=75*60_000&&(quote?.lowestListingPrice??0)>0;
+   const validQuote=fresh(q,now,15*60_000)&&quoteTime!==undefined&&quoteTime<=now&&now-quoteTime<=75*60_000&&(quote?.lowestListingPrice??0)>0;
    const shop=Array.isArray(val?.shops)?Math.max(0,...val.shops.map(s=>{const o=rec(s);return o?.country==="Torn"?(num(o.sell_price)??0):0;})):0;
    const protection=keep.has(id)||required.has(id)||!tradable||!safeCategories.has(item.category)||!!findVerifiedHappyItem(item.name)||!museum||museum.has(id);
    const reason=keep.has(id)?"Personal keep list":required.has(id)?"Observed own organized-crime requirement":!tradable?"Tradeability unavailable or restricted":!safeCategories.has(item.category)||findVerifiedHappyItem(item.name)?"Consumable or non-trade category":!museum?"Museum catalogue unavailable":museum.has(id)?"Collection material":"Reviewable personal stock";
@@ -82,7 +82,7 @@ export function stockPayoutCandidates(extra:Sections,core:Sections,now=Date.now(
    let cycleNet=parsed?.cash;
    if(parsed?.itemId&&parsed.quantity){
      const q=extra["quote:"+parsed.itemId],v=body(q) as MarketPriceSummary|undefined,at=v?.cacheTimestamp===undefined?undefined:v.cacheTimestamp*1000;
-     if(fresh(q,now,30*60_000)&&at!==undefined&&at<=now&&now-at<=75*60_000&&(v?.lowestListingPrice??0)>0&&(v?.lowestListingQuantity??0)>0)cycleNet=Math.floor(v!.lowestListingPrice!*parsed.quantity*(1-tax));
+     if(fresh(q,now,15*60_000)&&at!==undefined&&at<=now&&now-at<=75*60_000&&(v?.lowestListingPrice??0)>0&&(v?.lowestListingQuantity??0)>0)cycleNet=Math.floor(v!.lowestListingPrice!*parsed.quantity*(1-tax));
    }
    return [{id,name:String(d?.acronym??d?.name??"Stock"),benefit:bonus.description,capital,remainingShares,ownedShares:shares,totalTargetShares:shares+remainingShares,incrementShares:base*2**blocks,days,cycleNet,annualYield:cycleNet!==undefined?cycleNet/days*365/(base*2**blocks*p)*100:undefined,walletGap:wallet!==undefined?Math.max(0,capital-wallet):undefined,priceAt}];
  }).sort((a,b)=>(b.annualYield??-1)-(a.annualYield??-1)||a.capital-b.capital);

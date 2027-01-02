@@ -106,7 +106,7 @@ export function travelScenarios(core:Sections,extra:Sections,jump:JumpGuide,queu
  for(const raw of cat){
   const item=rec(raw),id=num(item?.id),val=rec(item?.value);
   if(!id||typeof item?.name!=="string"||item.is_tradable!==true||!["Flower","Plushie"].includes(String(item.type))||!Array.isArray(val?.shops))continue;
-  const r=extra["quote:"+id];if(!fresh(r,now,30*MIN))continue;
+  const r=extra["quote:"+id];if(!fresh(r,now,15*MIN))continue;
   const quote=body(r) as MarketPriceSummary,at=quote?.cacheTimestamp===undefined?undefined:quote.cacheTimestamp*1000,price=quote?.lowestListingPrice;
   if(!at||at>now+5000||now-at>75*MIN||price===undefined||price<=0||!quote.lowestListingQuantity)continue;
   for(const rawShop of val.shops){

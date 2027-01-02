@@ -38,11 +38,11 @@ function labelOf(el:HTMLElement,stockName:boolean){
 }
 type Target={anchor:HTMLElement;position:"afterend"|"beforeend";parent:HTMLElement};
 function targetFor(el:HTMLElement,row:HTMLElement,kind:PageKind):Target|undefined{
- let anchor=el,position:Target["position"]="afterend";
+ let anchor=el,position:Target["position"]="beforeend";
  if(el instanceof HTMLTableCellElement)position="beforeend";
  // Real gym title sits beside a native value in a flex row; use the outer
  // title block only if its containing stat row can safely grow vertically.
- else if(kind==="gym"&&el.matches('h3[class^="title___"]')&&el.parentElement?.matches('[class^="propertyTitle___"]'))anchor=el.parentElement;
+ else if(kind==="gym"&&el.matches('h3[class^="title___"]')&&el.parentElement?.matches('[class^="propertyTitle___"]'))anchor=el;
  // Avoid adding another direct stock cell to the horizontal price grid.
  else if(kind==="stocks"&&el.matches('[class^="nameContainer___"]'))position="beforeend";
  const parent=position==="beforeend"?anchor:anchor.parentElement;
@@ -53,7 +53,7 @@ function targetFor(el:HTMLElement,row:HTMLElement,kind:PageKind):Target|undefine
 }
 export function mountNativeBadges(kind:PageKind,scope:HTMLElement,read:()=>NativeBadge[],open:(view:ContextView)=>void,theme:()=>CompanionTheme=()=>"dark",report:(state:BadgeStatus)=>void=()=>{}){
  if(panelOnly.has(kind)){report("panel-only");return;}
- let stopped=false,timer:number|undefined;const items=new Map<HTMLElement,{host:HTMLSpanElement;row:NativeBadge;text:HTMLElement;button:HTMLButtonElement}>();
+ let stopped=false,timer:number|undefined;const rejected=new WeakMap<HTMLElement,string>();const items=new Map<HTMLElement,{host:HTMLSpanElement;row:NativeBadge;text:HTMLElement;button:HTMLButtonElement}>();
  function clear(){for(const x of items.values())x.host.remove();items.clear();}
  function active(){return !stopped&&scope.isConnected&&activePage()&&pageKind(location.href)===kind;}
  function update(){
@@ -88,15 +88,27 @@ export function mountNativeBadges(kind:PageKind,scope:HTMLElement,read:()=>Nativ
   for(const [el,item] of items){const wanted=desired.get(el);if(!wanted||!item.host.isConnected||item.host.parentElement!==wanted.target.parent||item.row.id!==wanted.m.id){item.host.remove();items.delete(el);}}
   for(const [el,{m,target}] of desired){
    const existing=items.get(el);
-   if(existing){existing.text.parentElement?.setAttribute("data-theme",theme());existing.text.parentElement?.classList.toggle("warn",!!m.warn);if(existing.row.text!==m.text||existing.row.detail!==m.detail){existing.text.textContent=m.text;existing.button.title=m.detail;existing.button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);existing.row=m;}continue;}
+   if(existing){existing.text.parentElement?.setAttribute("data-theme",theme());existing.text.parentElement?.classList.toggle("warn",!!m.warn);if(existing.row.text!==m.text||existing.row.detail!==m.detail){existing.host.remove();items.delete(el);schedule();continue;}continue;}
    if(!active())break;
-   const host=document.createElement("span");host.setAttribute(marker,"");host.style.cssText="display:block;max-width:100%;min-width:0;box-sizing:border-box;margin:3px 0 4px;position:static;";
+   const sig=m.id+"|"+m.text+"|"+el.clientWidth+"|"+innerWidth;if(rejected.get(el)===sig){unsafe=true;continue;}
+   const host=document.createElement("span");host.setAttribute(marker,"");host.style.cssText="display:inline-block;vertical-align:middle;white-space:nowrap;margin-inline-start:4px;font:inherit;position:static;height:12px;line-height:12px;";
    const shadow=host.attachShadow({mode:"closed"}),style=document.createElement("style"),wrap=document.createElement("span"),text=document.createElement("span"),button=document.createElement("button");
-   style.textContent=themeCss+":host{all:initial;display:block;max-width:100%}.tc-native{display:inline-flex;max-width:100%;box-sizing:border-box;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 8px;border:0;border-bottom:1px solid var(--tc-line);background:var(--tc-bg);color:var(--tc-text);font:12px/1.4 var(--tc-font);border-radius:0;overflow-wrap:anywhere}.tc-native.warn{color:var(--tc-warn)}button{font:inherit;font-weight:650;color:var(--tc-link);background:none;border:0;padding:2px 4px;cursor:pointer;border-radius:3px}button:focus-visible{outline:2px solid var(--tc-focus);outline-offset:1px}";
-   wrap.className="tc-native"+(m.warn?" warn":"");wrap.setAttribute("data-theme",theme());text.textContent=m.text;button.type="button";button.textContent="Companion ↗";button.title=m.detail;button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.detail);
+   style.textContent=themeCss+":host{all:initial;display:inline-block;white-space:nowrap;vertical-align:middle;height:12px;line-height:12px}.tc-native{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font:11px/12px var(--tc-font);color:var(--tc-link)}.tc-native.warn{color:var(--tc-warn)}button{font:inherit;font-weight:650;color:inherit;background:none;border:0;padding:0;line-height:12px;cursor:pointer}button:focus-visible{outline:2px solid var(--tc-focus);outline-offset:1px}";
+   wrap.className="tc-native"+(m.warn?" warn":"");wrap.setAttribute("data-theme",theme());text.textContent="";button.type="button";button.textContent=m.text.length<=16?m.text:"↗";button.title=m.text+" · "+m.detail;button.setAttribute("aria-label","Review "+m.label+" in Companion. "+m.text+" · "+m.detail);
    for(const type of ["click","pointerdown","pointerup","keydown","keyup"])host.addEventListener(type,e=>e.stopPropagation());button.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();if(active())open(m.view);});
    wrap.append(text,button);shadow.append(style,wrap);
+   const row=el.closest<HTMLElement>(ROW)!;
+   const before=row.getBoundingClientRect(),labelBefore=el.getBoundingClientRect();
+   const nativeElements=Array.from(row.querySelectorAll<HTMLElement>("img,button,input,a,[class*=price],[class*=Price]")).filter(x=>!x.contains(el)&&!el.contains(x));
+   const nativeRects=nativeElements.map(x=>x.getBoundingClientRect());
    target.anchor.insertAdjacentElement(target.position,host);
+   const after=row.getBoundingClientRect(),labelAfter=el.getBoundingClientRect(),badge=host.getBoundingClientRect();
+   // Fail closed rather than changing card/column size or overlapping price/images.
+   // A badge must fit inside the existing label and preserve the row geometry.
+   const changed=Math.abs(before.height-after.height)>1||Math.abs(before.width-after.width)>1||Math.abs(before.top-after.top)>1||Math.abs(labelBefore.height-labelAfter.height)>1;
+   const clipped=badge.right>labelAfter.right+1||badge.bottom>labelAfter.bottom+2||badge.left<labelAfter.left-1||badge.width<=0||(el.clientWidth>0&&el.scrollWidth>el.clientWidth+1);
+   const intersects=nativeElements.some((x,i)=>{const r=x.getBoundingClientRect(),b=nativeRects[i];return r.width>0&&r.height>0&&(badge.left<r.right&&badge.right>r.left&&badge.top<r.bottom&&badge.bottom>r.top||Math.abs(r.left-b.left)>1||Math.abs(r.top-b.top)>1||Math.abs(r.width-b.width)>1||Math.abs(r.height-b.height)>1);});
+   if(changed||clipped||intersects){host.remove();rejected.set(el,sig);unsafe=true;continue;}
    items.set(el,{host,row:m,text,button});
   }
   report(items.size?"attached":ambiguous?"ambiguous":unsafe?"unsafe-row":"no-match");
@@ -105,8 +117,9 @@ export function mountNativeBadges(kind:PageKind,scope:HTMLElement,read:()=>Nativ
  const observer=new MutationObserver(records=>{if(records.some(r=>!Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n instanceof Element&&n.hasAttribute(marker))))schedule();});
  observer.observe(scope,{childList:true,subtree:true});
  const onBlur=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;clear();report("inactive");};
- window.addEventListener("scroll",schedule,{passive:true});window.addEventListener("resize",schedule);window.addEventListener("focus",schedule);window.addEventListener("blur",onBlur);
+ const onResize=()=>{clear();schedule();};
+ window.addEventListener("scroll",schedule,{passive:true});window.addEventListener("resize",onResize);window.addEventListener("focus",schedule);window.addEventListener("blur",onBlur);
  document.addEventListener("visibilitychange",schedule);window.addEventListener("popstate",schedule);window.addEventListener("hashchange",schedule);
  const tick=window.setInterval(()=>{if(activePage())schedule();},1000);schedule();
- return ()=>{stopped=true;onBlur();observer.disconnect();clearInterval(tick);window.removeEventListener("scroll",schedule);window.removeEventListener("resize",schedule);window.removeEventListener("focus",schedule);window.removeEventListener("blur",onBlur);document.removeEventListener("visibilitychange",schedule);window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);};
+ return ()=>{stopped=true;onBlur();observer.disconnect();clearInterval(tick);window.removeEventListener("scroll",schedule);window.removeEventListener("resize",onResize);window.removeEventListener("focus",schedule);window.removeEventListener("blur",onBlur);document.removeEventListener("visibilitychange",schedule);window.removeEventListener("popstate",schedule);window.removeEventListener("hashchange",schedule);};
 }

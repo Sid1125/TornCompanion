@@ -1,6 +1,6 @@
-# Torn Companion — Intelligent Companion v1.0 RC15
+# Torn Companion — Intelligent Companion v1.0 RC16
 
-RC15 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
+RC16 is a preview, not an approved public v1.0. Upgrade the existing unpacked directory; no store submission, tag or merge is implied. Keep your API key private.
 
 
 A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD and full extension workspace share one responsive neutral, compact desktop-tool interface with light and native-match settings, designed to answer “what should I do next?” without repeated forms or refreshes.
@@ -10,6 +10,14 @@ A local-first, read-only Chrome MV3 companion for Torn. The compact in-game HUD 
 Download the packaged extension ZIP from the preview branch's CI artifact (or build from source), extract it, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** on the extracted folder containing `manifest.json`. Open Torn and click the Companion pill. Click the toolbar icon to open the extension workspace and connect a key. The key is entered only there, not in the Torn page.
 
 This is **1.0.0-rc.15**, pending live-account acceptance, not a general production certification. See [installation](docs/INSTALL.md) and [acceptance checklist](docs/REAL_ACCOUNT_TEST_PLAN.md).
+
+## What's new in RC16 — cache-first product preview
+
+- Shared worker-owned observations: opening another surface or changing workspace categories reads a cache-only snapshot, not a blanket account refresh. Remembered connections retain observations in private extension IndexedDB across worker/browser restarts. Session-only connections retain observations across worker suspension, not browser exit.
+- Compact 390px-wide HUD, resource and cooldown register, precise current jump blocker, brief priority/alerts, optional detailed tools; sortable owned inventory, goal progress, separate activity views and inbox filters.
+- All 18 native modules use a small collapsed context strip by default. Expand explicitly; safe exact-label badges must fit without moving existing native controls or resizing rows. Structural matching stays foreground-only.
+- Sync icon opens freshness, queue, permission and actual request counters. Recent listing snapshots are not live prices. Torn may independently cache listings; cached or unavailable evidence cannot authorize a jump.
+- See [RC16 validation and cache design](docs/RC16_CACHE_AND_PRODUCT_REVIEW.md) for measured comparison and remaining live gates. No additional browser permissions or automated gameplay.
 
 ## What changed in RC15 — release-blocking native integration repair
 
@@ -78,7 +86,7 @@ This is **1.0.0-rc.15**, pending live-account acceptance, not a general producti
 
 **In-page Companion:** visit supported Torn menus and the extension inserts a compact, collapsible API-backed panel beside the native page heading. The existing HUD and workspace remain available. Gym shows stacked-energy guidance, observed stat balance and a comparison of unlocked gym modifiers. Inventory shows needed/protected/reviewable items, and Item Market automatically recognizes a valid selected-item URL and checks its API quote if necessary (subject to automatic sync and the shared request governor). Bank, stocks, awards, education, crimes, missions, own faction, travel, museum, points, job and Home have tailored read-only guidance.
 
-No gameplay page text, forms, item rows, account data, requests or websockets are extracted. The only DOM inspection selects a structural insertion point; the public URL selects the context. No native game controls are replaced or activated. The panel is isolated in a closed shadow root and follows page navigation/replacement without hooking Torn internals. Turn it off at **Settings → Show companion inside supported Torn pages** or collapse an individual panel. Automatic selected-item quotes are one attempt per selection, preserve five calls of budget headroom, use the existing 15-minute cache, and stop when global auto-sync is off. Links open manually.
+No gameplay forms, account payloads, requests or WebSockets are extracted. Foreground-only structural and exact visible-label matching positions a local badge using already authorized data; the public URL selects the context. The native text is not persisted or sent to the worker. No native game controls are replaced or activated. The panel is isolated in a closed shadow root and follows page navigation/replacement without hooking Torn internals. Turn it off at **Settings → Show companion inside supported Torn pages** or collapse an individual panel. Automatic selected-item quotes are one attempt per selection, preserve five calls of budget headroom, use the existing 15-minute cache, and stop when global auto-sync is off. Links open manually.
 
 ## Prior action-first improvements (RC6)
 

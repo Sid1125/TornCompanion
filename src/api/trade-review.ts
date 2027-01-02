@@ -24,7 +24,7 @@ export function reviewTrade(core:Sections,extra:Sections,jump:JumpGuide,profile:
  const item=rows[0],value=rec(item.value);result.name=item.name as string;
  const section=extra["quote:"+itemId],quote=body(section) as MarketPriceSummary|undefined;
  const at=quote?.cacheTimestamp===undefined?undefined:quote.cacheTimestamp*1000,price=integer(quote?.lowestListingPrice),depth=integer(quote?.lowestListingQuantity);
- if(fresh(section,now,30*MIN)&&at!==undefined&&at<=now&&now-at<=75*MIN&&price&&depth)result.quote={price,quantity:depth,at};
+ if(fresh(section,now,15*MIN)&&at!==undefined&&at<=now&&now-at<=75*MIN&&price&&depth)result.quote={price,quantity:depth,at};
  const shops=Array.isArray(value?.shops)?value.shops.map(rec).filter(s=>s?.country==="Torn"):[];
  const buys=shops.flatMap(s=>integer(s?.buy_price)??[]),sells=shops.flatMap(s=>integer(s?.sell_price)??[]);
  result.shopBuy=buys.length?Math.min(...buys):undefined;result.shopSell=sells.length?Math.max(...sells):undefined;

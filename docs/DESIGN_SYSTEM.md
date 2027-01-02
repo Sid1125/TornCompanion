@@ -1,3 +1,7 @@
+# RC16 product layout update
+
+The design continues the RC14 neutral token system, with original compact line icons and data-first primitives rather than copied game/third-party art. The default HUD is a resource register, next decision, brief jump status and relevant reminders/links. Inventory uses actual aligned sortable rows; the workspace keeps detailed intelligence behind context-specific sections. Native adapters start collapsed and fail closed for overlapping or resizing inline matches. Prior themes, scroll isolation and preference controls remain. Legacy analytical styles remain in use; the CSS is not yet a wholly consolidated from-scratch system.
+
 # Companion visual system — RC14
 
 RC14 responds to feedback that RC13 still looked AI-generated. Visual patterns are not reliable proof of how a design was made; they are useful critique heuristics. We chose a mature, compact desktop-tool direction rather than a dashboard template. The design is original.

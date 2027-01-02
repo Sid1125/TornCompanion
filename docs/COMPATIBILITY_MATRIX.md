@@ -1,3 +1,9 @@
+# RC16 additions
+
+See [RC16 product and cache review](RC16_CACHE_AND_PRODUCT_REVIEW.md) for current validation counts, actual tested surface types and page-by-page matrix. The production worker was exercised in Chromium with intercepted API and simulated extension runtime, including remembered worker/session recreation and concurrent sender roles. Actual production UI clicks and HUD reopening were measured separately using the fixture bridge. Full Chrome installation launch failed before registration on OS process-singleton socket restriction. No genuine installed/live/third-party coexistence acceptance claim.
+
+---
+
 # RC15 compatibility and acceptance matrix
 
 No installed or live account validation is claimed by a fixture. RC15 additionally inspected real page structures and prior-extension host presence in the connected Brave session. This is baseline evidence only; RC15 has not yet been installed into that live profile. All included fixtures use synthetic account data, intercept network responses, and do not perform gameplay actions.

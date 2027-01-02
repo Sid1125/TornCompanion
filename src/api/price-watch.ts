@@ -14,7 +14,7 @@ export function watchObservations(core:Sections,extra:Sections,jump:JumpGuide,p:
  return p.watch.map(w=>{
   const name=catalog.find(i=>i.id===w.id)?.name,base={id:w.id,name:name??"Item #"+w.id,threshold:w.buyBelow};
   const q=extra["quote:"+w.id],v=body(q) as MarketPriceSummary|undefined,at=v?.cacheTimestamp===undefined?undefined:v.cacheTimestamp*1000;
-  if(!name||!fresh(q,now,30*MIN)||at===undefined||at>now+5000||now-at>75*MIN||!(v?.lowestListingPrice!>0)||!(v?.lowestListingQuantity!>0))return {...base,state:"unknown",detail:"Recent catalogue and quantity-verified quote required."};
+  if(!name||!fresh(q,now,15*MIN)||at===undefined||at>now+5000||now-at>75*MIN||!(v?.lowestListingPrice!>0)||!(v?.lowestListingQuantity!>0))return {...base,state:"unknown",detail:"Recent catalogue and quantity-verified quote required."};
   const observed={...base,price:v!.lowestListingPrice,quantity:v!.lowestListingQuantity,at};
   if(w.buyBelow===undefined)return {...observed,state:"tracking",detail:"Tracking price; no alert threshold set."};
   if(v!.lowestListingPrice!>w.buyBelow)return {...observed,state:"above",detail:"Above your saved threshold."};

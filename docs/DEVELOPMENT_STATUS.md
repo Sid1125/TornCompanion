@@ -1,3 +1,9 @@
+# RC16 product UX and durable shared cache — 2027-01-02
+
+Continues RC15 `c034b2780d776e257767a0ec02f467ba0f2f5ef6`. See [RC16 cache and product review](RC16_CACHE_AND_PRODUCT_REVIEW.md) for exact architecture, measurements, 18-page fixture matrix, limitations and acceptance gates. Shared private worker snapshots, compact resource/action HUD, guided blocker reasons, inventory ledger, focused workspace sections, native collapsed strips and fail-closed badges implemented; earlier features and roadmap preserved. Same-scenario intercepted requests 100 to 50, restart 50 to zero, cold first action not faster in the single UI benchmark. 220 unit tests and 95 responsive/109 contextual/147 native-layout/65 design/33 badge/16 intelligence-worker checks and browser worker/cache fixtures passed. Typecheck/build/audits passed; ZIP reproducible. Actual unpacked Chrome startup blocked by OS socket restriction and RC16 live acceptance remains outstanding. No final release.
+
+---
+
 # RC15 native integration release-blocker pass — 2027-01-02
 
 Continues RC14 `03d7add53157147b7c5d96e05e46571dab3a5c1d` on intelligent-companion-preview. The prior live Brave/Torn session was inspected read-only across all 18 supported pages; exact installed prior version was unknown. RC13 and RC14 source share the obsolete routes/strict title selector. Awards remained absent even after reload. See the [native integration audit](NATIVE_INTEGRATION_AUDIT.md) for the page-by-page matrix, current live structural boundaries, and exact reasons. The four reported failures and additional modern routes have been addressed in code; **live P0 acceptance remains open**.

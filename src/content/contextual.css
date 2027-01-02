@@ -49,3 +49,14 @@ footer{font-size:11px;color:var(--tc-muted)}
 @media(max-width:500px){.tcx-header,.tcx-body{padding:7px}.tcx-source{display:none}.tcx-row-end{max-width:100px}button{min-height:34px}.tcx-panel[data-kind=gym] .tcx-rows{grid-template-columns:repeat(2,minmax(0,1fr))}.tcx-panel[data-kind=gym] .tcx-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.tcx-panel[data-kind=gym] .tcx-metric{padding:5px}.tcx-panel[data-kind=gym] .tcx-metric strong{font-size:13px}}
 
 .tcx-coverage{display:block;color:var(--tc-muted);border-bottom:1px solid var(--tc-line);padding:0 0 6px;line-height:1.4;overflow-wrap:anywhere}
+/* Default native presence occupies a single utility line. Expanded report is
+   explicitly opt-in per page; the verified adapter remains outside React. */
+.tcx-inline-only{background:transparent;border:0}
+.tcx-inline-only .tcx-header{padding:1px 4px;min-height:27px;gap:4px 8px;border:0}
+.tcx-inline-only .tcx-header>div{gap:4px;flex-wrap:nowrap}
+.tcx-inline-only .tcx-header>div:first-child{flex:1;overflow:hidden}
+.tcx-inline-only .tc-mark{width:18px;height:18px}
+.tcx-inline-only .tc-mark svg{width:15px;height:15px}
+.tcx-inline-only .tcx-header strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tcx-inline-only button,.tcx-inline-only a{font-size:11px;white-space:nowrap;min-height:24px;padding:2px 5px;border:0}
+.tcx-inline-only button:focus-visible{outline-offset:0}

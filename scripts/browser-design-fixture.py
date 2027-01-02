@@ -18,6 +18,10 @@ with sync_playwright() as pw:
       p.get_by_text("FixturePlayer · Level 75").wait_for();p.get_by_text("Prepare Xanax",exact=True).first.wait_for()
       timings.append({"width":w,"firstActionMs":round((time.perf_counter()-start)*1000)})
       b.check_layout(p,f"workspace {w}");checks+=1
+      p.get_by_role("button",name="Sync status and diagnostics").click()
+      p.get_by_role("button",name="Sync / retry").wait_for()
+      p.get_by_text("Sync health",exact=True).wait_for()
+      p.get_by_role("button",name="Sync status and diagnostics").click();checks+=1
       p.screenshot(path=str(out/f"workspace-{w}-dark.png"),animations="disabled")
       # Verify the action-first reading order and that neutral section rules do
       # not turn ordinary information back into nested filled cards.
@@ -27,13 +31,14 @@ with sync_playwright() as pw:
       support=home.locator(".tc-home-support").bounding_box()
       assert decision["y"]<agenda["y"],(w,decision,agenda)
       if w>960:
-        assert support["x"]>=decision["x"]+decision["width"],(w,decision,support)
+        assert support["x"]>=decision["x"]+decision["width"]-1 or support["y"]>=decision["y"]+decision["height"]-1,(w,decision,support)
       else:
         assert support["y"]>=decision["y"]+decision["height"]-1,(w,decision,support)
-      assert home.locator(".tc-next-card").evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
-      assert home.locator(".tc-action-ledger").evaluate("(el)=>getComputedStyle(el).borderRadius")=="0px"
-      assert home.locator(".tc-jump-guide").evaluate("(el)=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
+      assert home.get_by_role("progressbar").count()==4
+      assert home.locator(".tc-glance-decision").count()>=1
+      home.get_by_text("Full action queue & evidence",exact=True).click()
       assert home.get_by_role("list",name="Action queue").get_by_role("listitem").count()>0
+      home.get_by_text("Full action queue & evidence",exact=True).click()
       checks+=3
 
       p.keyboard.press("Control+k")
@@ -76,9 +81,10 @@ with sync_playwright() as pw:
       if w>=1366:
         panel=p.locator(".tc-panel").bounding_box();cat=p.locator("body > aside").bounding_box()
         assert panel["y"]>=cat["y"]+cat["height"],("Overlay overlap",w,panel,cat)
-        alert=p.locator(".tc-alert-preview").bounding_box()
+        alert=p.locator(".tc-glance-alerts").bounding_box()
         # 768px high has less space; require the alert header visible, full row at 900+.
-        assert alert["y"]+(alert["height"] if h>=900 else 28)<=panel["y"]+panel["height"]+1,("Alert preview",w,alert,panel)
+        assert panel["height"]<=481 and panel["width"]<=391,(w,panel)
+        assert p.locator(".tc-glance-decision").first.bounding_box()["y"]<=panel["y"]+panel["height"],(w,panel)
         checks+=1
       p.screenshot(path=str(out/f"hud-{w}.png"),animations="disabled")
       ctx.close()

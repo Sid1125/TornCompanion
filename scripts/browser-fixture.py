@@ -18,7 +18,7 @@ js=r"""
  const fixtures = FIXTURES, defaults = SETTINGS;
  const realNow=Date.now.bind(Date), started=realNow(); Date.now=()=>FIXTURE_NOW+(realNow()-started);
  const store = {}, listeners=[];
- let connected=true, settings=defaults, calls=[], profile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,protectGoals:true,keepIds:[],watch:[]};
+ let delaySnapshot=0; let connected=true, settings=defaults, calls=[], profile={revision:0,focus:"balanced",training:"balanced",cashFloor:0,protectGoals:true,keepIds:[],watch:[]};
  let activeAlerts={jump:{id:'jump',label:'Check Happy Jump preparation',dueAt:Date.now(),event:'jump:fixture',ready:false,url:'https://www.torn.com/item.php'},'education:completion':{id:'education:completion',label:'Education completion',dueAt:Date.now()+3600000,event:'test',ready:false,url:'https://www.torn.com/education.php'}};
  const success=(data)=>({ok:true,data,updatedAt:Date.now(),stale:false});
  const inv=(category)=>{const payload=fixtures['user/inventory?cat='+category]?.inventory??{items:[]};return success({inventory:payload.items.filter(i=>!i.equipped&&!i.faction_owned).map(i=>({id:i.id,name:i.name,quantity:i.amount,category})),schemaRecognised:true,truncated:false,pagesFetched:1,timestamp:payload.timestamp});};
@@ -46,7 +46,8 @@ js=r"""
  globalThis.chrome={runtime:{sendMessage:async m=>{
    calls.push(m.type);
    switch(m.type){
-    case 'COMPANION_GET_STATUS':return {ok:true,connected,lease:"fixture-lease",settings,profile:connected?profile:undefined,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};
+    case 'COMPANION_SNAPSHOT':
+    case 'COMPANION_GET_STATUS':{const answer={ok:true,connected,lease:"fixture-lease",settings,profile:connected?profile:undefined,snapshot:connected?{core,extras:extra,updatedAt:core.bars.updatedAt}:undefined,reminders:activeAlerts,health:{used:22,budget:55,blockedUntil:0,core:{bars:{ok:true,updatedAt:Date.now()}},extras:{education:{ok:true,updatedAt:Date.now()}}}};const delay=delaySnapshot;delaySnapshot=0;if(delay)await new Promise(r=>setTimeout(r,delay));return answer;}
     case 'COMPANION_REFRESH':return {ok:true,lease:"fixture-lease",data:core,updatedAt:core.bars.updatedAt};
     case 'COMPANION_ACCOUNT_SYNC':return {ok:true,connected,lease:"fixture-lease",data:extra};
     case 'COMPANION_INVENTORY':return inv(m.category);
@@ -61,7 +62,7 @@ js=r"""
     default:return {ok:true};
    }
  }},storage:{local:storage,sync:storage,onChanged:{addListener:l=>listeners.push(l),removeListener:l=>{const i=listeners.indexOf(l);if(i>=0)listeners.splice(i,1);}}}};
- globalThis.__fixtureCalls=calls;
+ globalThis.__fixtureCalls=calls;globalThis.__delaySnapshot=(ms)=>{delaySnapshot=ms;document.dispatchEvent(new Event("visibilitychange"));};
  globalThis.__fixtureState=(mode)=>{
    if(mode==="offline"){core.bars={ok:false,error:"Torn API unreachable",updatedAt:Date.now()};return;}
    if(mode==="partial"){extra.activityToday.data.coverage[1].available=false;return;}
@@ -88,7 +89,7 @@ js=r"""
  const attach=Element.prototype.attachShadow;
  Element.prototype.attachShadow=function(options){return attach.call(this,this.id==='torn-companion-root'?{...options,mode:'open'}:options);};
 })();
-""".replace('FIXTURES',json.dumps(F)).replace('SETTINGS',json.dumps(SETTINGS)).replace('FIXTURE_NOW',str(now*1000))
+""".replace('FIXTURES',json.dumps(F)).replace('SETTINGS',json.dumps(SETTINGS),1).replace('FIXTURE_NOW',str(now*1000))
 def route_handler(route):
     from urllib.parse import urlsplit
     u=urlsplit(route.request.url)
@@ -129,36 +130,36 @@ def main():
                 page.set_default_timeout(6500);page.goto(url)
                 if mode=='hud':page.locator('.tc-pill').click()
                 page.get_by_text('FixturePlayer · Level 75').wait_for()
-                page.get_by_role('heading',name='Your next action').wait_for()
+                page.get_by_role('heading',name='Next action').wait_for()
                 page.get_by_text('Prepare Xanax',exact=True).first.wait_for()
-                assert 'COMPANION_ACCOUNT_SYNC' in page.evaluate('globalThis.__fixtureCalls')
+                assert 'COMPANION_SNAPSHOT' in page.evaluate('globalThis.__fixtureCalls')
                 check_layout(page,mode+' Home '+str(w));checks+=1
                 page.screenshot(path=str(out/f'{mode}-{w}-home.png'))
                 if mode=="hud" and w>=741 and h>=760:
                     panel=page.locator(".tc-panel").bounding_box()
                     cat=page.locator("body > aside").bounding_box()
                     assert panel["y"]>=cat["y"]+cat["height"],("CAT overlap",panel,cat)
-                    alert=page.locator(".tc-alert-preview").bounding_box()
-                    assert alert["y"]+alert["height"]<=panel["y"]+panel["height"]+1,("Alert preview below fold",alert,panel)
-                quick=page.get_by_text("Quick navigation",exact=True)
-                quick.focus();page.keyboard.press("Enter")
-                page.get_by_role("searchbox",name="Find a Torn menu").fill("racing")
-                racing=page.get_by_role("link",name="Racing ↗",exact=True)
-                assert racing.get_attribute("href")=="https://www.torn.com/page.php?sid=racing"
-                assert racing.get_attribute("target")=="_blank"
-                quick.click()
-                page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=1
-                # Focus is one click, persisted through the worker and restored here.
-                page.get_by_text("Personal focus · Balanced",exact=True).click()
-                page.get_by_role("button",name="Build wealth",exact=True).click()
-                page.get_by_role("button",name="Build wealth",exact=True).and_(page.locator('[aria-pressed="true"]')).wait_for()
-                page.get_by_text("Personal focus · Build wealth",exact=True).wait_for()
-                page.get_by_role("button",name="Balanced",exact=True).click()
-                page.get_by_text("Personal focus · Balanced",exact=True).click()
-                page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=1
+                    assert panel["height"]<=481 and panel["width"]<=391
+                if mode=="workspace":
+                    page.get_by_text("Personal focus & pinned links",exact=True).click()
+                    quick=page.get_by_text("Quick navigation",exact=True)
+                    quick.focus();page.keyboard.press("Enter")
+                    page.get_by_role("searchbox",name="Find a Torn menu").fill("racing")
+                    racing=page.get_by_role("link",name="Racing ↗",exact=True)
+                    assert racing.get_attribute("href")=="https://www.torn.com/page.php?sid=racing"
+                    assert racing.get_attribute("target")=="_blank"
+                    quick.click()
+                    page.get_by_role("button",name="Build wealth",exact=True).click()
+                    page.get_by_role("button",name="Build wealth",exact=True).and_(page.locator('[aria-pressed="true"]')).wait_for()
+                    assert page.get_by_role("button",name="Build wealth",exact=True).get_attribute("aria-pressed")=="true"
+                    page.get_by_role("button",name="Balanced",exact=True).click()
+                    page.get_by_text("Personal focus & pinned links",exact=True).click()
+                else:
+                    assert page.get_by_role("navigation",name="Pinned Torn links").count()==1
+                page.locator(".tc-view-scroll").evaluate("(el)=>el.scrollTop=0");checks+=2
                 if mode=='workspace':
                     nav=page.get_by_role('navigation',name='Workspace sections')
-                    for group,sub,needle in [('Training','Training & journal','Automatic activity journal'),('Money','Money & stocks','Cash available now'),('Money','Owned inventory','Owned inventory'),('Money','Advanced scenarios','Conditional money scenarios'),('Merits & progress','Merit Hunter','Merit Hunter'),('Merits & progress','Progress','Progress over time'),('Activities',None,'Education planner'),('Inbox',None,'Notification inbox'),('Settings',None,'Connection & automation')]:
+                    for group,sub,needle in [('Training','Training & journal','Automatic activity journal'),('Money','Money & stocks','Cash available now'),('Money','Owned inventory','Owned inventory'),('Money','Advanced scenarios','Conditional money scenarios'),('Merits & progress','Merit Hunter','Merit Hunter'),('Merits & progress','Progress','Progress over time'),('Activities',None,'Personal crime statistics'),('Inbox',None,'Notification inbox'),('Settings',None,'Connection & automation')]:
                         nav.get_by_role('button',name=group,exact=group!='Inbox').click()
                         if sub:page.get_by_role('navigation',name=group+' views').get_by_role('button',name=sub,exact=True).click()
                         page.get_by_text(needle,exact=False).first.wait_for()
@@ -177,8 +178,10 @@ def main():
                             page.get_by_text('Break-even per unit',exact=True).wait_for()
                             checks+=1
                         if group=='Activities':
+                            page.get_by_role('button',name='Education',exact=True).click()
+                            page.get_by_text('Education planner',exact=True).wait_for()
+                            page.get_by_role('button',name='Crimes',exact=True).click()
                             page.get_by_text('Personal crime statistics',exact=True).wait_for()
-                            page.get_by_text('Faction & racing evidence',exact=True).wait_for()
                             page.get_by_role('button',name='Approx. 30 days',exact=True).click()
                             page.get_by_role('textbox',name='Find crime').fill('Search for Cash')
                             page.get_by_text('Search for Cash · 200 lifetime attempts',exact=True).click()
@@ -186,9 +189,12 @@ def main():
                             page.get_by_text('Reported cash per nerve',exact=True).wait_for()
                             check_layout(page,f'{mode} per-crime metrics {w}');checks+=1
                             page.get_by_role('textbox',name='Find crime').fill('')
+                            page.get_by_role('button',name='Faction & racing',exact=True).click()
+                            page.get_by_text('Faction & racing evidence',exact=True).wait_for()
                             page.get_by_text('Recent own results and used car classes',exact=True).click()
                             page.get_by_text('car class C',exact=False).wait_for()
                             check_layout(page,f'{mode} racing metrics {w}');checks+=1
+                            page.get_by_role('button',name='Crimes',exact=True).click()
                             page.get_by_text('Crime progress',exact=True).wait_for()
                             page.get_by_text('Category counters & skill changes',exact=True).click()
                             page.get_by_text('theft',exact=True).wait_for()
@@ -198,7 +204,7 @@ def main():
                             checks+=1
                         if sub=='Owned inventory':
                             page.get_by_role('textbox',name='Search owned items').fill('Xanax')
-                            page.get_by_text('Xanax × 3',exact=True).wait_for()
+                            page.get_by_role('row').filter(has_text='Xanax').get_by_text('3',exact=True).wait_for()
                             page.get_by_role('textbox',name='Search owned items').fill('')
                         if group=='Inbox':
                             page.get_by_role('button',name='View guided jump',exact=True).click()
@@ -261,19 +267,20 @@ def main():
                 check_layout(page,mode+' blocked '+str(w));checks+=1
                 if mode=='hud':
                     page.get_by_role('button',name='← Home').focus();page.keyboard.press('Enter')
-                    page.get_by_role('heading',name='Your next action').wait_for()
+                    page.get_by_role('heading',name='Next action').wait_for()
                     assert page.get_by_text('Review energy refill',exact=True).count()==0
                     page.get_by_role('button',name='View guided jump →').focus();page.keyboard.press('Enter')
                     page.keyboard.press('Escape')
-                    page.get_by_role('heading',name='Your next action').wait_for()
+                    page.get_by_role('heading',name='Next action').wait_for()
                     page.get_by_role('button',name='Settings',exact=True).click()
                     page.get_by_role('combobox',name='HUD position').select_option('left')
                     check_layout(page,mode+' dock left '+str(w));checks+=1
                 else:
                     nav.get_by_role('button',name='Home',exact=True).click()
+                    page.get_by_text('Full action queue & evidence',exact=True).click()
                     page.get_by_role('button',name='Upcoming',exact=False).click()
-                    page.get_by_text('Bank investment maturity',exact=True).wait_for()
-                    page.get_by_text('Fixture Organized Crime',exact=True).wait_for()
+                    page.get_by_role('list',name='Action queue').get_by_text('Bank investment maturity',exact=True).wait_for()
+                    page.get_by_role('list',name='Action queue').get_by_text('Fixture Organized Crime',exact=True).wait_for()
                     assert page.get_by_text('Review energy refill',exact=True).count()==0
                     nav.get_by_role('button',name='Money',exact=True).click()
                     page.get_by_text('$4,637',exact=True).first.wait_for()
@@ -286,8 +293,8 @@ def main():
                 else:
                     page.get_by_role('button',name='← Home').click()
                 page.evaluate("() => {__fixtureState('offline'); document.dispatchEvent(new Event('visibilitychange'));}")
-                page.get_by_text("Bars stale or unavailable",exact=True).wait_for()
-                page.get_by_text("Account readings are not fresh",exact=False).wait_for()
+                page.get_by_text("Cached readings · verify before acting",exact=False).wait_for()
+                assert page.get_by_role('progressbar').count()==4
                 assert page.get_by_role('heading',name='Happy Jump Ready',exact=True).count()==0
                 check_layout(page,mode+" offline "+str(w));checks+=1
                 assert not errors,(mode,w,errors)

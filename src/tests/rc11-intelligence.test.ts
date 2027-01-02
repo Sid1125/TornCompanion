@@ -77,11 +77,12 @@ describe("action dependencies and inline badge projections",()=>{
  });
  it("produces protected inventory, gym stat and verified crime badges only",()=>{
   const {core,extra}=base(),model=(k:Parameters<typeof nativeBadgeModel>[0])=>nativeBadgeModel(k,core,extra,paused,[],now,DEFAULT_PROFILE);
-  expect(model("gym")[0]).toMatchObject({label:"Defense",view:"jump"});
-  expect(model("market").find(x=>x.itemId===206)).toMatchObject({text:expect.stringContaining("3 owned · protected")});
+  expect(model("gym")[0]).toMatchObject({label:"Defense",view:"training",text:"Suggested"});
+  expect(model("market").find(x=>x.itemId===206)).toMatchObject({detail:expect.stringContaining("3 owned · protected")});
+  expect(nativeBadgeModel("gym",core,extra,{...paused,energy:1000},[],now,DEFAULT_PROFILE)).toEqual([]);
   expect(model("crimes").some(x=>x.label==="Racing")).toBe(false);
   extra["quote:206"]={...ok({cacheTimestamp:now/1000,lowestListingPrice:840000,lowestListingQuantity:5}),stale:true};
-  expect(model("market").find(x=>x.itemId===206)?.text).not.toContain("listed");
+  expect(model("market").find(x=>x.itemId===206)?.detail).not.toContain("listed");
  });
  it("shows only the personal timestamp-derived scheduled duration, not estimated completed profit",()=>{
   const {core}=base();core.travel=ok({travel:{destination:"Mexico",method:"Airstrip",departed_at:now/1000-60,arrival_at:now/1000+540,time_left:540}});

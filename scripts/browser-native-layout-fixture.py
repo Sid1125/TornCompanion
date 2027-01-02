@@ -116,13 +116,13 @@ def main():
             assert "FixturePlayer" not in d.inner_text() and "53,250,000" not in d.inner_text();checks+=1
             # Dismiss HUD to keep row geometry clear. Every badge is safe exact match.
             page.keyboard.press("Escape");page.keyboard.press("Escape")
-            for kind,needle in [("market","3 owned"),("awards","2 remaining"),("gym","21,000"),("stocks","held"),("crimes","200 attempts"),("racing","2 recorded cars")]:
+            for kind,needle in [("market","3 owned"),("awards","2 remaining"),("gym","Suggested"),("stocks","held"),("crimes","200 attempts"),("racing","2 recorded cars")]:
                 change(page,kind);region=verify(page,kind)
                 # Row may be below the fold because panels purposely keep in-flow.
                 page.locator("#native-action").scroll_into_view_if_needed()
                 print(f"Checking {kind} native row {w}",flush=True)
                 page.locator("[data-tc-native-badge]").first.wait_for(timeout=9000)
-                assert page.locator("[data-tc-native-badge]").get_by_text(needle,exact=False).count()>0,(kind,needle)
+                assert any(needle in (button.get_attribute("title") or "") for button in page.locator("[data-tc-native-badge]").get_by_role("button").all()),(kind,needle)
                 assert page.evaluate("nativeClicks")==0;checks+=1
                 page.screenshot(path=str(OUT/f"{w}-{kind}-row.png"),animations="disabled")
             # Unrecognized layout, hidden shell, duplicate host, focus loss and rerender.
@@ -161,7 +161,7 @@ def main():
             assert not errors,errors;ctx.close()
         # Disconnected / missing account evidence still mounts with useful setup state.
         ctx=browser.new_context(viewport={"width":360,"height":800});ctx.route("**/*",serve);ctx.add_init_script(JS.replace("let connected=true","let connected=false"))
-        page=ctx.new_page();page.goto("https://www.torn.com/page.php?sid=awards");region=verify(page,"awards");region.get_by_role("button",name="Connect securely").wait_for()
+        page=ctx.new_page();page.goto("https://www.torn.com/page.php?sid=awards");region=verify(page,"awards");region.get_by_role("button",name="Expand",exact=True).click();region.get_by_role("button",name="Connect securely").wait_for()
         assert region.get_by_role("textbox").count()==0;checks+=1
         ctx.close();browser.close()
     (OUT/"matrix.json").write_text(json.dumps(matrix,indent=2)+"\n")

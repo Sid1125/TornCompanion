@@ -1,3 +1,5 @@
+import {ageSections,enabledExtras,retrySummary,type SavedSnapshot} from "../api/sync-snapshot";
+import {snapshotStore} from "../shared/snapshot-store";
 import { AccountSync, body, rec, num, mergeObserved, type Sections } from "../api/account-sync";
 import { RequestGovernor, DEAD_KEY_CODES, failureFrom, redact, type CacheEntry, type GovernorState, type ReadResult } from "../api/request-governor";
 import { DEFAULT_SETTINGS, normalizeSettings, afterQuietHours, alertEnabled, type CompanionSettings } from "../api/account-settings";
@@ -18,7 +20,55 @@ let settings:CompanionSettings=DEFAULT_SETTINGS;
 let governor:RequestGovernor|undefined, account:AccountSync|undefined, activeKey:string|undefined;
 let core:Sections={}, extras:Sections={};
 let corePending:Promise<Sections>|undefined, extraPending:Promise<Sections>|undefined, jumpPending:Promise<void>|undefined;
-const LEASE="tc:connection-lease";
+const LEASE="tc:connection-lease", SNAPSHOT="tc:shared-snapshot", ACTIVE="tc-active-sync";
+let persistentScope:string|undefined, lastCore=0,lastOptional=0,lastActive=0,activePending:Promise<void>|undefined;
+let snapshotQueue:Promise<unknown>=Promise.resolve();
+let revision=0;
+function snapshotSignal(){return local.set({"tc:snapshot-revision":++revision+Date.now()});}
+async function publishSnapshot(epoch=generation){
+ const task=snapshotQueue.then(async()=>{
+  if(epoch!==generation||ownerId===undefined||!lease)return;
+  const run=(await session.get(JUMP_RUN))[JUMP_RUN] as JumpRun|undefined;
+  const snap:SavedSnapshot={version:1,owner:ownerId,core,extras:enabledExtras(extras,settings),lastCore,lastOptional,jumpRun:run};
+  if(epoch!==generation)return;
+  if(persistentScope)await snapshotStore.write(persistentScope,snap);else await session.set({[SNAPSHOT]:snap});
+  if(epoch===generation)await snapshotSignal();
+ });
+ snapshotQueue=task.catch(()=>undefined);return task;
+}
+async function restoreSnapshot(){
+ const s=persistentScope?await snapshotStore.read(persistentScope):((await session.get(SNAPSHOT))[SNAPSHOT] as SavedSnapshot|undefined);
+ if(!s||s.version!==1||!Number.isSafeInteger(s.owner)||s.owner<=0)return;
+ ownerId=s.owner;core=ageSections(s.core??{},Date.now());extras=ageSections(enabledExtras(s.extras??{},settings),Date.now());
+ lastCore=s.lastCore??0;lastOptional=s.lastOptional??0;
+ if(s.jumpRun&&!(await session.get(JUMP_RUN))[JUMP_RUN])await session.set({[JUMP_RUN]:s.jumpRun});
+}
+function optionalDue(now:number){
+ const retry=retrySummary(core,extras,now,0);
+ return !lastOptional||now-lastOptional>=5*60_000||retry.queued>0&&now-lastOptional>=60_000&&(retry.nextEligibleAt??0)<=now;
+}
+async function activeSync(){
+ if(activePending)return activePending;
+ if(connectionChanging||!settings.autoSync||Date.now()-lastActive>45_000)return;
+ const epoch=generation;
+ const task=(async()=>{
+  const a=await connection();if(!a||epoch!==generation)return;
+  const now=Date.now(),b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined;
+  if((b?.blockedUntil??0)>now)return;
+  if(!lastCore||now-lastCore>=30_000)await refreshCore(a);
+  if(epoch===generation&&optionalDue(Date.now()))await refreshExtras(a);
+ })();
+ activePending=task;try{await task;}finally{if(activePending===task)activePending=undefined;}
+}
+async function activeHeartbeat(){
+ if(!settings.autoSync||connectionChanging)return;
+ lastActive=Date.now();
+ const existing=(await chrome.alarms.getAll()).some(a=>a.name===ACTIVE);
+ if(!existing)await chrome.alarms.create(ACTIVE,{periodInMinutes:0.5,delayInMinutes:0.5});
+ // A cache-only response must not wait on the refresh. A single worker-owned
+ // task (and the alarm on suspension) handles all visible consumers.
+ void activeSync().catch(()=>undefined);
+}
 let lease:string|undefined;
 let legacyManualAvailable=false;
 let generation=0;
@@ -40,15 +90,18 @@ async function cancelAlerts(all=false) {
   for(const id of Object.keys(await new Promise<object>(resolve=>chrome.notifications.getAll(resolve)))) if(id.startsWith("tc-")) await chrome.notifications.clear(id);
 }
 async function clearConnection(removeKey:boolean) {
-  generation++; lease=undefined; legacyJumpKey=undefined;ownerId=undefined;profile=undefined;profilePending=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
+  generation++; const oldScope=persistentScope;persistentScope=undefined;lastCore=lastOptional=lastActive=0;activePending=undefined;lease=undefined; legacyJumpKey=undefined;ownerId=undefined;profile=undefined;profilePending=undefined; governor?.stop(); governor=undefined;account=undefined;activeKey=undefined;core={};extras={};corePending=undefined;extraPending=undefined;jumpPending=undefined;
   if(removeKey) {
     await session.remove(KEY);
-    const d=await db(); await d.delete("key",KEY); d.close();
+    const d=await db(); await d.delete("key",KEY);await d.delete("key","snapshot-scope"); d.close();
     await local.set({"tc:jump-pref-migrated":true}).catch(()=>undefined);
   }
-  const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX));
+  const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX)||k.startsWith("tc:denied:"));
   if(keys.length) await session.remove(keys);
-  await session.remove([SCHEDULE,HEALTH,JUMP_RUN,LEASE]);
+  await snapshotQueue;
+  await session.remove([SCHEDULE,HEALTH,JUMP_RUN,LEASE,SNAPSHOT]);
+  await snapshotStore.purge(oldScope).catch(()=>undefined);
+  await chrome.alarms.clear(ACTIVE);
   await chrome.alarms.clear(JUMP_WATCH);
   const legacy=Object.keys(await local.get(null)).filter(k=>k.startsWith("tc:api-cache:"));
   if(legacy.length) await local.remove(legacy);
@@ -62,10 +115,12 @@ async function connection():Promise<AccountSync|undefined> {
   governor?.stop();activeKey=key;
   const epoch=generation;
   governor=new RequestGovernor(key,{
-    read:async id=>(await session.get(PREFIX+id))[PREFIX+id] as CacheEntry|undefined,
-    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("user:crime-stat:")&&id!=="user:races"&&id!=="user:racingrecords"&&!id.startsWith("progress:")&&!id.startsWith("faction:own-chain")||settings.progressSync)&&(!id.startsWith("activity:day:")||settings.activityLogs)&&(!id.startsWith("crime:day:")||settings.activityLogs&&settings.crimeEvidence)) await session.set({[PREFIX+id]:entry});},
-    readBudget:async()=>(await session.get(BUDGET))[BUDGET] as GovernorState|undefined,
-    writeBudget:async state=>{await session.set({[BUDGET]:state});}
+    read:async id=>{const cached=(await session.get(PREFIX+id))[PREFIX+id] as CacheEntry|undefined;return cached??(persistentScope?await snapshotStore.readEntry(persistentScope,id):undefined);},
+    readDenial:async id=>persistentScope?await snapshotStore.readDenial(persistentScope,id):(await session.get("tc:denied:"+id))["tc:denied:"+id],
+    writeDenial:async(id,value)=>{if(epoch!==generation)return;if(persistentScope)await snapshotStore.writeDenial(persistentScope,id,value);else await session.set({["tc:denied:"+id]:value});},
+    write:async(id,entry)=>{if(epoch===generation&&(!id.startsWith("user:crime-stat:")&&id!=="user:races"&&id!=="user:racingrecords"&&!id.startsWith("progress:")&&!id.startsWith("faction:own-chain")||settings.progressSync)&&(!id.startsWith("activity:day:")||settings.activityLogs)&&(!id.startsWith("crime:day:")||settings.activityLogs&&settings.crimeEvidence)) {if(persistentScope)await snapshotStore.writeEntry(persistentScope,id,entry);else await session.set({[PREFIX+id]:entry});}},
+    readBudget:async()=>((await session.get(BUDGET))[BUDGET] as GovernorState|undefined)??await snapshotStore.readBudget(),
+    writeBudget:async state=>{await snapshotStore.writeBudget(state);await session.set({[BUDGET]:state});}
   },()=>settings.budget);
   account=new AccountSync(governor,key);return account;
 }
@@ -93,10 +148,14 @@ async function accountProfile(a:AccountSync):Promise<GoalProfile|undefined>{
 }
 const ready=async()=>{
   await getSettings();
+  const durableBudget=await snapshotStore.readBudget().catch(()=>undefined);if(durableBudget&&!(await session.get(BUDGET))[BUDGET])await session.set({[BUDGET]:durableBudget});
   await session.setAccessLevel({accessLevel:"TRUSTED_CONTEXTS"});
   // Only an already connected key at upgrade/startup is eligible to adopt
   // a legacy shared preference. Never silently copy it after switching keys.
-  const existingKey=await storedKey();if(existingKey){const saved=(await session.get(LEASE))[LEASE];lease=typeof saved==="string"?saved:crypto.randomUUID();await session.set({[LEASE]:lease});}
+  const existingKey=await storedKey();if(existingKey){const saved=(await session.get(LEASE))[LEASE];lease=typeof saved==="string"?saved:crypto.randomUUID();await session.set({[LEASE]:lease});
+    const d=await db();try{if(await d.get("key",KEY)===existingKey){let scope=await d.get("key","snapshot-scope");if(typeof scope!=="string"){scope=crypto.randomUUID();await d.put("key",scope,"snapshot-scope");}persistentScope=scope;}}finally{d.close();}
+    await restoreSnapshot().catch(()=>undefined);
+  }
   const legacy=(await local.get(["happyPreferences","tc:jump-pref-migrated","tc:manual-plans-migrated","jumpPresets","activeJump","meritCandidates","moneyOpportunities"]));
   if(!legacy["tc:manual-plans-migrated"]&&!await manualMigrationUsed().catch(()=>true)){const oldSync=await chrome.storage.sync?.get("jumpPresets").catch(()=>({} as Record<string,unknown>));legacyManualAvailable=["jumpPresets","activeJump","meritCandidates","moneyOpportunities"].some(k=>legacy[k]!==undefined)||Array.isArray(oldSync?.jumpPresets);}
   if(legacy.happyPreferences&&!legacy["tc:jump-pref-migrated"]){legacyJumpKey=await storedKey();}
@@ -201,11 +260,12 @@ async function refreshCore(a:AccountSync):Promise<Sections> {
     if(epoch!==generation) return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid) {await clearConnection(true);return data;}
-    core=mergeObserved(core,data);
+    core=mergeObserved(core,data);lastCore=Date.now();
     await auxiliary("Goal preferences unavailable",()=>accountProfile(a));
     if(epoch!==generation)return {};
     await auxiliary("Sync health storage unavailable",()=>saveHealth("core",core,epoch));
     await auxiliary("Notification update unavailable",syncReminders);
+    await auxiliary("Snapshot storage unavailable",()=>publishSnapshot(epoch));
     return epoch===generation?core:{};
   })();
   corePending=p;try{return await p;}finally{if(corePending===p)corePending=undefined;}
@@ -228,7 +288,7 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     if(epoch!==generation)return {};
     const invalid=Object.values(data).find(r=>!r.ok&&DEAD_KEY_CODES.includes(r.errorCode??-1));
     if(invalid){await clearConnection(true);return data;}
-    extras=mergeObserved(extras,data);
+    extras=mergeObserved(extras,data);lastOptional=Date.now();
     if(!settings.activityLogs){delete extras.activityToday;delete extras.activityYesterday;}
     if(!settings.activityLogs||!settings.crimeEvidence){delete extras.crimeToday;delete extras.crimeYesterday;}
     if(!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;delete extras.ownChain;delete extras.progressDetailCurrent;delete extras.progressDetail7;delete extras.progressDetail30;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");governor?.evict("progress:");governor?.evict("faction:own-chain");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords"||k.startsWith(PREFIX+"progress:")||k.startsWith(PREFIX+"faction:own-chain"));if(stale.length)await session.remove(stale);}
@@ -237,10 +297,11 @@ async function refreshExtras(a:AccountSync):Promise<Sections> {
     await auxiliary("Cache cleanup unavailable",async()=>{
       const cache=await session.get(null),old=Object.entries(cache).filter(([k,v])=>(k.startsWith(PREFIX+"progress:historic:")||k.startsWith(PREFIX+"activity:day:")||k.startsWith(PREFIX+"crime:day:"))&&Date.now()-Number((v as CacheEntry)?.updatedAt??0)>3*86400_000).map(([k])=>k);
       if(old.length)await session.remove(old);
+      if(persistentScope&&epoch===generation)await snapshotStore.prune(persistentScope,Date.now());
     });
     await auxiliary("Private history update unavailable",async()=>{const id=await verifiedOwner(a);if(id!==undefined&&epoch===generation)await captureHistory(id,core,extras);});
     if(epoch!==generation)return {};
-    await auxiliary("Notification update unavailable",syncReminders);return epoch===generation?extras:{};
+    await auxiliary("Notification update unavailable",syncReminders);await auxiliary("Snapshot storage unavailable",()=>publishSnapshot(epoch));return epoch===generation?extras:{};
   })();
   extraPending=p;try{return await p;}finally{if(extraPending===p)extraPending=undefined;}
 }
@@ -262,7 +323,7 @@ async function refreshJump(a:AccountSync) {
       if(epoch!==generation)return;
       if(settings.activityLogs)extras.activityToday=journal;
     }
-    await syncReminders();
+    await syncReminders();await auxiliary("Snapshot storage unavailable",()=>publishSnapshot(epoch));
   })();
   jumpPending=task;try{await task;}finally{if(jumpPending===task)jumpPending=undefined;}
 }
@@ -285,6 +346,7 @@ chrome.runtime.onStartup.addListener(()=>{void initialized.then(configureBackgro
 chrome.action.onClicked.addListener(()=>{void chrome.tabs.create({url:chrome.runtime.getURL("index.html")});});
 chrome.alarms.onAlarm.addListener(alarm=>{void (async()=>{
   await initialized;
+  if(alarm.name===ACTIVE){if(!settings.autoSync||Date.now()-lastActive>45_000){await chrome.alarms.clear(ACTIVE);return;}await activeSync();return;}
   if(alarm.name===JUMP_WATCH){
     if(connectionChanging)return;
     if(!await watchEnabled()){await chrome.alarms.clear(JUMP_WATCH);return;}
@@ -358,13 +420,15 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     const type=message?.type;
     if(type==="COMPANION_OPEN_WORKSPACE"){await chrome.tabs.create({url:chrome.runtime.getURL("index.html")+(typeof message.view==="string"&&["home","jump","training","finance","inventory","advisor","merits","progress","planner","daily","settings"].includes(message.view)?"?view="+message.view:"")});return {ok:true};}
     if(connectionChanging&&type!=="COMPANION_SET_KEY"&&type!=="COMPANION_CLEAR_KEY")return {ok:false,error:"Connection changing; retry shortly.",failure:{kind:"paused"}};
-    if(type==="COMPANION_GET_STATUS"){
+    if(type==="COMPANION_GET_STATUS"||type==="COMPANION_SNAPSHOT"){
       const epoch=generation;
-      if(!profile&&ownerId!==undefined&&account)await auxiliary("Goal preferences unavailable",()=>accountProfile(account!));
+      if(!profile&&ownerId!==undefined){const id=ownerId;await auxiliary("Goal preferences unavailable",async()=>{const p=await readProfile(id);if(epoch===generation&&ownerId===id&&!profile)profile=p;});}
       const b=(await session.get(BUDGET))[BUDGET] as GovernorState|undefined, now=Date.now(), previousHealth=(await session.get(HEALTH))[HEALTH];
       const connected=!!await storedKey(),jumpRun=(await session.get(JUMP_RUN))[JUMP_RUN],reminders=(await session.get(REMINDERS))[REMINDERS]??{};
       if(epoch!==generation)return {ok:false,error:"Connection changed."};
-      return {ok:true,connected,lease,legacyManualAvailable,settings,profile,jumpRun,reminders,health:{auxiliaryWarning,used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,core:Object.keys(core).length?healthSummary(core):previousHealth?.core??{},extras:Object.keys(extras).length?healthSummary(extras):previousHealth?.extras??{}}};
+      const c=ageSections(core,now),e=ageSections(enabledExtras(extras,settings),now);
+      if(connected&&type==="COMPANION_SNAPSHOT"&&message.active===true)void activeHeartbeat().catch(()=>undefined);
+      return {ok:true,connected,lease,legacyManualAvailable,settings,profile,jumpRun,reminders,snapshot:type==="COMPANION_SNAPSHOT"?{core:c,extras:e,updatedAt:c.bars?.ok?c.bars.updatedAt:undefined}:undefined,health:{auxiliaryWarning,used:b?.calls.filter(t=>t>now-60_000&&t<=now).length??0,budget:settings.budget,blockedUntil:b?.blockedUntil??0,blockedBy:b?.blockedBy,...retrySummary(c,e,now,b?.blockedUntil??0),metrics:governor?.diagnostics()??[],core:Object.keys(c).length?healthSummary(c):previousHealth?.core??{},extras:Object.keys(e).length?healthSummary(e):previousHealth?.extras??{}}};
     }
     if(type==="COMPANION_PROFILE"){
       const requestEpoch=generation,a=await connection();
@@ -447,8 +511,9 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         const keys=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"crime:day:"));if(keys.length)await session.remove(keys);
       }
       if(prior.progressSync&&!settings.progressSync){delete extras.progressCurrent;delete extras.progress7;delete extras.progress30;delete extras.racing;delete extras.racingrecords;delete extras.ownChain;delete extras.progressDetailCurrent;delete extras.progressDetail7;delete extras.progressDetail30;for(const k of Object.keys(extras))if(k==="crimeCatalogue"||k.startsWith("crimeStat:")||k.startsWith("subcrime:"))delete extras[k];governor?.evict("user:crime-stat:");governor?.evict("user:races");governor?.evict("user:racingrecords");governor?.evict("progress:");governor?.evict("faction:own-chain");const stale=Object.keys(await session.get(null)).filter(k=>k.startsWith(PREFIX+"user:crime-stat:")||k===PREFIX+"user:races"||k===PREFIX+"user:racingrecords"||k.startsWith(PREFIX+"progress:")||k.startsWith(PREFIX+"faction:own-chain"));if(stale.length)await session.remove(stale);}
+      if(persistentScope)await snapshotStore.purge(persistentScope,k=>!settings.activityLogs&&k.startsWith("entry:activity:")||(!settings.activityLogs||!settings.crimeEvidence)&&k.startsWith("entry:crime:day:")||!settings.progressSync&&/^entry:(?:user:crime-stat:|user:races|user:racingrecords|progress:|faction:own-chain|torn:subcrime:)/.test(k)).catch(()=>undefined);
       if(!settings.notifications)await cancelAlerts(true);else await syncReminders();
-      await configureBackground();return {ok:true,settings};
+      await configureBackground();await auxiliary("Snapshot storage unavailable",()=>publishSnapshot());return {ok:true,settings};
     }
     if(type==="COMPANION_SET_KEY") {
       if(!extensionPage)return {ok:false,error:"Enter the API key in the extension workspace, not on a Torn page."};
@@ -463,7 +528,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const owner=await verifiedOwner(a!);
       if(owner===undefined){await clearConnection(true);return {ok:false,error:"Could not verify the key's Torn account ID."};}
       await auxiliary("Goal preferences unavailable",()=>accountProfile(a!));
-      if(message.remember===true){const d=await db();await d.put("key",key,KEY);d.close();}
+      if(message.remember===true){const d=await db();persistentScope=crypto.randomUUID();await d.put("key",key,KEY);await d.put("key",persistentScope,"snapshot-scope");d.close();const prior=await session.get(PREFIX+"key:info");if(prior[PREFIX+"key:info"])await snapshotStore.writeEntry(persistentScope,"key:info",prior[PREFIX+"key:info"]);}
       await local.set({"tc:connection-state":{connected:true,revision:Date.now()}});await configureBackground();return {ok:true,connected:true,lease,profile,legacyManualAvailable};
       }finally{connectionChanging=false;}
     }
@@ -493,8 +558,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     }
     if(type==="COMPANION_SELECTION")return checkResult(await a.user(String(message.selection??""),typeof message.category==="string"?message.category:undefined),requestEpoch);
     if(type==="COMPANION_TORN_SELECTION")return checkResult(await a.public(String(message.selection??"")),requestEpoch);
-    if(type==="COMPANION_INVENTORY"){const category=String(message.category??"");const result=await a.inventory(category);if(requestEpoch===generation&&result.ok)extras["inventory:"+category]=result;return checkResult(result,requestEpoch);}
-    if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id,message.automatic===true?5:0);if(requestEpoch===generation&&result.ok)extras["quote:"+id]=result;return checkResult(result,requestEpoch);}
+    if(type==="COMPANION_INVENTORY"){const category=String(message.category??"");const result=await a.inventory(category);if(requestEpoch===generation){extras=mergeObserved(extras,{["inventory:"+category]:result});await auxiliary("Snapshot storage unavailable",()=>publishSnapshot(requestEpoch));}return checkResult(result,requestEpoch);}
+    if(type==="COMPANION_MARKET_PRICE"){const id=Number(message.itemId);const result=await a.quote(id,message.automatic===true?5:0);if(requestEpoch===generation){extras=mergeObserved(extras,{["quote:"+id]:result});await auxiliary("Snapshot storage unavailable",()=>publishSnapshot(requestEpoch));}return checkResult(result,requestEpoch);}
     return {ok:false,error:"Unknown companion message."};
   })().then(respond,()=>respond({ok:false,error:"Companion worker could not finish the request. Check sync health and retry.",failure:{kind:"internal"}}));
   return true;

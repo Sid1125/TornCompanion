@@ -38,6 +38,8 @@ def placement(page,w,title):
     issue=page.evaluate("""()=>{const host=document.querySelector('#torn-companion-inline'),title=document.querySelector('.content-title'),native=document.querySelector('#native-panel'),r=host.getBoundingClientRect(),n=native.getBoundingClientRect(),t=title.getBoundingClientRect(),root=host.shadowRoot;return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,native:n.top,title:t.bottom,scroll:root.querySelector('.tcx-panel').scrollWidth-root.querySelector('.tcx-panel').clientWidth,overflow:[...root.querySelectorAll('button,input,select,strong,b,small')].filter(el=>el.getClientRects().length&&el.getBoundingClientRect().right>r.right+1).map(el=>el.textContent),parent:host.parentElement===title.parentElement};}""")
     assert issue["parent"] and issue["top"]>=issue["title"] and issue["bottom"]<=issue["native"]+1,(w,title,issue)
     assert issue["left"]>=0 and issue["right"]<=w+1 and issue["scroll"]<=1 and not issue["overflow"],(w,title,issue)
+    if region.get_by_role("button",name="Expand",exact=True).is_visible():
+        region.get_by_role("button",name="Expand",exact=True).click()
     return region
 def main():
     with sync_playwright() as pw:
@@ -58,9 +60,10 @@ def main():
             region.get_by_text("Compare unlocked gym modifiers",exact=True).click()
             region.get_by_role("button",name="Collapse").focus();page.keyboard.press("Enter")
             assert region.get_by_role("button",name="Expand").get_attribute("aria-expanded")=="false"
-            region.get_by_role("button",name="Expand").click();checks+=1
+            checks+=1
             # The compact initial gym layout leaves a native control within the viewport.
             assert page.locator("#native-action").bounding_box()["y"]<h
+            region.get_by_role("button",name="Expand").click()
             page.mouse.move(w/2,min(h-30,region.bounding_box()["y"]+100));page.mouse.wheel(0,350)
             page.wait_for_timeout(200);assert page.evaluate("scrollY")>0
             page.evaluate("scrollTo(0,0)");checks+=1
@@ -156,7 +159,9 @@ def main():
             page.locator("#torn-companion-inline").wait_for(state="detached")
             page.get_by_label("Gym",exact=True).check()
             placement(page,w,"Training companion");checks+=2
+            page.evaluate("()=>__delaySnapshot(350)")
             page.get_by_text("Automatically refresh on active Torn tabs",exact=True).click()
+            assert not page.get_by_label("Automatically refresh on active Torn tabs",exact=True).is_checked()
             page.keyboard.press("Escape");page.keyboard.press("Escape")
             count=page.evaluate("()=>__fixtureCalls.filter(x=>x==='COMPANION_MARKET_PRICE').length")
             navigate(page,"page.php?sid=ItemMarket#/market/view=search&itemID=366","Market")

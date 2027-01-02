@@ -118,7 +118,7 @@ export function deriveJumpGuide(core:Sections,extra:Sections,raw:unknown,now=Dat
  const lookup=(name:string)=>{
    const owned=rows.filter(i=>i.name.toLowerCase()===name.toLowerCase());
    const id=owned[0]?.id??catalogue.find(i=>i.name.toLowerCase()===name.toLowerCase())?.id;
-   const r=id===undefined?undefined:extra["quote:"+id], q=fresh(r,now,16*MIN)?r.data as MarketPriceSummary:undefined;
+   const r=id===undefined?undefined:extra["quote:"+id], q=fresh(r,now,15*MIN)?r.data as MarketPriceSummary:undefined;
    const valid=!!q?.cacheTimestamp&&q.cacheTimestamp*1000<=now+5000&&now-q.cacheTimestamp*1000<=75*MIN&&!!q.lowestListingPrice&&!!q.lowestListingQuantity;
    return {id,quoteAt:valid?q!.cacheTimestamp!*1000:undefined,owned:owned.reduce((sum,r)=>sum+(r.quantity??0),0),price:valid?q!.lowestListingPrice:undefined,quantity:valid?q!.lowestListingQuantity:0};
  };

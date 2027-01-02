@@ -68,3 +68,7 @@ User-directed design pass: flat information hierarchy, evidence-preserving actio
 ## RC15 reconciliation — P0 native integration release blocker
 
 Real Brave/Torn page structure inspection confirmed routing and heading assumptions in RC13/RC14 were wrong. Implemented verified native-root/legacy adapters, corrected current manual destinations, scoped badge matching and tab-local diagnostic reasons. All 18 contexts are retained; real RC15 installed direct/reload/navigation, exact-fit row badge, theme and TornTools/CAT coexistence acceptance are still mandatory before public v1.0. This P0 does not close any previous evidence, sync, privacy or roadmap gate. See [native integration audit](NATIVE_INTEGRATION_AUDIT.md).
+
+## RC16 reconciliation — product UX and durable cache P0
+
+Shared account snapshots, worker-owned foreground scheduling, private remembered cache, cooldown/backoff, cache-only UI subscription and compact native strips are implemented. The focused inline row adapter fails closed when insertion changes native geometry. The existing intelligence and historical gates remain intact. Measured synthetic evidence and the remaining real-account checks are in [RC16 product review](RC16_CACHE_AND_PRODUCT_REVIEW.md). Installed live Torn acceptance, real overlay coexistence, attributable gains/costs, crime prerequisites/net costs, trip/lot reconciliation and public beta approval remain open; no inferred values or undocumented requests were added.

@@ -27,6 +27,8 @@ export interface GovernorStorage {
   write(id: string, entry: CacheEntry): Promise<void>;
   readBudget(): Promise<GovernorState | undefined>;
   writeBudget(state: GovernorState): Promise<void>;
+  readDenial?(id:string):Promise<{until:number;failure:FailureInfo}|undefined>;
+  writeDenial?(id:string,value:{until:number;failure:FailureInfo}):Promise<void>;
 }
 export const DEAD_KEY_CODES = [1, 2, 10, 13, 18];
 export class ApiFailure extends Error {
@@ -52,13 +54,16 @@ export class RequestGovernor {
   private controller = new AbortController();
   private invalid = false;
   private failures = 0;
+  private telemetry=new Map<string,{ttl:number;hits:number;misses:number;requests:number;lastFetch?:number;lastAttempt?:number;reason?:string;failure?:FailureInfo}>();
+  diagnostics(){return [...this.telemetry.entries()].map(([id,v])=>({endpoint:id.replace(/^(quote|torn:subcrime|user:crime-stat):\d+$/,"$1").replace(/^(activity|crime):day:.+$/,"$1:day").replace(/^faction:own-chain:.+$/,"faction:own-chain").replace(/^(progress:(?:detail:)?historic:\d+):.+$/,"$1"),...v}));}
+  private metric(id:string,ttl:number){let m=this.telemetry.get(id);if(!m){m={ttl,hits:0,misses:0,requests:0};if(this.telemetry.size>=500)this.telemetry.delete(this.telemetry.keys().next().value!);this.telemetry.set(id,m);}return m;}
   private state?: GovernorState;
   constructor(private secret: string, private storage: GovernorStorage, private budget: () => number,
               private fetcher: typeof fetch = fetch, private now = Date.now) {}
   evict(prefix:string) { for(const id of this.cache.keys())if(id.startsWith(prefix))this.cache.delete(id); }
   stop() { this.invalid = true; this.controller.abort(); this.cache.clear(); }
   private check() { if (this.invalid) throw new ApiFailure("Connection changed or key disabled.", 2); }
-  private async network(url: string, reserve=0): Promise<unknown> {
+  private async network(url: string, reserve=0, onRequest?:()=>void): Promise<unknown> {
     const run = this.queue.then(async () => {
       this.check();
       const address = new URL(url);
@@ -81,6 +86,7 @@ export class RequestGovernor {
         // Native browser fetch is a Web IDL method: invoking it as this.fetcher(...)
         // binds the RequestGovernor instance and throws "Illegal invocation" in
         // a Chrome worker. Call it detached; injected test transports work too.
+        onRequest?.();
         const fetcher = this.fetcher;
         const response = await fetcher(address.toString(), {
           method: "GET", cache: "no-store", credentials: "omit", redirect: "error",
@@ -145,26 +151,39 @@ export class RequestGovernor {
   }
   private async load<T>(id: string, ttl: number, loader: (get: (url: string) => Promise<unknown>) => Promise<T>, reserve=0): Promise<ReadResult<T>> {
     let cached: CacheEntry | undefined;
+    const metric=this.metric(id,ttl);
     try {
       this.check();
       cached = this.cache.get(id) ?? await this.storage.read(id).catch(()=>undefined);
       this.check();
-      if (cached && this.now() >= cached.updatedAt && this.now() - cached.updatedAt < ttl)
-        return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: false };
+      if (cached && this.now() >= cached.updatedAt && this.now() - cached.updatedAt < ttl){
+        metric.hits++;metric.lastFetch=cached.updatedAt;metric.reason="fresh cache";metric.failure=undefined;
+        return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: false };}
+      metric.misses++;metric.reason=cached?"expired":"missing";
+      const persisted=await this.storage.readDenial?.(id).catch(()=>undefined);
+      if(persisted&&persisted.until>this.now())throw new ApiFailure("Selection unavailable; permission recheck deferred.",persisted.failure.code,persisted.failure);
       const blocked = this.denied.get(id);
       if (blocked && blocked.until > this.now()) throw blocked.error;
-      const data = await loader(url => this.network(url,reserve));
+      const data = await loader(url => this.network(url,reserve,()=>{metric.requests++;metric.lastAttempt=this.now();}));
       this.check();
       const entry = { data: redact(data, this.secret), updatedAt: this.now() };
-      this.cache.set(id, entry);
+      this.cache.set(id, entry);metric.lastFetch=entry.updatedAt;metric.failure=undefined;
       await this.storage.write(id, entry).catch(() => undefined); // session quota is not fatal
       this.check();
       return { ok: true, data: entry.data as T, updatedAt: entry.updatedAt, stale: false };
     } catch (err) {
       const e = err instanceof ApiFailure ? err : new ApiFailure("Response could not be safely interpreted.",undefined,{kind:"internal"});
-      if (e.code === 16 || e.code === 21 || e.code === 4) this.denied.set(id, { until: this.now() + 60 * 60_000, error: e });
-      if (!this.invalid && e.info.kind !== "permission" && e.info.kind !== "key" && cached) return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: true, warning: e.message, failure:e.info };
-      return { ok: false, error: e.message, errorCode: e.code, failure:e.info };
+      let failure=e.info;
+      if (e.info.kind==="permission" || e.code===21 || e.code===4){
+        const until=e.info.retryAt??this.now()+60*60_000;failure={...e.info,retryAt:e.info.retryAt??until};
+        const next=new ApiFailure(e.message,e.code,failure);
+        this.denied.set(id,{until,error:next});
+        // A cached denial must not extend every time it is read.
+        if(e.info.retryAt===undefined)await this.storage.writeDenial?.(id,{until,failure}).catch(()=>undefined);
+      }
+      metric.failure=failure;
+      if (!this.invalid && e.info.kind !== "permission" && e.info.kind !== "key" && cached) return { ok: true, data: cached.data as T, updatedAt: cached.updatedAt, stale: true, warning: e.message, failure };
+      return { ok: false, error: e.message, errorCode: e.code, failure };
     }
   }
 }

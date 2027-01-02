@@ -57,7 +57,7 @@ const time=(at:number|undefined,now:number)=>at===undefined?"Unavailable":at<=no
 const metric=(label:string,value:string,detail?:string,percent?:number):ContextMetric=>({label,value,detail,percent});
 const taskRow=(a:CompanionAction,now:number):ContextRow=>({id:a.id,label:a.title,detail:a.reason,value:a.when===undefined?a.phase:time(a.when,now),url:a.url,view:a.view});
 export function contextualQuote(section:Sections[string]|undefined,now:number){
- if(!fresh(section,now,30*MIN))return undefined;
+ if(!fresh(section,now,15*MIN))return undefined;
  const q=body(section) as MarketPriceSummary|undefined,at=q?.cacheTimestamp===undefined?undefined:q.cacheTimestamp*1000;
  if(!q||!at||at>now+5000||now-at>75*MIN||!(q.lowestListingPrice!>0)||!(q.lowestListingQuantity!>0))return undefined;
  return {price:q.lowestListingPrice!,quantity:q.lowestListingQuantity!,at,average:q.averagePrice};
@@ -103,7 +103,7 @@ export function contextModel(kind:PageKind,core:Sections,extra:Sections,jump:Jum
   }
   case "items":case "market":{
    m.view="inventory";const inv=ownedInventoryValues(extra,now,profile.keepIds,reservedInventoryIds(core,extra)),supplies=jump.supplies;
-   m.metrics=[metric("Wallet",cash(wallet)),metric("Inventory coverage",n(Object.entries(extra).filter(([k,r])=>k.startsWith("inventory:")&&fresh(r,now,30*MIN)&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true).length)+" categories","Synced categories only")];
+   m.metrics=[metric("Wallet",cash(wallet)),metric("Inventory coverage",n(Object.entries(extra).filter(([k,r])=>k.startsWith("inventory:")&&fresh(r,now,15*MIN)&&rec(r.data)?.schemaRecognised===true&&rec(r.data)?.truncated!==true).length)+" categories","Synced categories only")];
    m.notice=jump.title;m.detail=jump.detail;m.tone=jump.stage==="blocked"?"warn":jump.ready?"good":"neutral";m.action=jumpAction;
    m.rows=supplies.filter(s=>s.needed>0).slice(0,4).map(s=>({id:"jump:"+s.name,label:s.name,value:n(s.owned)+" owned / "+n(s.needed)+" needed",detail:s.buy>0?n(s.buy)+" to acquire · "+(s.price!==undefined?cash(s.price)+" quoted each":"No verified quote"):"Supply covered",url:s.buy>0&&s.id!==undefined?marketItemUrl(s.id):undefined,linkLabel:"Market ↗"}));
    if(!m.rows.length)m.rows=inv.filter(x=>!x.protected).slice(0,3).map(x=>({id:String(x.id),label:x.name+" × "+n(x.quantity),value:cash(x.shopNet??x.quotedNet),detail:x.shopNet!==undefined?"Shop estimate":x.quotedNet!==undefined?"Listing proxy after assumed 5% fee":"No executable price"}));
